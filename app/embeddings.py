@@ -25,38 +25,57 @@ def _normalize(vec) -> list:
     return (arr / norm if norm else arr).tolist()
 
 
+class EmbeddingError(RuntimeError):
+    """Embedding failed in a way that retrying will not fix (bad key, wrong model name, ...)."""
+
+
+PERMANENT_CODES = (400, 401, 403, 404)
+
+
 class GeminiEmbedder:
     """Gemini embeddings through the google-genai SDK (free tier available)."""
 
-    def __init__(self):
-        if not config.GEMINI_API_KEY or config.GEMINI_API_KEY.startswith("your-"):
-            raise RuntimeError("GEMINI_API_KEY is not set. Put it in .env (or set EMBEDDING_PROVIDER=fake to test offline).")
-        from google import genai                       # imported lazily so offline tests don't need it
+    def __init__(self, client=None):
         from google.genai import types
         self._types = types
-        self.client = genai.Client(api_key=config.GEMINI_API_KEY)
+        if client is None:
+            if not config.GEMINI_API_KEY or config.GEMINI_API_KEY.startswith("your-"):
+                raise RuntimeError("GEMINI_API_KEY is not set. Put it in .env (or set EMBEDDING_PROVIDER=fake to test offline).")
+            from google import genai
+            client = genai.Client(api_key=config.GEMINI_API_KEY, http_options=types.HttpOptions(
+                timeout=20_000, retry_options=types.HttpRetryOptions(attempts=1)))   # 20 s, no hidden SDK retries
+        self.client = client
         self.model = config.GEMINI_EMBED_MODEL
         self.dim = config.EMBEDDING_DIM
         self.name = f"gemini:{self.model}:{self.dim}"
 
-    def _embed(self, texts: list, task_type: str) -> list:
+    def _embed(self, texts: list, task_type: str, attempts: int, base_wait: float) -> list:
         cfg = self._types.EmbedContentConfig(task_type=task_type, output_dimensionality=self.dim)
-        for attempt in range(6):
+        last = None
+        for attempt in range(attempts):
             try:
                 resp = self.client.models.embed_content(model=self.model, contents=texts, config=cfg)
-                # Sizes below the native 3072 are not pre-normalised, so we normalise ourselves.
+                # Dimensions below the native size are not pre-normalised, so we normalise ourselves.
                 return [_normalize(e.values) for e in resp.embeddings]
-            except Exception as exc:                   # rate limit / transient network error
-                wait = 2 ** attempt * 2
-                log.warning("Embedding call failed (%s). Retry %d/6 in %ds", exc, attempt + 1, wait)
-                time.sleep(wait)
-        raise RuntimeError("Embedding API kept failing; progress is saved - run again to continue.")
+            except Exception as exc:
+                last = exc
+                code = getattr(exc, "code", None)
+                if code in PERMANENT_CODES:                    # retrying cannot help: fail immediately
+                    raise EmbeddingError(f"Embedding request rejected ({code}). Check GEMINI_API_KEY and "
+                                         f"GEMINI_EMBED_MODEL: {str(exc)[:150]}") from exc
+                if attempt < attempts - 1:                     # rate limit / server error / timeout: wait and retry
+                    wait = base_wait * 2 ** attempt
+                    log.warning("Embedding call failed (%s). Retry %d/%d in %.0fs", str(exc)[:100], attempt + 1, attempts - 1, wait)
+                    time.sleep(wait)
+        raise EmbeddingError(f"Embedding API kept failing: {str(last)[:150]}") from last
 
     def embed_documents(self, texts: list) -> list:
-        return self._embed(texts, "RETRIEVAL_DOCUMENT")
+        """Used by the ingest job: patient (up to ~2 minutes of retries) because nobody is waiting."""
+        return self._embed(texts, "RETRIEVAL_DOCUMENT", attempts=6, base_wait=2)
 
     def embed_query(self, text: str) -> list:
-        return self._embed([text], "RETRIEVAL_QUERY")[0]
+        """Used while a customer waits: at most one quick retry."""
+        return self._embed([text], "RETRIEVAL_QUERY", attempts=2, base_wait=1)[0]
 
 
 class FakeEmbedder:

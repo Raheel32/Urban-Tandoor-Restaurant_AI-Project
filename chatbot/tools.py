@@ -1,0 +1,320 @@
+"""
+The tools the language model may call. Each tool:
+  * reads from MongoDB (or changes the cart) and returns a small dict,
+  * states the limits of the data in the result itself (unverified allergens, draft deals, unorderable dishes),
+    so the model cannot "forget" them,
+  * never accepts a price: prices come from the database only.
+
+Tool SPECS (name, description, parameters) are plain JSON-schema dicts, independent of any LLM vendor.
+llm.py converts them for Gemini; swapping providers later means rewriting only that adapter.
+"""
+import inspect
+import logging
+import time
+
+from app.availability import branch_availability
+from app.search import search_documents
+from .cart import Cart, CartError, pkr
+from .catalog import Catalog, is_vegetarian_hint, keyword_score
+from .clock import now_pkt
+
+log = logging.getLogger(__name__)
+
+ALLERGEN_NOTE = "Allergen information is UNVERIFIED. Never claim a dish is allergen-free; tell the customer to confirm with staff."
+DIETARY_NOTE = "Dietary labels are not verified against final recipes; tell the customer to confirm with staff."
+
+TOOL_SPECS = [
+    {"name": "search_menu",
+     "description": "Find dishes. Use for any question about a dish, price, category or what is available to eat. "
+                    "Pass the dish name or keywords as `query` (e.g. 'chicken biryani', 'zinger', 'something sweet'); "
+                    "leave `query` empty to browse using only the filters. Understands English and Roman Urdu spellings. "
+                    "Returns short summaries; call get_item_details for ingredients, sizes and add-ons.",
+     "parameters": {"type": "object", "properties": {
+         "query": {"type": "string", "description": "Dish name or keywords, WITHOUT filler words like 'price of'"},
+         "category": {"type": "string", "description": "Category name, e.g. Pakistani, BBQ, Fast Food, Pizza & Italian, "
+                                                         "Chinese & Continental, Breakfast, Desserts, Beverages"},
+         "dietary": {"type": "string", "enum": ["vegetarian", "non_vegetarian"], "description": "Dietary filter (unverified labels)"},
+         "max_price": {"type": "number", "description": "Maximum price in PKR"},
+         "only_orderable": {"type": "boolean", "description": "true = only dishes that can be added to a cart"},
+         "limit": {"type": "integer", "description": "Max results, default 6, up to 15"}}}},
+    {"name": "get_item_details",
+     "description": "Full details of ONE dish: description, price, sizes, add-ons, recipe (ingredients per portion), "
+                    "dietary and allergen information, preparation time, service hours, and which branches can order it. "
+                    "Use this for recipe / ingredient / allergen / size questions.",
+     "parameters": {"type": "object", "properties": {
+         "menu_id": {"type": "string", "description": "The menu_id from search_menu, e.g. MENU001 (a dish name also works)"}},
+         "required": ["menu_id"]}},
+    {"name": "check_availability",
+     "description": "Live availability of one dish right now, per branch, computed from current kitchen stock. "
+                    "Use when the customer asks if something is available / in stock.",
+     "parameters": {"type": "object", "properties": {
+         "menu_id": {"type": "string"},
+         "branch": {"type": "string", "description": "Optional branch name or id; omit to check all branches"}},
+         "required": ["menu_id"]}},
+    {"name": "get_deals",
+     "description": "List combo / family deals with contents, deal price and what the same items cost separately. "
+                    "All deals are currently DRAFTS (not confirmed) and cannot be added to the cart.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "get_restaurant_info",
+     "description": "Branches (addresses, opening hours, seating) and house rules: opening hours, breakfast window, pre-orders, "
+                    "bank promotion, tax, minimum delivery order. Use for any question about the restaurant itself.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "set_branch",
+     "description": "Choose the branch for the cart (required before adding items). Cannot change while the cart has items.",
+     "parameters": {"type": "object", "properties": {
+         "branch": {"type": "string", "description": "Branch name or id, e.g. 'PECHS' or 'Gulshan-e-Iqbal'"}},
+         "required": ["branch"]}},
+    {"name": "add_to_cart",
+     "description": "Add a dish to the cart. Checks that it can be ordered and that live stock covers the WHOLE cart. "
+                    "Prices come from the database; you cannot set them. Use menu_id / variant_id / addon_ids exactly as "
+                    "returned by get_item_details. Omit variant_id if the dish has only one orderable size.",
+     "parameters": {"type": "object", "properties": {
+         "menu_id": {"type": "string"},
+         "quantity": {"type": "integer", "description": "Whole number 1-20, default 1"},
+         "variant_id": {"type": "string", "description": "Size id, only when the dish has several orderable sizes"},
+         "addon_ids": {"type": "array", "items": {"type": "string"}, "description": "Add-on ids the customer asked for"},
+         "notes": {"type": "string", "description": "Special instructions, e.g. 'less spicy'"}},
+         "required": ["menu_id"]}},
+    {"name": "remove_from_cart",
+     "description": "Remove a cart line, or reduce its quantity. Use the line_id shown by view_cart / add_to_cart (e.g. L1).",
+     "parameters": {"type": "object", "properties": {
+         "line_id": {"type": "string"},
+         "quantity": {"type": "integer", "description": "How many to remove; omit to remove the whole line"}},
+         "required": ["line_id"]}},
+    {"name": "view_cart",
+     "description": "Show the current cart with line totals and the subtotal.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "clear_cart",
+     "description": "Empty the cart (the chosen branch is kept).",
+     "parameters": {"type": "object", "properties": {}}},
+]
+
+
+class ToolBox:
+    def __init__(self, db, embedder_factory=None, now_fn=now_pkt, catalog: Catalog | None = None):
+        self.db = db
+        self.catalog = catalog or Catalog(db)
+        self.cart = Cart(self.catalog, now_fn)
+        self._embedder_factory = embedder_factory
+        self.now_fn = now_fn
+        self._semantic_off_until = 0.0          # circuit breaker: after a failure, skip embeddings for a while
+
+    # ------------------------------------------------------------------ dispatch
+    def specs(self) -> list:
+        return TOOL_SPECS
+
+    def call(self, name: str, args: dict | None = None) -> dict:
+        """Run one tool. Never raises: problems come back as {"error": ...} so the model can recover."""
+        fn = getattr(self, f"tool_{name}", None)
+        if fn is None:
+            return {"error": f"Unknown tool '{name}'. Available: {', '.join(s['name'] for s in TOOL_SPECS)}"}
+        try:
+            inspect.signature(fn).bind(**(args or {}))            # catches wrong / unexpected / missing arguments
+        except TypeError as exc:
+            return {"error": f"Invalid arguments for {name}: {exc}"}
+        try:
+            return fn(**(args or {}))
+        except CartError as exc:
+            return {"error": str(exc)}
+        except Exception as exc:                       # database down, bug, ...
+            log.exception("tool %s failed", name)
+            return {"error": f"The {name} tool failed ({type(exc).__name__}). Apologise and suggest trying again."}
+
+    # ------------------------------------------------------------------ helpers
+    def _orderable_at(self, item: dict) -> list:
+        return [b.get("branch_name", b["branch_id"]) for b in item.get("branches", []) if b.get("enabled_for_order") == "Yes"]
+
+    def _summary(self, item: dict, match: str | None = None) -> dict:
+        out = {"menu_id": item["menu_id"], "name": item["item_name"], "category": item.get("category"),
+               "price_pkr": pkr(item["base_price_pkr"]) if item.get("base_price_pkr") is not None else None,
+               "dietary": item.get("dietary_hint"), "orderable_at": self._orderable_at(item)}
+        if match:
+            out["match"] = match
+        return out
+
+    def _resolve_item(self, ref: str) -> dict:
+        item = self.catalog.get(ref) or self.catalog.best_by_name(ref)
+        if item is None:
+            raise CartError(f"Dish '{ref}' was not found. Use search_menu to find the right dish.")
+        return item
+
+    def _resolve_branch(self, ref: str | None) -> list:
+        if not ref:
+            return self.catalog.branches()
+        ref_l = ref.strip().lower()
+        found = [b for b in self.catalog.branches() if ref_l in (b["_id"].lower(), b["branch_name"].lower())
+                 or ref_l in b["branch_name"].lower()]
+        if not found:
+            raise CartError(f"Unknown branch '{ref}'. Branches: {', '.join(b['branch_name'] for b in self.catalog.branches())}")
+        return found
+
+    # ------------------------------------------------------------------ read tools
+    def tool_search_menu(self, query: str | None = None, category: str | None = None, dietary: str | None = None,
+                         max_price=None, only_orderable: bool = False, limit=6) -> dict:
+        limit = max(1, min(int(limit or 6), 15))
+        items = self.catalog.items()
+        by_id = {i["menu_id"]: i for i in items}
+        notes: list = []
+        ranked: list = []                     # (menu_id, match description)
+
+        if query and query.strip():
+            kw = sorted(((keyword_score(query, i), i["menu_id"]) for i in items), reverse=True)
+            strong = [(mid, "name/alias match") for s, mid in kw if s >= 0.85]
+            weak = [(mid, "partial match") for s, mid in kw if 0.55 <= s < 0.85]
+            semantic: list = []
+            exact_name_found = bool(kw) and kw[0][0] >= 0.9          # "chicken biryani" needs no embedding call
+            if not exact_name_found and time.monotonic() >= self._semantic_off_until:
+                try:
+                    embedder = self._embedder_factory() if self._embedder_factory else None
+                    if embedder is not None:
+                        hits, _engine = search_documents(self.db, embedder, query, k=limit * 2, doc_type="menu_item")
+                        semantic = [(h["metadata"]["menu_id"], "similar in meaning") for h in hits if h["score"] >= 0.5]
+                except Exception as exc:
+                    log.warning("semantic search unavailable: %s", exc)
+                    self._semantic_off_until = time.monotonic() + 120      # do not make every question wait again
+                    notes.append("Meaning-based search was unavailable; only name matching was used.")
+            seen: set = set()
+            for mid, why in strong + semantic + weak:
+                if mid not in seen and mid in by_id:
+                    seen.add(mid)
+                    ranked.append((mid, why))
+        else:
+            ranked = [(i["menu_id"], None) for i in items]
+
+        results = []
+        cat_l = category.strip().lower() if category else None
+        for mid, why in ranked:
+            item = by_id[mid]
+            if cat_l and cat_l not in (item.get("category") or "").lower() and cat_l != (item.get("category_id") or "").lower():
+                continue
+            if dietary:
+                veg = is_vegetarian_hint(item.get("dietary_hint"))
+                if (dietary == "vegetarian" and veg is not True) or (dietary == "non_vegetarian" and veg is not False):
+                    continue
+            if max_price is not None and (item.get("base_price_pkr") is None or item["base_price_pkr"] > float(max_price)):
+                continue
+            if only_orderable and not self._orderable_at(item):
+                continue
+            results.append(self._summary(item, why))
+            if len(results) >= limit:
+                break
+
+        out = {"count": len(results), "results": results}
+        if dietary:
+            notes.append(DIETARY_NOTE)
+        if not results:
+            notes.append("No matching dishes. Say so honestly; do not invent dishes. You may suggest browsing a category.")
+        if results and all(not r["orderable_at"] for r in results):
+            notes.append("None of these can be ordered yet; they can only be described.")
+        if notes:
+            out["notes"] = notes
+        return out
+
+    def tool_get_item_details(self, menu_id: str) -> dict:
+        item = self._resolve_item(menu_id)
+        orderable = self._orderable_at(item)
+        verified = item.get("allergen_verified") == "Verified"
+        return {
+            "menu_id": item["menu_id"], "name": item["item_name"], "category": item.get("category"),
+            "description": item.get("description"),
+            "price_pkr": pkr(item["base_price_pkr"]) if item.get("base_price_pkr") is not None else None,
+            "prep_time_minutes": item.get("prep_time_min"), "service_window": item.get("service_window"),
+            "sizes": [{"variant_id": v["variant_id"], "name": v.get("variant_name"),
+                       "price_pkr": pkr(v["price_pkr"]) if v.get("price_pkr") is not None else None,
+                       "orderable": v.get("approved_for_orders") == "Yes"} for v in item.get("variants", [])],
+            "add_ons": [{"addon_id": a["addon_id"], "name": a.get("addon_name"),
+                         "price_pkr": pkr(a["price_pkr"]) if a.get("price_pkr") is not None else None,
+                         "selectable": a.get("selectable") == "Yes", "status": a.get("order_status")}
+                        for a in item.get("addons", [])],
+            "recipe_per_portion": [{"ingredient": r.get("ingredient_name") or r["ingredient_id"],
+                                    "quantity": r["qty_per_portion"], "unit": r.get("unit")} for r in item.get("recipe", [])],
+            "recipe_note": None if item.get("recipe") else "The recipe for this dish has not been documented yet.",
+            "dietary": item.get("dietary_hint"), "dietary_note": DIETARY_NOTE,
+            "allergens_listed": item.get("allergen_hint"),
+            "allergen_note": None if verified else ALLERGEN_NOTE,
+            "also_known_as": [a["customer_phrase"] for a in item.get("aliases", [])],
+            "orderable_at": orderable,
+            "ordering_note": None if orderable else "This dish is on the menu but cannot be ordered yet (still being set up).",
+        }
+
+    def tool_check_availability(self, menu_id: str, branch: str | None = None) -> dict:
+        item = self._resolve_item(menu_id)
+        rows = []
+        for b in self._resolve_branch(branch):
+            found = branch_availability(self.db, b["_id"], item["_id"])
+            if not found:
+                rows.append({"branch": b["branch_name"], "status": "NOT_OFFERED"})
+                continue
+            r = found[0]
+            status = r["availability"]
+            row = {"branch": b["branch_name"], "status": status}
+            if status in ("AVAILABLE", "LOW"):
+                row["portions_available_now"] = r["live_max_portions"]
+            if status == "DISABLED":
+                row["message"] = "On the menu but not orderable yet at this branch (still being set up)."
+            elif status == "OUT_OF_STOCK":
+                row["message"] = "Out of stock right now."
+            rows.append(row)
+        return {"dish": item["item_name"], "branches": rows,
+                "note": "Live figures change as stock is used; the cart re-checks stock when items are added."}
+
+    def tool_get_deals(self) -> dict:
+        deals = []
+        for d in self.catalog.deals():
+            separate = 0.0
+            contents = []
+            for it in d.get("items", []):
+                menu = self.catalog.get(it["menu_id"])
+                variant = next((v for v in (menu or {}).get("variants", []) if v["variant_id"] == it.get("variant_id")), None)
+                price = (variant or {}).get("price_pkr") or (menu or {}).get("base_price_pkr") or 0
+                qty = it.get("qty") or 1
+                separate += price * qty
+                contents.append(f"{qty} x {it.get('item_name') or it['menu_id']}")
+            entry = {"name": d["deal_name"], "type": d.get("deal_type"), "includes": contents,
+                     "deal_price_pkr": pkr(d["deal_price_pkr"]) if d.get("deal_price_pkr") is not None else None,
+                     "items_priced_separately_pkr": pkr(round(separate, 2)), "available_at": d.get("branches"),
+                     "service_window": d.get("service_window"), "approval_status": d.get("approval_status"),
+                     "notes": d.get("policy_notes")}
+            if entry["deal_price_pkr"] is not None and separate:
+                entry["saving_pkr"] = pkr(round(separate - d["deal_price_pkr"], 2))
+            deals.append(entry)
+        return {"deals": deals, "important": "All deals are DRAFT / not yet confirmed offers and cannot be ordered through "
+                                             "this chat. Present them as planned deals and suggest asking the restaurant."}
+
+    def tool_get_restaurant_info(self) -> dict:
+        return {
+            "branches": [{"id": b["_id"], "name": b["branch_name"], "address": b.get("address_demo"),
+                          "hours": b.get("hours"), "seats": b.get("seats"), "status": b.get("status")}
+                         for b in self.catalog.branches()],
+            "rules": [{"topic": r["rule_name"], "value": r.get("value"), "verification": r.get("verification_status"),
+                       "comment": r.get("comment")} for r in self.catalog.rules()],
+            "note": "Where a rule says 'Pending', 'Not configured' or 'Demo assumption' it is NOT confirmed; say so. "
+                    "Addresses are demo addresses.",
+        }
+
+    # ------------------------------------------------------------------ cart tools
+    def tool_set_branch(self, branch: str) -> dict:
+        b = self.cart.set_branch(branch)
+        return {"branch": b["branch_name"], "message": f"Branch set to {b['branch_name']}."}
+
+    def tool_add_to_cart(self, menu_id: str, quantity=1, variant_id: str | None = None, addon_ids=None,
+                         notes: str | None = None) -> dict:
+        item = self._resolve_item(menu_id)
+        line, warnings = self.cart.add_item(item["menu_id"], quantity, variant_id, addon_ids, notes)
+        out = {"added": f"{line.qty} x {line.item_name}", "cart": self.cart.summary()}
+        if warnings:
+            out["warnings"] = warnings
+        return out
+
+    def tool_remove_from_cart(self, line_id: str, quantity=None) -> dict:
+        message = self.cart.remove(line_id, quantity)
+        return {"message": message, "cart": self.cart.summary()}
+
+    def tool_view_cart(self) -> dict:
+        return self.cart.summary() if self.cart.lines else {
+            "cart": "empty", "branch": self.cart.branch_name,
+            "order_status": "NOT PLACED - this is only a preview; no order has been sent to the restaurant"}
+
+    def tool_clear_cart(self) -> dict:
+        self.cart.clear()
+        return {"message": "Cart cleared.", "branch": self.cart.branch_name}

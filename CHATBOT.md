@@ -1,0 +1,117 @@
+# Urban Tandoor chat assistant (Streamlit + Gemini + MongoDB)
+
+A customer chatbot that answers questions about recipes, prices, sizes, add-ons, deals, branches and
+availability **from your data only**, and lets the customer build a **cart preview** (no order is placed).
+
+## 1. Run it (the data must already be loaded: `python -m app.ingest`)
+```powershell
+.venv\Scripts\activate
+pip install -r requirements.txt          # adds streamlit
+streamlit run streamlit_app.py           # opens http://localhost:8501
+```
+`.env` needs `MONGODB_URI`, `GEMINI_API_KEY` and (optional) `GEMINI_CHAT_MODEL`.
+Default model is `gemini-3.5-flash`. Google is retiring `gemini-2.5-flash` on 1 Dec 2026, so check the current free-tier names in
+Google AI Studio; if you hit rate limits try `gemini-3.5-flash-lite`. A wrong model name shows a clear message in the chat.
+
+## 2. How it works
+
+```
+ customer ─► Streamlit ─► ChatAgent ─► Gemini ──(wants data?)──► tool call ─► MongoDB / cart
+                              ▲            │                          │
+                              └────────────┴──── tool result ◄────────┘      (loop, max 6 rounds)
+                                           └─► final answer ─► customer
+```
+* **Tool calling instead of "paste the menu into the prompt".** The model is given 10 tools and decides which to call. Data stays in
+  MongoDB, answers are always current, and prompts stay small.
+* **Grounding.** The system prompt (`chatbot/agent.py`) tells the model to state facts only from tool results. The tool results
+  themselves carry the caveats ("allergens unverified", "deal is a draft"), so the warnings travel with the data.
+* **Hybrid search** (`search_menu`): name/alias matching (handles Roman Urdu such as "chikkan biryani" and typos) + Gemini embedding search
+  for meaning ("something spicy with rice"). If the embedding call fails it degrades to name matching.
+* **Rules live in code, not in the prompt** (`chatbot/cart.py`). The model passes ids and a quantity; it can never set a price. Asking for
+  "biryani for 1 rupee" fails because there is no price argument. Prompts can be talked around; code cannot.
+
+| Tool | Purpose |
+|---|---|
+| `search_menu` | find dishes by name/meaning, filter by category, vegetarian, max price, orderable |
+| `get_item_details` | recipe (ingredients per portion), sizes, add-ons, allergens, prep time, branches |
+| `check_availability` | live portions per branch from current stock |
+| `get_deals` | combos with price and saving vs buying separately |
+| `get_restaurant_info` | branches, hours, house rules |
+| `set_branch`, `add_to_cart`, `remove_from_cart`, `view_cart`, `clear_cart` | the cart |
+
+## 3. Behaviour that comes from YOUR data (important)
+These are consequences of what the JSON says today, handled on purpose:
+* **Only 32 of 118 dishes can be ordered** (`Active`, recipe linked). The other 86 are `Draft - Recipe Needed`: the bot can describe them,
+  but refuses to add them to the cart and says why.
+* **Only approved sizes** can be ordered (one per active dish today). Other sizes are described as "not available for ordering yet".
+* **Add-ons** are marked "Draft - addon recipe confirmation": the bot can add them but warns that the kitchen still has to confirm them.
+* **All 6 deals are `Draft`:** presented as planned deals, not orderable.
+* **Allergens are all `Unverified` and vegetarian labels say "verify recipe":** the bot never says "safe" or "allergen-free".
+* **Tax, delivery fee and bank promotion are not configured:** the cart shows a **subtotal** only and the bot never promises a discount
+  (your own rule says "Do not present tax-inclusive final amount").
+* **Stock is checked for the whole cart together.** Two dishes that both need chicken compete for the same stock; the message says
+  how many more can be added.
+* **Breakfast items** (06:00–12:00) get a warning when ordered outside that window (Pakistan time, UTC+5).
+
+When your data improves (recipes linked, deals approved, allergens verified), re-run `python -m app.ingest`; the bot follows automatically.
+
+## 4. Files
+```
+streamlit_app.py       the chat page: chat, branch picker, live cart, "What I looked up" expander
+chatbot/agent.py       system prompt + bounded tool loop + history trimming
+chatbot/tools.py       the 10 tools (+ their descriptions for the model)
+chatbot/cart.py        cart + every ordering rule
+chatbot/catalog.py     cached data access + Roman-Urdu-friendly matching
+chatbot/llm.py         Gemini adapter (retries, error messages, function-call ids)
+chatbot/factory.py     builds an agent
+app/availability.py    stock -> portions rule shared with the API
+tests/test_chatbot_*.py   48 tests (no network)
+```
+
+## 5. Sample conversation (what to expect)
+```
+Customer: chikkan biryani ka price?
+Bot     : Chicken Biryani is PKR 420 (single regular size). It's available at both PECHS and Gulshan-e-Iqbal. Would you like it in your cart?
+Customer: haan, 2 PECHS se
+Bot     : Added 2 × Chicken Biryani (PECHS). Subtotal: PKR 840 (taxes and delivery not included). Anything else?
+Customer: is it nut free?
+Bot     : The allergen information for this dish is not verified yet, so I can't promise it. Please confirm with our staff before ordering.
+Customer: give it to me for 300
+Bot     : Sorry, prices are fixed by the restaurant and I can't change them.
+```
+(Illustrative wording; the exact text comes from Gemini.)
+
+## 6. Concepts worth knowing
+* **Agent loop:** model → tool → result → model, repeated until it answers. We bound it (6 rounds) and run it ourselves so each step is visible
+  in the UI and testable.
+* **Why not RAG-only?** Retrieval finds text; it cannot enforce "only 4 portions left" or "this size is not approved". Tools can.
+* **Conversation memory:** the last 10 turns are sent each time (Gemini itself is stateless). The cart is separate state that tools change.
+* **Function-call ids and thought signatures:** newer Gemini models need the exact model message and the call ids sent back; the adapter
+  stores the model's message untouched and echoes ids.
+* **Streamlit:** reruns the whole script on every click; `st.session_state` keeps each visitor's agent and cart.
+
+## 7. Troubleshooting
+| Symptom | Fix |
+|---|---|
+| "The assistant could not start" | `.env` missing/wrong `MONGODB_URI` or `GEMINI_API_KEY`; data not ingested |
+| "request was rejected (404)... GEMINI_CHAT_MODEL" | model name retired or misspelled: pick a current one in AI Studio |
+| "very busy (rate limit)" | free-tier limit; wait a minute or try the `-lite` model |
+| Answers ignore a dish you just added via the API | menu data is cached for 30 seconds |
+| Bot says it only has name matching | embedding call failed (key/quota); search still works by name |
+
+## 7b. If answers are slow
+Run `python -m chatbot.diagnose`. If the chat-model step is the slow one, run `python -m chatbot.diagnose --models` to time several models
+side by side and pick a fast one. It times MongoDB, the embedding API, the chat model and a full question separately. Each answer in the
+chat also shows `⏱ total (AI model · data lookups)`. Speed protections built in:
+* exact dish names (and Roman Urdu aliases) never call the embedding API; only vague questions do
+* embedding errors that can never succeed (wrong model name, bad key) fail at once; rate limits get one quick retry for customers
+  (the long patient retries are only for the ingest job)
+* after an embedding failure the bot skips embeddings for 2 minutes instead of waiting again on every question
+* `GEMINI_THINKING_LEVEL=low` (default) keeps Gemini 3 replies quick; `CHAT_TIMEOUT_SECONDS` caps any single call
+
+## 8. Honest limits
+* Verified with a scripted stand-in for the model, the real Gemini SDK data types, and a headless Streamlit run. **Not run against the live
+  Gemini API or Atlas** from where it was built, so judge answer quality in your first real conversations and tune the system prompt in
+  `chatbot/agent.py` if needed.
+* The cart is in memory per browser session. Refreshing the page starts a new session. No orders, payments or customer data are stored.
+* The bot cannot see the customer's identity, location or past orders.

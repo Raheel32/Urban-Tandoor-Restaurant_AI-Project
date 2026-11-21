@@ -1,0 +1,127 @@
+"""
+LLM adapter. The agent only knows this tiny interface:
+
+    llm.user_message(text)                 -> a history item for the customer's message
+    llm.tool_results_message([(call, out)])-> a history item carrying tool outputs back to the model
+    llm.generate(system, history, specs)   -> LLMResult(text, calls, content)
+
+`content` (the model's own message) is stored in the history exactly as received. Gemini 3 models attach
+hidden "thought signatures" to function calls and expect to see them again, so we never rebuild that message.
+Switching to another provider means writing one more adapter class; nothing else changes.
+"""
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from app import config
+
+log = logging.getLogger(__name__)
+
+
+class LLMError(Exception):
+    """The model could not be reached / refused. Message is safe to show to the customer."""
+
+
+@dataclass
+class ToolCall:
+    name: str
+    args: dict
+    id: str | None = None
+
+
+@dataclass
+class LLMResult:
+    text: str
+    calls: list = field(default_factory=list)
+    content: Any = None            # provider-native message to append to the history (None = nothing usable)
+
+
+def _to_gemini_schema(node):
+    """Our JSON-schema dict -> the dict shape google-genai's Schema expects (types in UPPER CASE)."""
+    if isinstance(node, dict):
+        return {k: (v.upper() if k == "type" and isinstance(v, str) else _to_gemini_schema(v)) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_to_gemini_schema(v) for v in node]
+    return node
+
+
+class GeminiLLM:
+    RETRY_CODES = (429, 500, 502, 503, 504)
+
+    def __init__(self, api_key: str | None = None, model: str | None = None, client=None):
+        from google.genai import types
+        self.types = types
+        self.model = model or config.GEMINI_CHAT_MODEL
+        if client is None:
+            key = api_key or config.GEMINI_API_KEY
+            if not key or key.startswith("your-"):
+                raise LLMError("GEMINI_API_KEY is not set. Add it to the .env file.")
+            from google import genai
+            client = genai.Client(api_key=key, http_options=types.HttpOptions(
+                timeout=config.CHAT_TIMEOUT_SECONDS * 1000,
+                retry_options=types.HttpRetryOptions(attempts=1)))     # no hidden SDK retries: ours are visible and bounded
+        self.client = client
+
+    # ---- history items -------------------------------------------------
+    def user_message(self, text: str):
+        return self.types.Content(role="user", parts=[self.types.Part.from_text(text=text)])
+
+    def tool_results_message(self, results: list):
+        parts = [self.types.Part(function_response=self.types.FunctionResponse(
+            id=call.id, name=call.name, response={"result": output})) for call, output in results]
+        return self.types.Content(role="user", parts=parts)
+
+    # ---- generation ----------------------------------------------------
+    def _declarations(self, specs: list) -> list:
+        out = []
+        for s in specs:
+            params = s.get("parameters") or {}
+            schema = self.types.Schema.model_validate(_to_gemini_schema(params)) if params.get("properties") else None
+            out.append(self.types.FunctionDeclaration(name=s["name"], description=s["description"], parameters=schema))
+        return out
+
+    def generate(self, system: str, history: list, specs: list) -> LLMResult:
+        thinking = None
+        level = config.GEMINI_THINKING_LEVEL.upper()
+        if level and self.model.startswith("gemini-3"):        # lower thinking effort = much faster replies
+            thinking = self.types.ThinkingConfig(thinking_level=getattr(self.types.ThinkingLevel, level))
+        cfg = self.types.GenerateContentConfig(
+            system_instruction=system,
+            thinking_config=thinking,
+            tools=[self.types.Tool(function_declarations=self._declarations(specs))],
+            # we run the tool loop ourselves (agent.py) so every step is visible, testable and bounded
+            automatic_function_calling=self.types.AutomaticFunctionCallingConfig(disable=True),
+        )
+        last_exc = None
+        for attempt in range(4):
+            try:
+                resp = self.client.models.generate_content(model=self.model, contents=history, config=cfg)
+                return self._parse(resp)
+            except Exception as exc:
+                last_exc = exc
+                code = getattr(exc, "code", None)
+                if code in self.RETRY_CODES and attempt < 3:
+                    wait = 2 ** attempt * 2
+                    log.warning("Gemini error %s; retry %d/3 in %ds", code, attempt + 1, wait)
+                    time.sleep(wait)
+                    continue
+                break
+        code = getattr(last_exc, "code", None)
+        if code == 429:
+            raise LLMError("The assistant is very busy right now (rate limit). Please try again in a minute.") from last_exc
+        if code in (400, 404):
+            raise LLMError(f"The AI model request was rejected ({code}). Check GEMINI_CHAT_MODEL in .env: {str(last_exc)[:150]}") from last_exc
+        if code in (401, 403):
+            raise LLMError("The Gemini API key was rejected. Check GEMINI_API_KEY in .env.") from last_exc
+        raise LLMError("I couldn't reach the AI service just now. Please try again.") from last_exc
+
+    def _parse(self, resp) -> LLMResult:
+        candidates = getattr(resp, "candidates", None) or []
+        content = candidates[0].content if candidates else None
+        if content is None or not getattr(content, "parts", None):
+            return LLMResult(text="", calls=[], content=None)
+        text = "".join(p.text for p in content.parts if getattr(p, "text", None) and not getattr(p, "thought", False))
+        calls = [ToolCall(p.function_call.name, dict(p.function_call.args or {}), getattr(p.function_call, "id", None))
+                 for p in content.parts if getattr(p, "function_call", None)]
+        return LLMResult(text=text.strip(), calls=calls, content=content)

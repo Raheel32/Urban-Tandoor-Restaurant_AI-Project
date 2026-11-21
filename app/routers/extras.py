@@ -1,11 +1,9 @@
 """Non-CRUD endpoints: semantic search, live availability, reindex, health."""
-import math
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from pymongo.database import Database
 
+from ..availability import branch_availability
 from ..db import get_db
 from ..embeddings import get_embedder, sync_documents
 from ..search import search_documents
@@ -46,47 +44,12 @@ def semantic_search(q: str = Query(..., min_length=2, description="e.g. 'spicy c
     return {"query": q, "engine": engine, "results": hits}
 
 
-def _max_portions(recipe: list, available: dict) -> int | None:
-    """How many portions can be made from current stock? (min over ingredients; exact decimal maths)"""
-    if not recipe:
-        return None
-    best = None
-    for line in recipe:
-        qty = Decimal(str(line["qty_per_portion"]))
-        have = Decimal(str(available.get(line["ingredient_id"]) or 0))
-        portions = 0 if qty == 0 else int(have // qty)
-        best = portions if best is None else min(best, portions)
-    return best
-
-
 @router.get("/availability/{branch_id}", response_model=list[AvailabilityItem], response_model_exclude_none=True,
             tags=["Search"], summary="Live portions per menu item for one branch (computed from current stock)")
 def availability(branch_id: str, menu_id: str | None = None, db: Database = Depends(get_db)):
     if db["branches"].find_one({"_id": branch_id}, {"_id": 1}) is None:
         raise HTTPException(404, f"branch '{branch_id}' not found")
-    available = {s["ingredient_id"]: s.get("available") for s in db["branch_stock"].find({"branch_id": branch_id})}
-    query = {"branches.branch_id": branch_id}
-    if menu_id:
-        query["_id"] = menu_id
-    out = []
-    for item in db["menu_items"].find(query).sort("_id"):
-        offer = next(b for b in item["branches"] if b["branch_id"] == branch_id)
-        live = _max_portions(item.get("recipe", []), available)
-        if offer.get("enabled_for_order") != "Yes":
-            status = "DISABLED"
-        elif live is None:
-            status = "NO_RECIPE"
-        elif live <= 0:
-            status = "OUT_OF_STOCK"
-        elif live < 10:
-            status = "LOW"
-        else:
-            status = "AVAILABLE"
-        out.append({"menu_id": item["menu_id"], "item_name": item["item_name"], "price_pkr": offer.get("price_pkr"),
-                    "enabled_for_order": offer.get("enabled_for_order"),
-                    "snapshot_max_portions": offer.get("snapshot_max_portions"),
-                    "live_max_portions": live, "availability": status})
-    return out
+    return branch_availability(db, branch_id, menu_id)
 
 
 @router.post("/admin/reindex", tags=["Admin"], summary="Re-embed changed documents now (force=true re-embeds all)")

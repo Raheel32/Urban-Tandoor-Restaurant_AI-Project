@@ -1,4 +1,5 @@
 ![Urban Tandoor & Grill AI Restaurant Assistant](assets/urban-tandoor-ai-dining-experience.png)
+
 # Urban Tandoor â€“ MongoDB + Embeddings + FastAPI
 
 Loads the two JSON files (menu catalog + two-branch inventory) into **MongoDB Atlas** as embedded
@@ -174,6 +175,10 @@ ingest again, the file's version wins for documents that exist in the file.
 
 ---------------------------------------------------------------------------------------------------
 
+## 5b. Chatbot
+A customer chat assistant (Streamlit + Gemini, with a cart preview) is built on top of this data. See **CHATBOT.md**:
+`streamlit run streamlit_app.py`.
+
 ## 6. Project layout
 ```
 app/
@@ -190,7 +195,9 @@ app/
   routers/extras.py  /search  /availability  /admin/reindex  /health
   main.py          FastAPI app
 data/json/         the two JSON files
-tests/             pytest -q  (34 tests, in-memory MongoDB, no internet needed)
+chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see CHATBOT.md
+streamlit_app.py   the chat page
+tests/             pytest -q  (89 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
