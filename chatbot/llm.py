@@ -48,6 +48,7 @@ def _to_gemini_schema(node):
 
 class GeminiLLM:
     RETRY_CODES = (429, 500, 502, 503, 504)
+    MAX_ATTEMPTS = 2                      # worst case ~ 2 x timeout + 2 s, instead of minutes
 
     def __init__(self, api_key: str | None = None, model: str | None = None, client=None):
         from google.genai import types
@@ -94,20 +95,24 @@ class GeminiLLM:
             automatic_function_calling=self.types.AutomaticFunctionCallingConfig(disable=True),
         )
         last_exc = None
-        for attempt in range(4):
+        for attempt in range(self.MAX_ATTEMPTS):
             try:
                 resp = self.client.models.generate_content(model=self.model, contents=history, config=cfg)
                 return self._parse(resp)
             except Exception as exc:
                 last_exc = exc
                 code = getattr(exc, "code", None)
-                if code in self.RETRY_CODES and attempt < 3:
-                    wait = 2 ** attempt * 2
-                    log.warning("Gemini error %s; retry %d/3 in %ds", code, attempt + 1, wait)
-                    time.sleep(wait)
+                if code in self.RETRY_CODES and attempt < self.MAX_ATTEMPTS - 1:
+                    log.warning("Gemini error %s; retrying once in 2s", code)
+                    time.sleep(2)                       # a customer is waiting: one quick retry, not a long back-off
                     continue
                 break
         code = getattr(last_exc, "code", None)
+        slow = code in (500, 502, 503, 504) or any(w in f"{type(last_exc).__name__} {last_exc}".lower()
+                                                    for w in ("timeout", "timed out"))
+        if slow:
+            raise LLMError(f"The AI model '{self.model}' is overloaded or too slow right now. Please try again, or set "
+                           f"GEMINI_CHAT_MODEL to another model (for example gemini-3.5-flash-lite) in .env.") from last_exc
         if code == 429:
             raise LLMError("The assistant is very busy right now (rate limit). Please try again in a minute.") from last_exc
         if code in (400, 404):

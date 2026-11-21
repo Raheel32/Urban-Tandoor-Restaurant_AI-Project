@@ -47,16 +47,27 @@ def main() -> None:
                         help="compare chat model speed instead (no names = a sensible default list)")
     args = parser.parse_args()
     if args.models is not None:
-        compare_models(args.models or [config.GEMINI_CHAT_MODEL, "gemini-3.5-flash-lite", "gemini-2.5-flash-lite",
-                                       "gemini-2.5-flash"])
+        candidates = args.models or [config.GEMINI_CHAT_MODEL, "gemini-3.5-flash-lite", "gemini-3.5-flash"]
+        compare_models(list(dict.fromkeys(candidates)))            # de-duplicated, order kept
         return
     print(f"chat model: {config.GEMINI_CHAT_MODEL} | thinking: {config.GEMINI_THINKING_LEVEL or 'default'} | "
           f"embeddings: {config.EMBEDDING_PROVIDER}:{config.GEMINI_EMBED_MODEL}\n")
 
     from app.db import get_db
     from chatbot.catalog import Catalog
+
+    def public_ip() -> str:
+        import urllib.request
+        return urllib.request.urlopen("https://api.ipify.org", timeout=5).read().decode().strip()
+
+    ip = timed("0. Your public IP address", public_ip)
+    if ip:
+        print(f"         {ip}   <- this must be on the Atlas allow list (Security > Network Access)")
     db = get_db()
-    timed("1. MongoDB Atlas: connect + ping", lambda: db.command("ping"))
+    if timed("1. MongoDB Atlas: connect + ping", lambda: db.command("ping")) is None:
+        print("         HINT: 'SSL handshake failed / TLSV1_ALERT_INTERNAL_ERROR' or a timeout usually means Atlas is refusing\n"
+              "         your IP. Add the IP above in Atlas > Security > Network Access, wait ~1 minute, run this again.\n"
+              "         Also check the cluster is not paused (Resume button) and try turning a VPN off/on.")
     timed("2. MongoDB: second ping (network round trip)", lambda: db.command("ping"))
     items = timed("3. MongoDB: load the whole menu", lambda: Catalog(db).items())
     if items is not None:

@@ -192,7 +192,7 @@ def test_gemini_parse_text_and_function_calls():
     r2 = llm.generate("sys", [llm.user_message("hi")], TOOL_SPECS)
     assert r2.text == "PKR 420" and not r2.calls
     model, contents, cfg = client.configs[0]
-    assert model == "gemini-3.5-flash" and cfg.system_instruction == "sys"
+    assert model == "gemini-3.5-flash-lite" and cfg.system_instruction == "sys"
     assert cfg.automatic_function_calling.disable is True and len(cfg.tools[0].function_declarations) == len(TOOL_SPECS)
 
 
@@ -207,16 +207,30 @@ def test_gemini_retries_rate_limits_then_gives_a_friendly_error(monkeypatch):
     client = FakeGenAIClient([FakeAPIError(429)] * 4)
     with pytest.raises(LLMError, match="very busy"):
         GeminiLLM(client=client).generate("s", [], TOOL_SPECS)
-    assert len(client.configs) == 4
+    assert len(client.configs) == 2                                   # one quick retry, then a clear message
     ok = FakeGenAIClient([FakeAPIError(503), response(types.Part.from_text(text="hi"))])
     assert GeminiLLM(client=ok).generate("s", [], TOOL_SPECS).text == "hi"
 
 
-@pytest.mark.parametrize("code, fragment", [(401, "API key"), (404, "GEMINI_CHAT_MODEL"), (500, "couldn't reach")])
+@pytest.mark.parametrize("code, fragment", [(401, "API key"), (404, "GEMINI_CHAT_MODEL"),
+                                            (503, "overloaded or too slow"), (504, "gemini-3.5-flash-lite")])
 def test_gemini_errors_become_actionable_messages(monkeypatch, code, fragment):
     monkeypatch.setattr("chatbot.llm.time.sleep", lambda s: None)
     with pytest.raises(LLMError, match=fragment):
         GeminiLLM(client=FakeGenAIClient([FakeAPIError(code)] * 4)).generate("s", [], TOOL_SPECS)
+
+
+def test_timeouts_without_a_status_code_get_the_same_helpful_message():
+    class FakeTimeout(Exception):
+        pass
+    with pytest.raises(LLMError, match="overloaded or too slow"):
+        GeminiLLM(client=FakeGenAIClient([FakeTimeout("The read operation timed out")])).generate("s", [], TOOL_SPECS)
+
+
+def test_a_503_is_retried_once_then_succeeds(monkeypatch):
+    monkeypatch.setattr("chatbot.llm.time.sleep", lambda s: None)
+    client = FakeGenAIClient([FakeAPIError(503), response(types.Part.from_text(text="fine"))])
+    assert GeminiLLM(client=client).generate("s", [], TOOL_SPECS).text == "fine" and len(client.configs) == 2
 
 
 def test_missing_api_key_is_a_clear_error(monkeypatch):
@@ -318,7 +332,7 @@ def test_sdk_hidden_retries_are_disabled_and_timeouts_set(monkeypatch):
     monkeypatch.setattr("google.genai.Client", CapturingClient)
     monkeypatch.setattr("chatbot.llm.config.GEMINI_API_KEY", "real-looking-key")
     GeminiLLM()
-    assert seen["opts"].retry_options.attempts == 1 and seen["opts"].timeout == 30_000
+    assert seen["opts"].retry_options.attempts == 1 and seen["opts"].timeout == 20_000
     monkeypatch.setattr("app.embeddings.config.GEMINI_API_KEY", "real-looking-key")
     from app.embeddings import GeminiEmbedder
     GeminiEmbedder()

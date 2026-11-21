@@ -24,9 +24,9 @@ VECTOR_INDEX_NAME = "documents_vector_index"
 AUTO_REINDEX = os.getenv("AUTO_REINDEX", "true").lower() in ("1", "true", "yes")
 
 # ---- chatbot ----
-GEMINI_CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash")
+GEMINI_CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")
 CHAT_MAX_TURNS = int(os.getenv("CHAT_MAX_TURNS", "10"))        # conversation turns kept as context
 CHAT_MAX_STEPS = int(os.getenv("CHAT_MAX_STEPS", "6"))         # tool-calling rounds allowed per question
 CHAT_MAX_INPUT_CHARS = int(os.getenv("CHAT_MAX_INPUT_CHARS", "600"))
 GEMINI_THINKING_LEVEL = os.getenv("GEMINI_THINKING_LEVEL", "low").lower()   # low | medium | high | "" (model default); Gemini 3 only
-CHAT_TIMEOUT_SECONDS = int(os.getenv("CHAT_TIMEOUT_SECONDS", "30"))
+CHAT_TIMEOUT_SECONDS = int(os.getenv("CHAT_TIMEOUT_SECONDS", "20"))

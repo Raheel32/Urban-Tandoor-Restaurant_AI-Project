@@ -10,7 +10,7 @@ pip install -r requirements.txt          # adds streamlit
 streamlit run streamlit_app.py           # opens http://localhost:8501
 ```
 `.env` needs `MONGODB_URI`, `GEMINI_API_KEY` and (optional) `GEMINI_CHAT_MODEL`.
-Default model is `gemini-3.5-flash`. Google is retiring `gemini-2.5-flash` on 1 Dec 2026, so check the current free-tier names in
+Default model is `gemini-3.5-flash-lite` (fast; `gemini-3.5-flash` returned overload errors during testing). Google is retiring `gemini-2.5-flash` on 1 Dec 2026, so check the current free-tier names in
 Google AI Studio; if you hit rate limits try `gemini-3.5-flash-lite`. A wrong model name shows a clear message in the chat.
 
 ## 2. How it works
