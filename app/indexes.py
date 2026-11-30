@@ -21,9 +21,15 @@ REGULAR_INDEXES = [
 ]
 
 
+def ensure_session_index(db) -> None:
+    """Saved chats delete themselves: MongoDB removes a document once its `expires_at` time has passed."""
+    db["chat_sessions"].create_index("expires_at", expireAfterSeconds=0)
+
+
 def ensure_indexes(db) -> None:
     for coll, keys in REGULAR_INDEXES:
         db[coll].create_index(keys)
+    ensure_session_index(db)
 
 
 def ensure_vector_index(db) -> str:

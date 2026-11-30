@@ -19,6 +19,16 @@ from app.main import app
 DATA = Path(__file__).resolve().parents[1] / "data" / "json"
 
 
+@pytest.fixture(autouse=True)
+def _isolate_environment():
+    """The Streamlit page copies secrets into os.environ (that is the point). Undo that after every test so settings such as
+    APP_ACCESS_CODE can never leak into the next test."""
+    before = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(before)
+
+
 @pytest.fixture(scope="session")
 def workbooks():
     return load_workbooks(DATA)

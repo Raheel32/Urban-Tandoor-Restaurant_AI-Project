@@ -1,16 +1,18 @@
-# Urban Tandoor – MongoDB + Embeddings + FastAPI
+![Urban Tandoor & Grill AI Restaurant Assistant](assets/urban-tandoor-ai-dining-experience.png)
+
+# Urban Tandoor â€“ MongoDB + Embeddings + FastAPI
 
 Loads the two JSON files (menu catalog + two-branch inventory) into **MongoDB Atlas** as embedded
 documents, creates **Gemini embeddings** for semantic search, and exposes **CRUD for every collection**
 through **FastAPI**.
 
 ```
- data/json/*.json ─► TRANSFORM ─► VALIDATE ─► UPSERT ─► INDEXES ─► EMBED ─► MongoDB Atlas
-                     embed lists   Pydantic +  only changed   (also vector   only changed       │
-                     into documents references  documents     search index)  documents          ▼
+ data/json/*.json â”€â–º TRANSFORM â”€â–º VALIDATE â”€â–º UPSERT â”€â–º INDEXES â”€â–º EMBED â”€â–º MongoDB Atlas
+                     embed lists   Pydantic +  only changed   (also vector   only changed       â”‚
+                     into documents references  documents     search index)  documents          â–¼
                                                                                          FastAPI  (/docs)
-                                                                      CRUD ◄── GET/POST/PUT/PATCH/DELETE
-                                                                      GET /search · GET /availability/{branch}
+                                                                      CRUD â—„â”€â”€ GET/POST/PUT/PATCH/DELETE
+                                                                      GET /search Â· GET /availability/{branch}
 ```
 
 ---------------------------------------------------------------------------------------------------
@@ -18,22 +20,22 @@ through **FastAPI**.
 ## 1. Setup (about 15 minutes, no Docker needed)
 
 ### 1.1 Create the free Atlas database
-1. Sign up at **mongodb.com/cloud/atlas** → **Create** a free **M0** cluster (any region near you).
-2. **Database Access** → *Add New Database User* → username + password (write the password down).
-3. **Network Access** → *Add IP Address* → **Add Current IP Address** (or `0.0.0.0/0` for a demo; not for real data).
-4. **Clusters → Connect → Drivers** → copy the connection string:
+1. Sign up at **mongodb.com/cloud/atlas** â†’ **Create** a free **M0** cluster (any region near you).
+2. **Database Access** â†’ *Add New Database User* â†’ username + password (write the password down).
+3. **Network Access** â†’ *Add IP Address* â†’ **Add Current IP Address** (or `0.0.0.0/0` for a demo; not for real data).
+4. **Clusters â†’ Connect â†’ Drivers** â†’ copy the connection string:
    `mongodb+srv://USER:<password>@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority`
 
 ### 1.2 Install and configure
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 copy .env.example .env
 ```
 Edit `.env`:
-* `MONGODB_URI` → your string with the real password. Special characters must be URL-encoded (`@` → `%40`, `#` → `%23`).
-* `GEMINI_API_KEY` → free key from aistudio.google.com/apikey (or set `EMBEDDING_PROVIDER=fake` to test without it).
+* `MONGODB_URI` â†’ your string with the real password. Special characters must be URL-encoded (`@` â†’ `%40`, `#` â†’ `%23`).
+* `GEMINI_API_KEY` â†’ free key from aistudio.google.com/apikey (or set `EMBEDDING_PROVIDER=fake` to test without it).
 
 ### 1.3 Load the data, then start the API
 ```powershell
@@ -59,7 +61,7 @@ Open **http://127.0.0.1:8000/docs**. Every endpoint can be tried from the browse
 | `stock_movements` | 8 | |
 | `allergen_guide`, `service_rules` | 8, 7 | |
 | `documents` | 199 | text + 768-number embedding for semantic search |
-| `ingest_runs` | – | one row per ingest: when, result, stats |
+| `ingest_runs` | â€“ | one row per ingest: when, result, stats |
 
 Not loaded: `START_HERE`, `Dashboard`, `Menu_Availability` (documentation / derived values). Live availability is computed from stock instead.
 
@@ -163,7 +165,7 @@ ingest again, the file's version wins for documents that exist in the file.
   **in-Python exact search** used automatically while the Atlas index is building or if it is unavailable. For ~200 documents both
   answer in milliseconds. `GET /search` shows which engine answered (`"engine"`).
 * The vector index is created by `python -m app.ingest`. Atlas needs about a minute to build it. If automatic creation is refused,
-  create it in the Atlas UI: *Atlas Search → Create Search Index → JSON editor → collection `documents` → index name
+  create it in the Atlas UI: *Atlas Search â†’ Create Search Index â†’ JSON editor â†’ collection `documents` â†’ index name
   `documents_vector_index`, type **Vector Search*** and paste:
   ```json
   { "fields": [
@@ -175,7 +177,7 @@ ingest again, the file's version wins for documents that exist in the file.
 
 ## 5b. Chatbot
 A customer chat assistant (Streamlit + Gemini, with a cart preview) is built on top of this data. See **CHATBOT.md**:
-`streamlit run streamlit_app.py`.
+`streamlit run streamlit_app.py`. Chats have session IDs and are saved for 24 hours (CHATBOT.md section 5b). To put it online (Streamlit Community Cloud), see **DEPLOY.md**.
 
 ## 6. Project layout
 ```
@@ -195,7 +197,7 @@ app/
 data/json/         the two JSON files
 chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see CHATBOT.md
 streamlit_app.py   the chat page
-tests/             pytest -q  (92 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (142 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.

@@ -6,6 +6,7 @@ from google.genai import types
 
 from chatbot import factory
 from chatbot.agent import ChatAgent, FALLBACK_TEXT
+from chatbot.sessions import SessionStore
 from chatbot.llm import GeminiLLM, LLMError, LLMResult, ToolCall, _to_gemini_schema
 from chatbot.tools import TOOL_SPECS, ToolBox
 
@@ -18,6 +19,9 @@ class ScriptedLLM:
 
     def user_message(self, text):
         return {"role": "user", "text": text}
+
+    def model_message(self, text):
+        return {"role": "model", "text": text}
 
     def tool_results_message(self, results):
         return {"role": "tool", "results": [(c.name, o) for c, o in results]}
@@ -246,6 +250,7 @@ def test_streamlit_app_end_to_end(monkeypatch, db):
         call(("set_branch", {"branch": "PECHS"}), ("add_to_cart", {"menu_id": "MENU001", "quantity": 2})),
         say("Added 2 Chicken Biryani to your cart. Subtotal: PKR 840.")])
     monkeypatch.setattr(factory, "build_agent", lambda: ChatAgent(llm, ToolBox(db)))
+    monkeypatch.setattr(factory, "build_store", lambda: SessionStore(db))
     at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "streamlit_app.py"), default_timeout=30).run()
     assert not at.exception and "Urban Tandoor assistant" in at.chat_message[0].markdown[0].value
     assert at.sidebar.selectbox[0].value == "(not chosen)"
@@ -337,3 +342,76 @@ def test_sdk_hidden_retries_are_disabled_and_timeouts_set(monkeypatch):
     from app.embeddings import GeminiEmbedder
     GeminiEmbedder()
     assert seen["opts"].retry_options.attempts == 1 and seen["opts"].timeout == 20_000
+
+
+# ------------------------------------------------------------------ deployment protections (Streamlit app)
+def _app(monkeypatch, db, llm, **env):
+    from streamlit.testing.v1 import AppTest
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(factory, "build_agent", lambda: ChatAgent(llm, ToolBox(db)))
+    monkeypatch.setattr(factory, "build_store", lambda: SessionStore(db))
+    return AppTest.from_file(str(Path(__file__).resolve().parents[1] / "streamlit_app.py"), default_timeout=30)
+
+
+def test_access_code_gate_blocks_everything_until_the_code_is_entered(monkeypatch, db):
+    llm = ScriptedLLM([say("hello")])
+    built = []
+    monkeypatch.setattr(factory, "build_agent", lambda: built.append(1) or ChatAgent(llm, ToolBox(db)))
+    monkeypatch.setattr(factory, "build_store", lambda: SessionStore(db))
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.setenv("APP_ACCESS_CODE", "sesame")
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "streamlit_app.py"), default_timeout=30).run()
+    assert not at.exception and len(at.chat_input) == 0 and built == []          # no chat, no agent, no database access
+    at.text_input[0].set_value("wrong").run()
+    assert at.error and len(at.chat_input) == 0
+    at.text_input[0].set_value("sesame").run()
+    assert not at.exception and len(at.chat_input) == 1 and built == [1]
+
+
+def test_no_gate_when_no_access_code_is_set(monkeypatch, db):
+    monkeypatch.delenv("APP_ACCESS_CODE", raising=False)
+    at = _app(monkeypatch, db, ScriptedLLM([])).run()
+    assert len(at.chat_input) == 1 and not any(t.label == "Access code" for t in at.text_input)
+
+
+def test_session_message_cap_stops_calls_to_the_model(monkeypatch, db):
+    llm = ScriptedLLM([say("one"), say("two"), say("three")])
+    at = _app(monkeypatch, db, llm, MAX_USER_MESSAGES_PER_SESSION="2", MIN_SECONDS_BETWEEN_MESSAGES="0").run()
+    for text in ("a", "b", "c"):
+        at.chat_input[0].set_value(text).run()
+    assert len(llm.seen) == 2                                        # the third message never reached the model
+    assert any("message limit" in w.value for w in at.warning)
+
+
+def test_messages_sent_too_fast_are_ignored(monkeypatch, db):
+    llm = ScriptedLLM([say("one"), say("two")])
+    at = _app(monkeypatch, db, llm, MIN_SECONDS_BETWEEN_MESSAGES="60").run()
+    at.chat_input[0].set_value("first").run()
+    at.chat_input[0].set_value("second").run()
+    assert len(llm.seen) == 1 and any("wait a moment" in w.value for w in at.warning)
+
+
+def test_lookup_panel_can_be_hidden_for_customers(monkeypatch, db):
+    steps = [call(("view_cart", {})), say("Your cart is empty.")]
+    shown = _app(monkeypatch, db, ScriptedLLM(list(steps)), SHOW_LOOKUPS="true").run()
+    shown.chat_input[0].set_value("cart?").run()
+    assert len(shown.expander) == 1
+    hidden = _app(monkeypatch, db, ScriptedLLM(list(steps)), SHOW_LOOKUPS="false").run()
+    hidden.chat_input[0].set_value("cart?").run()
+    assert len(hidden.expander) == 0 and any("empty" in m.markdown[0].value for m in hidden.chat_message)
+
+
+def test_streamlit_secrets_are_copied_into_the_environment(monkeypatch, db):
+    monkeypatch.delenv("APP_ACCESS_CODE", raising=False)
+    at = _app(monkeypatch, db, ScriptedLLM([]))
+    at.secrets["APP_ACCESS_CODE"] = "from-secrets"
+    at.run()
+    assert len(at.text_input) == 1 and len(at.chat_input) == 0           # the gate appeared: the secret was honoured
+    import os
+    monkeypatch.setenv("APP_ACCESS_CODE", "from-environment")            # a real env var takes priority over a secret
+    at2 = _app(monkeypatch, db, ScriptedLLM([]))
+    at2.secrets["APP_ACCESS_CODE"] = "from-secrets"
+    at2.run()
+    at2.text_input[0].set_value("from-environment").run()
+    assert len(at2.chat_input) == 1

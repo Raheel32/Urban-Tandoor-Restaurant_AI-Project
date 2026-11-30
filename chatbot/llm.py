@@ -68,6 +68,10 @@ class GeminiLLM:
     def user_message(self, text: str):
         return self.types.Content(role="user", parts=[self.types.Part.from_text(text=text)])
 
+    def model_message(self, text: str):
+        """A plain-text answer from the assistant (used to rebuild the context of a resumed chat)."""
+        return self.types.Content(role="model", parts=[self.types.Part.from_text(text=text)])
+
     def tool_results_message(self, results: list):
         parts = [self.types.Part(function_response=self.types.FunctionResponse(
             id=call.id, name=call.name, response={"result": output})) for call, output in results]

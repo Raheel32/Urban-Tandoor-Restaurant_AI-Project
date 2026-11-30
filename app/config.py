@@ -30,3 +30,8 @@ CHAT_MAX_STEPS = int(os.getenv("CHAT_MAX_STEPS", "6"))         # tool-calling ro
 CHAT_MAX_INPUT_CHARS = int(os.getenv("CHAT_MAX_INPUT_CHARS", "600"))
 GEMINI_THINKING_LEVEL = os.getenv("GEMINI_THINKING_LEVEL", "low").lower()   # low | medium | high | "" (model default); Gemini 3 only
 CHAT_TIMEOUT_SECONDS = int(os.getenv("CHAT_TIMEOUT_SECONDS", "20"))
+
+# ---- saved chat sessions ----
+CHAT_PERSIST_SESSIONS = os.getenv("CHAT_PERSIST_SESSIONS", "true").lower() in ("1", "true", "yes")
+CHAT_SESSION_TTL_HOURS = float(os.getenv("CHAT_SESSION_TTL_HOURS", "24"))     # sliding: counted from the last message
+CHAT_TRANSCRIPT_MESSAGES = int(os.getenv("CHAT_TRANSCRIPT_MESSAGES", "40"))   # messages kept per session (20 exchanges)

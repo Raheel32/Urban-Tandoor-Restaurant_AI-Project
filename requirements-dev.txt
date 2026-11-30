@@ -1,0 +1,7 @@
+# Everything for local development: chat app + FastAPI + ingest + tests.   pip install -r requirements-dev.txt
+-r requirements.txt
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pytest>=8.0
+httpx>=0.27
+mongomock>=4.1

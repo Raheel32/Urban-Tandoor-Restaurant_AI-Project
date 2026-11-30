@@ -207,6 +207,41 @@ class Cart:
     def clear(self) -> None:
         self.lines.clear()                 # the chosen branch is kept
 
+    # ------------------------------------------------------------------ saving / restoring
+    def to_state(self) -> dict:
+        """Only ids, quantities and notes are saved. Prices are NOT: they are looked up again on restore."""
+        return {"branch_id": self.branch_id,
+                "lines": [{"menu_id": ln.menu_id, "item_name": ln.item_name, "variant_id": ln.variant_id,
+                           "addon_ids": [a["addon_id"] for a in ln.addons], "qty": ln.qty, "notes": ln.notes}
+                          for ln in self.lines]}
+
+    def restore_state(self, state: dict | None) -> list:
+        """Rebuild the cart through the normal rules, so stale prices, disabled dishes and lost stock cannot sneak back in.
+        Returns customer-friendly notices for anything that had to be dropped."""
+        self.lines.clear()
+        self._seq = 0
+        self.branch_id = None
+        notices: list = []
+        if not state:
+            return notices
+        saved_branch = state.get("branch_id")
+        if saved_branch:
+            try:
+                self.set_branch(saved_branch)
+            except CartError:
+                if state.get("lines"):
+                    notices.append("Your branch is no longer available, so your cart was cleared.")
+                return notices
+        for saved in state.get("lines") or []:
+            try:
+                self.add_item(saved["menu_id"], saved["qty"], saved.get("variant_id"), saved.get("addon_ids"),
+                              saved.get("notes"))
+            except CartError as exc:
+                notices.append(f"{saved.get('item_name') or saved.get('menu_id')} was removed from your cart: {exc}")
+            except (KeyError, TypeError, ValueError):
+                notices.append("One saved cart item could not be restored.")
+        return notices
+
     # ------------------------------------------------------------------ views
     def subtotal(self) -> Decimal:
         return sum((ln.line_total for ln in self.lines), Decimal(0))
