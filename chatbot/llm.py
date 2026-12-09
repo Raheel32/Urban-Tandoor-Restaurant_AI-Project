@@ -57,7 +57,8 @@ class GeminiLLM:
         if client is None:
             key = api_key or config.GEMINI_API_KEY
             if not key or key.startswith("your-"):
-                raise LLMError("GEMINI_API_KEY is not set. Add it to the .env file.")
+                raise LLMError("GEMINI_API_KEY is missing or still a placeholder. On your PC put the real key in the .env file; on Streamlit Cloud "
+                               "put it in Settings > Secrets (a top-level line: GEMINI_API_KEY = \"your real key\"), then save.")
             from google import genai
             client = genai.Client(api_key=key, http_options=types.HttpOptions(
                 timeout=config.CHAT_TIMEOUT_SECONDS * 1000,

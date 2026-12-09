@@ -35,3 +35,12 @@ CHAT_TIMEOUT_SECONDS = int(os.getenv("CHAT_TIMEOUT_SECONDS", "20"))
 CHAT_PERSIST_SESSIONS = os.getenv("CHAT_PERSIST_SESSIONS", "true").lower() in ("1", "true", "yes")
 CHAT_SESSION_TTL_HOURS = float(os.getenv("CHAT_SESSION_TTL_HOURS", "24"))     # sliding: counted from the last message
 CHAT_TRANSCRIPT_MESSAGES = int(os.getenv("CHAT_TRANSCRIPT_MESSAGES", "40"))   # messages kept per session (20 exchanges)
+
+# ---- assistant persona & product pictures ----
+ASSISTANT_NAME = os.getenv("ASSISTANT_NAME", "Urban Tandoor Concierge")
+IMAGE_COLLECTION = "menu_images"
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-nano-banana-2.1")
+IMAGE_COST_USD = float(os.getenv("IMAGE_COST_USD", "0.034"))             # per picture; only used for the estimate shown before generating
+IMAGE_SLEEP_SECONDS = float(os.getenv("IMAGE_SLEEP_SECONDS", "2.0"))     # pause between generation calls
+IMAGE_TIMEOUT_SECONDS = int(os.getenv("IMAGE_TIMEOUT_SECONDS", "90"))
+SHOW_IMAGES = os.getenv("SHOW_IMAGES", "true").lower() in ("1", "true", "yes")

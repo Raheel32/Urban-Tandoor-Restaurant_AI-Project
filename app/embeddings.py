@@ -40,7 +40,8 @@ class GeminiEmbedder:
         self._types = types
         if client is None:
             if not config.GEMINI_API_KEY or config.GEMINI_API_KEY.startswith("your-"):
-                raise RuntimeError("GEMINI_API_KEY is not set. Put it in .env (or set EMBEDDING_PROVIDER=fake to test offline).")
+                raise RuntimeError("GEMINI_API_KEY is missing or still a placeholder. Put the real key in .env (PC) or Streamlit Secrets (cloud), "
+                                   "or set EMBEDDING_PROVIDER=fake to test offline.")
             from google import genai
             client = genai.Client(api_key=config.GEMINI_API_KEY, http_options=types.HttpOptions(
                 timeout=20_000, retry_options=types.HttpRetryOptions(attempts=1)))   # 20 s, no hidden SDK retries

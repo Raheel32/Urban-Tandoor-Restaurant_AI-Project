@@ -6,3 +6,4 @@ dnspython>=2.6          # needed for mongodb+srv:// connection strings (Atlas)
 numpy>=1.26
 python-dotenv>=1.0
 google-genai>=1.0
+pillow>=10.0         # converts pictures to small WebP files

@@ -115,6 +115,13 @@ Security notes: a session ID is a **bearer token** (whoever has it can open that
 pattern before it touches the database, and expires. Two browser tabs on the same session overwrite each other (last save wins).
 If saving is not permitted (read-only database user), the chat still works and a small note says it will be lost on refresh.
 
+## 5c. Persona and dish pictures
+The assistant is a formal, concise concierge (`chatbot/persona.py`; name from `ASSISTANT_NAME`). The persona controls tone only: the
+grounding, allergen, pricing and cart rules come first in the prompt and always win. Pictures of the dishes an answer mentions appear
+as cards under it. A dish is shown only if it was looked up in that turn AND its name is in the answer (`chatbot/gallery.py`), so the
+model cannot attach a wrong picture. Pictures live in the `menu_images` collection and are read-only for the chat app. How to create
+them: see **IMAGES.md**.
+
 ## 6. Concepts worth knowing
 * **Agent loop:** model → tool → result → model, repeated until it answers. We bound it (6 rounds) and run it ourselves so each step is visible
   in the UI and testable.

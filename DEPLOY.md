@@ -101,7 +101,7 @@ the ingest job and tests, use `pip install -r requirements-dev.txt`.
      APP_ACCESS_CODE = ""
      MAX_USER_MESSAGES_PER_SESSION = "40"
      MIN_SECONDS_BETWEEN_MESSAGES = "1.5"
-     SHOW_LOOKUPS = "false"
+     SHOW_LOOKUPS = "true"        # set to "false" once everything works: "true" shows the owner-only diagnostics
      CHAT_PERSIST_SESSIONS = "true"
      CHAT_SESSION_TTL_HOURS = "24"
      ```
@@ -142,6 +142,11 @@ Tell users not to type personal information. The cart is a preview only.
 
 ---------------------------------------------------------------------------------------------------
 
+## 4b. Dish pictures on the deployed app
+The deployed app only READS pictures from MongoDB (the limited `read` user is enough). Create them from your PC first
+(`python -m app.images generate ...`, see IMAGES.md), check with `python -m app.images status`, then reload the app. Without
+pictures the chat works exactly the same, it just shows no picture cards.
+
 ## 5. Troubleshooting
 
 | What you see | Cause and fix |
@@ -156,6 +161,7 @@ Tell users not to type personal information. The cart is a preview only.
 | "very busy (rate limit)" | Free-tier quota shared by all visitors; wait a minute |
 | Page says the app is asleep | Free apps sleep after inactivity; click "Yes, get this app back up!" (about 30 s) |
 | Search answers only by name | Embedding call failed (key/quota); the bot falls back to name matching |
+| App shows a red message about the database, or the bot says it has "nothing to show" | The app now checks the data when it starts and names the cause. Set `SHOW_LOOKUPS = "true"` in Secrets while debugging to see the detail (set it back to `"false"` for customers). Causes: **database name** in `MONGODB_DB` differs from the one you loaded; **data never loaded** into this cluster (run `python -m app.ingest` with the admin user, same URI and database); the app's Atlas user **lacks the `read` role** on `urban_tandoor`; or **Network Access** does not list `0.0.0.0/0` yet |
 | Sidebar says "This chat can't be saved right now" | The Atlas user lacks `readWrite` on `chat_sessions` (1.1), or set `CHAT_PERSIST_SESSIONS = "false"` |
 | "No saved chat was found for that ID" | Wrong ID, or more than 24 hours since the last message |
 | Menu shows old data | The menu is cached about 30 s; make sure you re-ran `python -m app.ingest` against the same Atlas database |

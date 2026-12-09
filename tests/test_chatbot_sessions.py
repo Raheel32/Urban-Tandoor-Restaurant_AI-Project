@@ -56,7 +56,8 @@ def test_store_round_trip_and_defence_against_bad_ids(db):
 
 
 def test_sessions_expire_24_hours_after_the_last_message_not_after_creation(db):
-    clock = {"now": datetime(2026, 11, 29, 9, 0)}
+    start = datetime.now().replace(microsecond=0)                 # based on the REAL clock: the database's own expiry index
+    clock = {"now": start}                                         # (like real MongoDB) would delete anything already in the past
     store = SessionStore(db, ttl_hours=24, now_fn=lambda: clock["now"])
     sid = new_session_id()
     store.save(sid, {"summary": "v1"}, 1)
@@ -68,7 +69,7 @@ def test_sessions_expire_24_hours_after_the_last_message_not_after_creation(db):
     clock["now"] += timedelta(hours=2)
     assert store.load(sid) is None                                  # 25 h after the last message: gone
     doc = db.chat_sessions.find_one({"_id": sid})
-    assert doc["created_at"] == datetime(2026, 11, 29, 9, 0)        # creation time is kept, expiry slides
+    assert doc["created_at"] == start                               # creation time is kept, expiry slides
 
 
 def test_ttl_index_is_created_with_expire_after_seconds_zero(db):

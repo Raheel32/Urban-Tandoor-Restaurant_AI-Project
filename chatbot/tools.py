@@ -255,7 +255,7 @@ class ToolBox:
             elif status == "OUT_OF_STOCK":
                 row["message"] = "Out of stock right now."
             rows.append(row)
-        return {"dish": item["item_name"], "branches": rows,
+        return {"dish": item["item_name"], "menu_id": item["menu_id"], "branches": rows,
                 "note": "Live figures change as stock is used; the cart re-checks stock when items are added."}
 
     def tool_get_deals(self) -> dict:
@@ -301,7 +301,8 @@ class ToolBox:
                          notes: str | None = None) -> dict:
         item = self._resolve_item(menu_id)
         line, warnings = self.cart.add_item(item["menu_id"], quantity, variant_id, addon_ids, notes)
-        out = {"added": f"{line.qty} x {line.item_name}", "cart": self.cart.summary()}
+        out = {"added": f"{line.qty} x {line.item_name}", "menu_id": item["menu_id"], "name": item["item_name"],
+               "cart": self.cart.summary()}
         if warnings:
             out["warnings"] = warnings
         return out

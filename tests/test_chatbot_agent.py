@@ -252,7 +252,7 @@ def test_streamlit_app_end_to_end(monkeypatch, db):
     monkeypatch.setattr(factory, "build_agent", lambda: ChatAgent(llm, ToolBox(db)))
     monkeypatch.setattr(factory, "build_store", lambda: SessionStore(db))
     at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "streamlit_app.py"), default_timeout=30).run()
-    assert not at.exception and "Urban Tandoor assistant" in at.chat_message[0].markdown[0].value
+    assert not at.exception and "Urban Tandoor Concierge" in at.chat_message[0].markdown[0].value
     assert at.sidebar.selectbox[0].value == "(not chosen)"
 
     at.chat_input[0].set_value("2 chicken biryani from PECHS").run()

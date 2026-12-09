@@ -9,6 +9,8 @@ MongoDB under that ID for 24 hours after the last message, so refreshing the pag
 into the "Resume" box continues the same chat.
 """
 import hmac
+import inspect
+import logging
 import os
 import time
 
@@ -23,7 +25,9 @@ try:
 except Exception:                                   # no secrets configured (normal for a local run using .env)
     pass
 
-from chatbot import factory, memory                 # noqa: E402  (must come after the secrets are loaded)
+from app import config as app_config                # noqa: E402  (must come after the secrets are loaded)
+from chatbot import factory, gallery, health, memory, persona   # noqa: E402
+from chatbot.imagestore import ImageStore            # noqa: E402
 from chatbot.cart import CartError                  # noqa: E402
 from chatbot.sessions import clean_session_id, new_session_id   # noqa: E402
 
@@ -34,13 +38,16 @@ MIN_GAP_SECONDS = float(os.getenv("MIN_SECONDS_BETWEEN_MESSAGES", "1.5"))
 SHOW_LOOKUPS = os.getenv("SHOW_LOOKUPS", "true").lower() in ("1", "true", "yes")
 TTL_HOURS = float(os.getenv("CHAT_SESSION_TTL_HOURS", "24"))
 
-GREETING = ("Assalam o Alaikum! 👋 I'm the Urban Tandoor assistant. Ask me about our dishes, ingredients, prices, "
-            "deals or opening hours, and I can put items in a cart for you. (English or Roman Urdu is fine.)")
-EXAMPLES = ["What is the price of chicken biryani?", "Chicken biryani mein kya kya hota hai?",
-            "Show me vegetarian dishes under 500", "What deals do you have?",
-            "Add 2 chicken biryani to my cart"]
+GREETING = persona.greeting()
+EXAMPLES = persona.EXAMPLES
+SHOW_IMAGES = os.getenv("SHOW_IMAGES", "true").lower() in ("1", "true", "yes")
 
-st.set_page_config(page_title="Urban Tandoor Assistant", page_icon="🍽️", layout="wide")
+# Newer Streamlit versions use width="stretch"; older ones use use_container_width=True. Pick whichever this install understands.
+WIDE = {"width": "stretch"} if "width" in inspect.signature(st.button).parameters else {"use_container_width": True}
+
+log = logging.getLogger("streamlit_app")
+
+st.set_page_config(page_title=f"{persona.name()} · Urban Tandoor", page_icon=persona.AVATAR, layout="wide")
 
 
 # ---------------------------------------------------------------- helpers
@@ -105,10 +112,19 @@ def init_session() -> None:
         store = factory.build_store()
     except Exception as exc:                       # missing key, database unreachable, ...
         st.error(f"The assistant could not start: {exc}")
-        st.info("Check MONGODB_URI and GEMINI_API_KEY in your .env file, and that `python -m app.ingest` has been run.")
+        st.info("Check MONGODB_URI and GEMINI_API_KEY: in the .env file on your PC, or under Settings > Secrets on Streamlit Cloud. "
+                "Also make sure `python -m app.ingest` has been run.")
+        st.stop()
+    check = health.check_data(agent.toolbox.catalog, app_config.MONGODB_DB, app_config.MONGODB_URI)
+    if not check.ok:                               # do NOT keep the agent: the next refresh re-checks, so a fix takes effect
+        log.error("Data check failed: %s", check.owner)
+        st.error(check.owner if SHOW_LOOKUPS else check.public)
+        if SHOW_LOOKUPS:
+            st.caption("You can see this detail because SHOW_LOOKUPS is on. Set it to false for customers once everything works.")
         st.stop()
     ss = st.session_state
     ss.agent, ss.store, ss.banners, ss.save_error, ss.sent = agent, store, [], None, 0
+    ss.images = ImageStore(agent.toolbox.db)
     requested = st.query_params.get("sid")
     start = memory.start_or_resume(store, agent, requested)
     adopt(start)
@@ -189,8 +205,14 @@ if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt, "tools": []})
     with st.spinner("Checking the menu…"):
         reply = agent.chat(prompt)
+    pics = []
+    if SHOW_IMAGES and not reply.error:
+        try:
+            pics = gallery.pick_dishes(reply.tool_log, reply.text, has_picture=lambda m: st.session_state.images.get(m) is not None)
+        except Exception:                                  # a picture problem must never lose the answer
+            log.exception("picture selection failed")
     st.session_state.messages.append({"role": "assistant", "content": reply.text, "tools": reply.tool_log,
-                                      "seconds": reply.seconds})
+                                      "seconds": reply.seconds, "pics": pics})
     save_session()
 
 # ---------------------------------------------------------------- sidebar: branch, cart, session, helpers
@@ -213,7 +235,7 @@ with st.sidebar:
         st.metric("Subtotal", f"PKR {summary['subtotal_pkr']:,}")
         st.caption("Taxes, delivery charges and discounts are not included. "
                    "**This is a preview – no order is placed.**")
-        if st.button("Clear cart", use_container_width=True):
+        if st.button("Clear cart", **WIDE):
             agent.cart.clear()
             save_session()
             st.rerun()
@@ -229,10 +251,10 @@ with st.sidebar:
     else:
         st.caption("To continue later, open this page with `?sid=` and the ID above added to the address.")
     st.text_input("Resume a saved chat", key="resume_id", placeholder="Paste a session ID")
-    st.button("Resume", key="resume_btn", on_click=do_resume, use_container_width=True)
+    st.button("Resume", key="resume_btn", on_click=do_resume, **WIDE)
     left, right = st.columns(2)
-    left.button("New chat", key="new_btn", on_click=do_new_chat, use_container_width=True)
-    right.button("Delete", key="delete_btn", on_click=do_delete_chat, use_container_width=True,
+    left.button("New chat", key="new_btn", on_click=do_new_chat, **WIDE)
+    right.button("Delete", key="delete_btn", on_click=do_delete_chat, **WIDE,
                  help="Delete this saved chat and start a new one")
     st.caption(f"Chats are saved for {TTL_HOURS:g} hours after your last message. Anyone with the link or ID can open "
                "this chat and cart, so don't share it, and don't type personal details.")
@@ -242,20 +264,26 @@ with st.sidebar:
     st.divider()
     st.subheader("Try asking")
     for i, example in enumerate(EXAMPLES):
-        if st.button(example, key=f"ex{i}", use_container_width=True):
+        if st.button(example, key=f"ex{i}", **WIDE):
             st.session_state.pending = example
             st.rerun()
 
 # ---------------------------------------------------------------- main: conversation
 st.title("🍽️ Urban Tandoor & Grill")
-st.caption("Demo data. Allergen and dietary information is unverified – please confirm with staff. "
+st.caption("Demo data. Pictures are illustrative. Allergen and dietary information is unverified – please confirm with staff. "
            "Deals are drafts and cannot be ordered here.")
 for kind, text in st.session_state.pop("banners", []):
     getattr(st, kind)(text)
 st.session_state.banners = []
 for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
+    with st.chat_message(message["role"], avatar=persona.AVATAR if message["role"] == "assistant" else persona.USER_AVATAR):
         st.markdown(message["content"])
+        if message.get("pics"):
+            cols = st.columns(max(len(message["pics"]), 3))
+            for col, pic in zip(cols, message["pics"]):
+                data = st.session_state.images.get(pic["menu_id"])
+                if data:
+                    col.image(data, caption=pic["name"], **WIDE)
         secs = message.get("seconds")
         if secs and SHOW_LOOKUPS:
             st.caption(f"⏱ {secs['total']}s  (AI model {secs['model']}s · data lookups {secs['tools']}s)")
