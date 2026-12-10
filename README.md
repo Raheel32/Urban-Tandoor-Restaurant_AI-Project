@@ -63,6 +63,8 @@ Open **http://127.0.0.1:8000/docs**. Every endpoint can be tried from the browse
 | `tables` | 42 | created once from the branch data (PECHS 18, Gulshan 24); staff can edit them (see **RESERVATIONS.md**) |
 | `reservations` | – | table bookings and walk-ins |
 | `table_slots` | – | 15-minute locks that make double booking impossible |
+| `bills` | – | bills with discounts, payments, tips, refunds (see **BILLING.md**) |
+| `day_sessions`, `day_locks`, `cash_moves` | – | Start Day / Close Day per branch, the one-open-day lock, cash in and out |
 | `documents` | 199 | text + 768-number embedding for semantic search |
 | `ingest_runs` | – | one row per ingest: when, result, stats |
 
@@ -187,6 +189,8 @@ pickup & delivery) are explained step by step in **ORDERS.md**. The `/orders` AP
 
 **Table bookings, walk-ins and the Floor / Reservations screens** are explained in **RESERVATIONS.md** (`/tables`, `/reservations`).
 
+**Bills, discounts, tips, split payments, voids, receipts and Day Close** are explained in **BILLING.md** (`/bills`, `/days`).
+
 ## 6. Project layout
 ```
 app/
@@ -205,13 +209,17 @@ app/
   routers/orders.py  /orders  (place, list, get, change status)
   reservations.py  ALL booking rules: tables, availability, slot locks, no-shows, floor   -> see RESERVATIONS.md
   routers/reservations.py  /tables  /reservations
-  numbering.py     ORD-/RES- numbers that never repeat
+  numbering.py     ORD-/RES-/BILL-/DAY- numbers that never repeat
+  bills.py         ALL bill rules: discounts, payments, tips, split, void, receipt   -> see BILLING.md
+  days.py          Start Day, cash in/out, blind Close Day
+  money.py         Decimal money, exact splits, approvals
+  routers/billing.py  /bills  /days
   main.py          FastAPI app
 data/json/         the two JSON files
 chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see CHATBOT.md
 streamlit_app.py   the customer chat page
-staff_app.py       the staff app: new orders, kitchen, pickup & delivery, floor, reservations, today
-tests/             pytest -q  (283 tests, in-memory MongoDB, no internet needed)
+staff_app.py       the staff app: new orders, kitchen, pickup & delivery, floor, reservations, bills, day close, today
+tests/             pytest -q  (317 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
@@ -224,7 +232,7 @@ They run against an in-memory MongoDB (mongomock) and the offline embedder, usin
 idempotency, bad-data rejection, every CRUD path, filters, the delete guard, live availability against the original
 snapshot values, search, background re-embedding, and orders (rules, stock reservation, numbering, statuses, the chat
 confirmation step, the customer page and the staff app), and table bookings (slot locks, joined tables, no-shows,
-walk-ins, the floor).
+walk-ins, the floor), and billing (discounts, payments, splits, voids, Day Close).
 
 ## 8. Troubleshooting
 | Symptom | Cause / fix |

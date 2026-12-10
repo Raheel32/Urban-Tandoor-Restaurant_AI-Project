@@ -12,6 +12,8 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
     Today       : every order of the day with totals
     Floor       : every table now (free / reserved soon / occupied); seat bookings and walk-ins, clear tables
     Reservations: bookings by day; seat, no-show, cancel; take a booking by phone
+    Bills       : bill orders or a whole table; discount, tip, cash/card/online, split, void, receipt
+    Day Close   : Start Day (opening cash), cash in/out, blind count, Close Day, past days
 """
 import hmac
 import os
@@ -30,7 +32,10 @@ except Exception:
 from app import config                                  # noqa: E402  (must come after the secrets are loaded)
 from app import db as dbmod                             # noqa: E402
 from app import orders as svc                           # noqa: E402
+from app import bills as bil                            # noqa: E402
+from app import days as dys                             # noqa: E402
 from app import reservations as rsv                     # noqa: E402
+from app.money import money, out                        # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
 from chatbot import health                              # noqa: E402
 from chatbot.catalog import Catalog                     # noqa: E402
@@ -39,7 +44,9 @@ from chatbot.clock import now_pkt                       # noqa: E402
 REFRESH_SECONDS = int(os.getenv("STAFF_REFRESH_SECONDS", "10"))     # 0 = no automatic refresh
 REJECT_REASONS = ["Item not available", "Kitchen too busy", "Could not reach the customer", "Outside delivery area",
                   "Duplicate order", "Other"]
-VIEWS = ["New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Today"]
+VIEWS = ["New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Bills", "Day Close", "Today"]
+DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
+VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
 CANCEL_REASONS = ["Guest called to cancel", "Restaurant closed", "Booked by mistake", "Other"]
 TYPE_ICON = {"pickup": "🛍️", "dine_in": "🍽️", "delivery": "🛵"}
@@ -351,6 +358,309 @@ def view_reservations(db, branch_id, now) -> None:
                 st.button("Clear table", key=f"r_clear_{no}", on_click=res_act, args=(no, rsv.COMPLETED))
 
 
+# ---------------------------------------------------------------- bills
+def _staff() -> str:
+    return st.session_state.get("staff_name") or "staff"
+
+
+def make_bill(order_nos=None, reservation_no=None) -> None:
+    ss = st.session_state
+    try:
+        b = bil.create_bill(ss.db, order_nos=order_nos, reservation_no=reservation_no, by=_staff())
+        ss["bill_pick"] = b["bill_no"]
+        flash("success", f"Bill {b['bill_no']} made: PKR {b['total']:,}.")
+    except bil.BillError as exc:
+        flash("error", str(exc))
+
+
+def bill_discount(bill_no: str, remove: bool = False) -> None:
+    ss, k = st.session_state, f"{bill_no}_disc"
+    try:
+        if remove:
+            bil.apply_discount(ss.db, bill_no, kind="none", by=_staff())
+        else:
+            reason = ss.get(f"{k}_reason")
+            if ss.get(f"{k}_detail"):
+                reason = f"{reason}: {ss[f'{k}_detail']}"
+            bil.apply_discount(ss.db, bill_no, kind=ss.get(f"{k}_kind", "percent"), value=ss.get(f"{k}_value"),
+                               reason=reason, approved_by=ss.get(f"{k}_approver"), manager_code=ss.get(f"{k}_code"),
+                               by=_staff())
+        flash("success", f"{bill_no}: discount {'removed' if remove else 'applied'}.")
+        for key in (f"{bill_no}_amount", f"{bill_no}_received"):     # the balance changed: start the payment form fresh
+            ss.pop(key, None)
+    except bil.BillError as exc:
+        flash("error", str(exc))
+
+
+def _tip_amount(bill_no: str, amount) -> float:
+    ss = st.session_state
+    choice = ss.get(f"{bill_no}_tipchoice", "No tip")
+    if choice == "Other amount":
+        return float(ss.get(f"{bill_no}_tipother") or 0)
+    if choice.endswith("%"):
+        return out(money(amount) * money(choice[:-1]) / 100)
+    return 0
+
+
+def bill_pay(bill_no: str) -> None:
+    ss = st.session_state
+    method = {"Cash": "cash", "Card": "card", "Online": "online"}[ss.get(f"{bill_no}_method", "Cash")]
+    amount = ss.get(f"{bill_no}_amount")
+    try:
+        b = bil.record_payment(ss.db, bill_no, method=method, amount=amount, tip=_tip_amount(bill_no, amount),
+                               received=ss.get(f"{bill_no}_received") if method == "cash" else None,
+                               reference=ss.get(f"{bill_no}_ref") if method != "cash" else None, by=_staff())
+        last = b["payments"][-1]
+        change = f" Change: PKR {last['change']:,}." if method == "cash" and last.get("change") else ""
+        flash("success", f"{bill_no}: PKR {last['amount']:,} by {bil.METHODS[method]} taken.{change} "
+                         + ("Bill is fully PAID." if b["status"] == bil.PAID else f"Still to pay: PKR {b['balance']:,}."))
+        for key in (f"{bill_no}_amount", f"{bill_no}_received", f"{bill_no}_ref", f"{bill_no}_tipother"):
+            ss.pop(key, None)
+    except (bil.BillError, dys.DayError) as exc:
+        flash("error", str(exc))
+
+
+def bill_void(bill_no: str) -> None:
+    ss, k = st.session_state, f"{bill_no}_void"
+    reason = ss.get(f"{k}_reason")
+    if ss.get(f"{k}_detail"):
+        reason = f"{reason}: {ss[f'{k}_detail']}"
+    try:
+        b = bil.void_bill(ss.db, bill_no, reason=reason, approved_by=ss.get(f"{k}_approver"),
+                          manager_code=ss.get(f"{k}_code"), by=_staff())
+        refunded = sum(r["amount"] + r.get("tip", 0) for r in b.get("refunds", []))
+        flash("success", f"{bill_no} is void." + (f" Refund PKR {refunded:,} to the customer." if refunded else ""))
+        ss.pop("bill_pick", None)
+    except (bil.BillError, dys.DayError) as exc:
+        flash("error", str(exc))
+
+
+def approval_fields(key: str) -> None:
+    a, b = st.columns(2)
+    a.text_input("Approved by (manager)", key=f"{key}_approver")
+    if config.MANAGER_CODE:
+        b.text_input("Manager code", type="password", key=f"{key}_code")
+
+
+def bill_panel(bill: dict, day_open: bool) -> None:
+    no = bill["bill_no"]
+    left, right = st.columns([5, 4])
+    with left:
+        st.code(bil.receipt_text(bill), language=None)
+        st.download_button("Download receipt", bil.receipt_text(bill), file_name=f"{no}.txt", key=f"{no}_dl")
+        if bill.get("delivery_fee_note"):
+            st.caption(bill["delivery_fee_note"])
+    with right:
+        st.metric("Still to pay (PKR)", f"{bill['balance']:,}", help=f"Total {bill['total']:,} · paid {bill['paid']:,}")
+        if bill["status"] == bil.UNPAID and not bill.get("payments"):
+            with st.expander("Discount" + (f" (now {bill['discount']['amount']:,})" if bill.get("discount") else "")):
+                k = f"{no}_disc"
+                a, b = st.columns(2)
+                a.radio("Type", ["percent", "amount"], key=f"{k}_kind", horizontal=True,
+                        format_func=lambda x: "%" if x == "percent" else "PKR")
+                b.number_input("Value", min_value=0.0, step=5.0, key=f"{k}_value")
+                c, d = st.columns(2)
+                c.selectbox("Reason", DISCOUNT_REASONS, key=f"{k}_reason")
+                d.text_input("Details (optional)", key=f"{k}_detail")
+                approval_fields(k)
+                x, y = st.columns(2)
+                x.button("Apply discount", key=f"{k}_go", on_click=bill_discount, args=(no,))
+                if bill.get("discount"):
+                    y.button("Remove discount", key=f"{k}_rm", on_click=bill_discount, args=(no, True))
+        if not day_open:
+            st.warning("Start Day (Day Close screen) before taking payments.")
+        else:
+            method = st.radio("Payment method", ["Cash", "Card", "Online"], key=f"{no}_method", horizontal=True)
+            amount = st.number_input("Amount towards the bill (PKR)", min_value=0.0, max_value=float(bill["balance"]),
+                                     value=float(bill["balance"]), step=10.0, key=f"{no}_amount")
+            tips = ["No tip", *[f"{p}%" for p in config.TIP_PRESETS], "Other amount"]
+            choice = st.selectbox("Tip", tips, key=f"{no}_tipchoice")
+            if choice == "Other amount":
+                st.number_input("Tip (PKR)", min_value=0.0, step=10.0, key=f"{no}_tipother")
+            tip = _tip_amount(no, amount)
+            if method == "Cash":
+                received = st.number_input("Cash received (PKR)", min_value=0.0, value=float(amount + tip), step=100.0,
+                                           key=f"{no}_received")
+                st.caption(f"Change to give back: **PKR {max(0, out(money(received) - money(amount) - money(tip))):,}**"
+                           + (f" (incl. tip {tip:,})" if tip else ""))
+            else:
+                st.text_input("Card slip / transfer reference (optional)", key=f"{no}_ref")
+            st.button(f"Take payment: PKR {out(money(amount) + money(tip)):,}", key=f"{no}_pay", on_click=bill_pay,
+                      args=(no,), type="primary")
+        parts = st.number_input("Split equally between", min_value=1, max_value=30, value=1, key=f"{no}_parts")
+        if parts > 1:
+            shares = bil.split(st.session_state.db, no, int(parts))
+            st.caption("Each person pays: " + " · ".join(f"PKR {s:,}" for s in shares)
+                       + ". Take one payment per person (any method).")
+        with st.expander("Void bill"):
+            k = f"{no}_void"
+            a, b = st.columns(2)
+            a.selectbox("Reason", VOID_REASONS, key=f"{k}_reason")
+            b.text_input("Details (optional)", key=f"{k}_detail")
+            approval_fields(k)
+            if bill.get("payments"):
+                st.caption("Money already taken will be refunded and recorded in today's Day Close.")
+            st.button("Confirm: void this bill", key=f"{k}_go", on_click=bill_void, args=(no,))
+
+
+def view_bills(db, branch_id, now) -> None:
+    day_open = dys.current_day(db, branch_id) is not None
+    if not day_open:
+        st.warning("The day has not been started at this branch: bills can be made, but payments wait for **Start Day** "
+                   "(Day Close screen).")
+    ready = bil.unbilled_orders(db, branch_id)
+    st.subheader(f"Ready to bill ({len(ready)})")
+    tables: dict = {}
+    for o in ready:
+        if o.get("reservation_no"):
+            tables.setdefault(o["reservation_no"], []).append(o)
+    for res_no, group in tables.items():
+        nos = ", ".join(str(n) for n in sorted({o["table_no"] for o in group if o.get("table_no")}))
+        total = sum(o["subtotal_pkr"] for o in group)
+        c1, c2 = st.columns([4, 1])
+        c1.markdown(f"🍽️ **Table {nos}** · {group[0]['customer']['name']} · {len(group)} order(s) · PKR {total:,}")
+        c2.button("Bill table", key=f"billres_{res_no}", on_click=make_bill, kwargs={"reservation_no": res_no})
+    for o in ready:
+        if o.get("reservation_no"):
+            continue
+        c1, c2 = st.columns([4, 1])
+        c1.markdown(f"{TYPE_ICON.get(o['order_type'], '')} **{o['order_no']}** · {svc.ORDER_TYPE_LABELS[o['order_type']]} · "
+                    f"{o['customer']['name']} · PKR {o['total_pkr']:,} · {svc.status_label(o)}")
+        c2.button("Bill", key=f"bill_{o['order_no']}", on_click=make_bill, kwargs={"order_nos": [o["order_no"]]})
+    if not ready:
+        st.caption("Nothing waiting. New orders appear here until they are billed.")
+
+    open_bills = bil.list_bills(db, branch_id=branch_id, statuses=list(bil.OPEN_BILL_STATUSES))
+    st.subheader(f"Open bills ({len(open_bills)})")
+    if open_bills:
+        labels = {b["bill_no"]: f"{b['bill_no']} · {b['customer']} · PKR {b['balance']:,} to pay"
+                  + (" (part paid)" if b["status"] == bil.PARTIALLY_PAID else "") for b in open_bills}
+        if st.session_state.get("bill_pick") not in labels:
+            st.session_state["bill_pick"] = open_bills[0]["bill_no"]
+        pick = st.selectbox("Work on bill", list(labels), format_func=labels.get, key="bill_pick")
+        bill_panel(bil.get_bill(db, pick), day_open)
+    else:
+        st.caption("No open bills.")
+
+    done = [b for b in bil.list_bills(db, branch_id=branch_id, business_date=now.date().isoformat(), limit=200)
+            if b["status"] in (bil.PAID, bil.VOID)]
+    if done:
+        st.subheader("Paid and void today")
+        st.dataframe([{"Bill": b["bill_no"], "Customer": b["customer"], "Total (PKR)": b["total"], "Tips": b["tips"],
+                       "Paid with": ", ".join(sorted({bil.METHODS[p["method"]] for p in b["payments"]})),
+                       "Status": b["status"]} for b in done], hide_index=True)
+
+
+# ---------------------------------------------------------------- day close
+def day_start(branch_id: str) -> None:
+    ss = st.session_state
+    try:
+        d = dys.start_day(ss.db, branch=branch_id, opening_float=ss.get("day_float", 0), by=_staff())
+        flash("success", f"Day {d['day_no']} started with PKR {d['opening_float']:,} in the drawer.")
+    except dys.DayError as exc:
+        flash("error", str(exc))
+
+
+def day_move(branch_id: str) -> None:
+    ss = st.session_state
+    reason = ss.get("mv_reason")
+    try:
+        dys.add_cash_move(ss.db, branch_id=branch_id, kind=ss.get("mv_kind", "IN"), amount=ss.get("mv_amount"),
+                          reason=reason, approved_by=ss.get("mv_approver"), manager_code=ss.get("mv_code"), by=_staff())
+        flash("success", f"Cash {ss.get('mv_kind', 'IN').lower()} recorded.")
+        for key in ("mv_amount", "mv_reason"):
+            ss.pop(key, None)
+    except dys.DayError as exc:
+        flash("error", str(exc))
+
+
+def day_count(day_no: str) -> None:
+    st.session_state[f"counted_{day_no}"] = float(st.session_state.get(f"count_input_{day_no}") or 0)
+
+
+def day_close(branch_id: str, day_no: str) -> None:
+    ss = st.session_state
+    try:
+        d = dys.close_day(ss.db, branch_id=branch_id, counted_cash=ss[f"counted_{day_no}"],
+                          float_left=ss.get(f"float_left_{day_no}"), note=ss.get(f"close_note_{day_no}"), by=_staff())
+        flash("success", f"Day {d['day_no']} closed. Over/short: PKR {d['over_short']:,}. To bank: PKR {d['to_bank']:,}.")
+    except dys.DayError as exc:
+        flash("error", str(exc))
+
+
+def view_day(db, branch_id, now) -> None:
+    day = dys.current_day(db, branch_id)
+    if day is None:
+        st.info("The day has not been started. Count the cash in the drawer and start the day; payments need an open day.")
+        st.number_input("Opening cash in the drawer (PKR)", min_value=0.0, value=float(config.DEFAULT_FLOAT_PKR), step=500.0,
+                        key="day_float")
+        st.button("Start Day", key="day_start", on_click=day_start, args=(branch_id,), type="primary")
+    else:
+        no = day["day_no"]
+        st.markdown(f"**{no}** · opened {day['opened_at'][11:16]} on {day['business_date']} by {day['opened_by']} · "
+                    f"opening cash PKR {day['opening_float']:,}")
+        totals = dys.day_totals(db, day)
+        a, b, c, d, e = st.columns(5)
+        a.metric("Net sales", f"{totals['net_sales']:,}")
+        b.metric("Cash", f"{totals['sales_by_method']['cash']:,}")
+        c.metric("Card", f"{totals['sales_by_method']['card']:,}")
+        d.metric("Online", f"{totals['sales_by_method']['online']:,}")
+        e.metric("Tips", f"{totals['tips']:,}")
+        st.caption(f"Bills paid {totals['bills_paid']} · discounts PKR {totals['discounts']:,} · voids {totals['bills_voided']} · "
+                   f"refunds PKR {sum(totals['refunds_by_method'].values()):,}"
+                   + (f" (+ tips refunded {totals['tips_refunded']:,})" if totals["tips_refunded"] else ""))
+        waiting = dys.open_bills(db, branch_id)
+        if waiting["partly_paid"]:
+            st.error("Partly paid bills (finish or void them before closing): " + ", ".join(waiting["partly_paid"]))
+        if waiting["unpaid"]:
+            st.warning("Unpaid bills: " + ", ".join(waiting["unpaid"]))
+
+        with st.expander("Cash in / cash out"):
+            moves = dys.cash_moves(db, no)
+            if moves:
+                st.dataframe([{"Time": m["at"][11:16], "In/Out": m["kind"], "PKR": m["amount"], "Reason": m["reason"],
+                               "By": m["by"], "Approved by": m.get("approved_by") or ""} for m in moves], hide_index=True)
+            x, y = st.columns(2)
+            kind = x.radio("Cash", ["IN", "OUT"], key="mv_kind", horizontal=True,
+                           format_func=lambda k: "Put in" if k == "IN" else "Take out")
+            y.number_input("Amount (PKR)", min_value=0.0, step=100.0, key="mv_amount")
+            st.text_input("Reason", key="mv_reason", placeholder="e.g. more change from the bank / paid the ice supplier")
+            if kind == "OUT":
+                approval_fields("mv")
+            st.button("Record", key="mv_go", on_click=day_move, args=(branch_id,))
+
+        st.subheader("Close Day")
+        counted = st.session_state.get(f"counted_{no}")
+        if counted is None:
+            st.caption("Blind count: count all the cash in the drawer (opening cash included) and enter it. "
+                       "The expected amount is shown only after you enter your count.")
+            st.number_input("Cash counted (PKR)", min_value=0.0, step=100.0, key=f"count_input_{no}")
+            st.button("Enter count", key=f"count_go_{no}", on_click=day_count, args=(no,), type="primary")
+        else:
+            expected = totals["expected_cash"]
+            diff = out(money(counted) - money(expected))
+            p, q, r = st.columns(3)
+            p.metric("Counted", f"{out(counted):,}")
+            q.metric("Expected", f"{expected:,}")
+            r.metric("Over / short", f"{diff:,}", delta=None if diff == 0 else ("over" if diff > 0 else "short"),
+                     delta_color="off")
+            st.caption("Expected = opening cash + cash sales + cash tips − cash refunds + cash in − cash out. "
+                       "The count is locked once entered.")
+            st.number_input("Cash to leave in the drawer for the next day (PKR)", min_value=0.0, max_value=float(counted),
+                            value=float(min(counted, day["opening_float"])), step=500.0, key=f"float_left_{no}")
+            st.text_input("Note" + (" (required: the drawer is over/short)" if abs(diff) > config.CASH_TOLERANCE_PKR else ""),
+                          key=f"close_note_{no}")
+            st.button("Close Day", key=f"close_go_{no}", on_click=day_close, args=(branch_id, no), type="primary")
+
+    history = [d for d in dys.list_days(db, branch_id, limit=10) if d["status"] == dys.CLOSED]
+    if history:
+        st.subheader("Past days")
+        st.dataframe([{"Day": d["day_no"], "Date": d["business_date"], "Closed": (d.get("closed_at") or "")[:16].replace("T", " "),
+                       "Net sales": d["totals"]["net_sales"], "Tips": d["totals"]["tips"], "Expected cash": d["expected_cash"],
+                       "Counted": d["counted_cash"], "Over/short": d["over_short"], "To bank": d["to_bank"],
+                       "Note": d.get("note") or ""} for d in history], hide_index=True)
+
+
 def render(db, branch_id, view) -> None:
     now = now_pkt()
     for kind, text in st.session_state.pop("flashes", []):
@@ -359,7 +669,7 @@ def render(db, branch_id, view) -> None:
     st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
                f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
     {"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
-     "Reservations": view_reservations, "Today": view_today}[view](db, branch_id, now)
+     "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today}[view](db, branch_id, now)
 
 
 # ---------------------------------------------------------------- page
@@ -375,6 +685,9 @@ with st.sidebar:
     auto = st.toggle("Refresh automatically", value=REFRESH_SECONDS > 0, disabled=REFRESH_SECONDS <= 0, key="auto")
     if not config.STAFF_ACCESS_CODE:
         st.warning("No STAFF_ACCESS_CODE is set. Fine on your own PC; set one before putting this app online.")
+    open_day = dys.current_day(db, names[branch_name])
+    st.caption(f"💰 Day open since {open_day['opened_at'][11:16]} ({open_day['day_no']})" if open_day
+               else "💰 Day not started: payments are blocked until Start Day.")
     st.caption("New chat orders wait here for **Accept**." if not config.ORDER_AUTO_ACCEPT else
                "ORDER_AUTO_ACCEPT is on: chat orders go straight to the kitchen.")
 

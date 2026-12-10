@@ -1,0 +1,350 @@
+"""
+BILLS - turning orders into money, in ONE place (shared by the API and the staff app).
+
+    order(s) / seated table ──► create_bill ──► UNPAID ──payment──► PARTIALLY_PAID ──payment──► PAID
+                                    │              │  discount (before the first payment; reason + approval)
+                                    │              └──void (reason + approval) ──► VOID   (payments are refunded)
+                                    └── an order can be on only ONE bill that is not void
+
+  bill total = subtotal - discount + tax (only if TAX_PERCENT is set) + delivery fee
+  a payment  = amount towards the bill + optional tip (tips are kept apart from sales) ; cash also records received and change
+  split      = several payments on one bill, each with its own method; split_equal() gives amounts that add up exactly
+
+Every payment and refund is stamped with the branch's open day (app/days.py), which is how Day Close knows what should be
+in the drawer. All money is Decimal (app/money.py). Every change is conditional on the bill's `version`, so two cashiers
+can never record the same payment twice.
+"""
+import logging
+import secrets
+
+from chatbot.clock import now_pkt
+from . import config
+from . import days as day_service
+from .money import ApprovalError, check_approval, clean_reason, money, out, split_equal
+from .numbering import insert_numbered
+
+log = logging.getLogger(__name__)
+
+BILLS, ORDERS, RESERVATIONS = "bills", "orders", "reservations"
+UNPAID, PARTIALLY_PAID, PAID, VOID = "UNPAID", "PARTIALLY_PAID", "PAID", "VOID"
+OPEN_BILL_STATUSES = (UNPAID, PARTIALLY_PAID)
+METHODS = {"cash": "Cash", "card": "Card", "online": "Online transfer"}
+NOT_BILLABLE = ("REJECTED", "CANCELLED")
+
+
+class BillError(Exception):
+    def __init__(self, message: str, status: int = 422):
+        super().__init__(message)
+        self.status = status
+
+
+def _iso(dt) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+def _clean(text, limit=60) -> str:
+    return " ".join(str(text or "").split())[:limit]
+
+
+# ------------------------------------------------------------------ amounts
+def amounts(bill: dict) -> dict:
+    """Recalculate every amount of a bill from its parts (never trust a stored total)."""
+    subtotal = money(bill["subtotal"])
+    discount = money((bill.get("discount") or {}).get("amount", 0))
+    taxable = subtotal - discount
+    rate = bill.get("tax_percent")
+    tax = money(taxable * money(rate) / 100) if rate is not None else money(0)
+    fee = money(bill.get("delivery_fee") or 0)
+    total = taxable + tax + fee
+    paid = sum((money(p["amount"]) for p in bill.get("payments", [])), money(0)) \
+        - sum((money(r["amount"]) for r in bill.get("refunds", [])), money(0))
+    tips = sum((money(p.get("tip", 0)) for p in bill.get("payments", [])), money(0))
+    return {"subtotal": subtotal, "discount": discount, "tax": tax, "delivery_fee": fee, "total": total,
+            "paid": paid, "tips": tips, "balance": total - paid}
+
+
+def _with_amounts(bill: dict) -> dict:
+    a = amounts(bill)
+    view = {k: v for k, v in bill.items() if k != "_id"}
+    view.update({"subtotal": out(a["subtotal"]), "tax": out(a["tax"]), "total": out(a["total"]), "paid": out(a["paid"]),
+                 "tips": out(a["tips"]), "balance": out(a["balance"])})
+    return view
+
+
+# ------------------------------------------------------------------ creating a bill
+def unbilled_orders(db, branch_id: str, limit: int = 50) -> list:
+    """Orders that can still be billed: not rejected or cancelled, not on a bill yet (newest first)."""
+    query = {"branch_id": branch_id, "status": {"$nin": list(NOT_BILLABLE)}, "bill_no": {"$exists": False}}
+    return [{k: v for k, v in o.items() if k not in ("_id", "session_id", "client_key")}
+            for o in db[ORDERS].find(query).sort("_id", -1).limit(limit)]
+
+
+def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", now_fn=now_pkt) -> dict:
+    """One bill for the given orders, or for every unbilled order of a seated table (reservation_no)."""
+    table_nos, guest = None, None
+    if reservation_no:
+        res = db[RESERVATIONS].find_one({"_id": reservation_no})
+        if res is None:
+            raise BillError(f"Reservation {reservation_no} was not found.", 404)
+        order_nos = [n for n in res.get("order_nos", [])
+                     if (o := db[ORDERS].find_one({"_id": n})) and o["status"] not in NOT_BILLABLE and not o.get("bill_no")]
+        if not order_nos:
+            raise BillError(f"{reservation_no} has no orders left to bill.", 409)
+        table_nos, guest = res.get("table_nos"), res["guest"]["name"]
+    order_nos = list(dict.fromkeys(str(n).strip().upper() for n in (order_nos or []) if str(n).strip()))
+    if not order_nos:
+        raise BillError("Choose at least one order to bill.")
+    orders = [db[ORDERS].find_one({"_id": n}) for n in order_nos]
+    missing = [n for n, o in zip(order_nos, orders) if o is None]
+    if missing:
+        raise BillError(f"Order {', '.join(missing)} was not found.", 404)
+    if len({o["branch_id"] for o in orders}) > 1:
+        raise BillError("All orders on one bill must be from the same branch.")
+    for o in orders:
+        if o["status"] in NOT_BILLABLE:
+            raise BillError(f"Order {o['order_no']} is {o['status'].lower()}, so it cannot be billed.", 409)
+        if o.get("bill_no"):
+            raise BillError(f"Order {o['order_no']} is already on bill {o['bill_no']}.", 409)
+
+    # claim the orders first (conditional: only if nobody else billed them meanwhile), then number the bill
+    hold = secrets.token_hex(8)
+    claimed = []
+    for o in orders:
+        r = db[ORDERS].update_one({"_id": o["_id"], "bill_no": {"$exists": False}, "bill_hold": {"$exists": False}},
+                                  {"$set": {"bill_hold": hold}})
+        if r.modified_count != 1:
+            db[ORDERS].update_many({"bill_hold": hold}, {"$unset": {"bill_hold": ""}})
+            raise BillError(f"Order {o['order_no']} was just billed by someone else. Refresh.", 409)
+        claimed.append(o["_id"])
+
+    now = now_fn()
+    fees = [o.get("delivery_fee_pkr") for o in orders if o["order_type"] == "delivery"]
+    lines = [{**ln, "order_no": o["order_no"]} for o in orders for ln in o["lines"]]
+    doc = {"branch_id": orders[0]["branch_id"], "branch_name": orders[0]["branch_name"], "order_nos": order_nos,
+           "reservation_no": reservation_no or orders[0].get("reservation_no"),
+           "order_types": sorted({o["order_type"] for o in orders}),
+           "table_nos": table_nos or sorted({o["table_no"] for o in orders if o.get("table_no")}) or None,
+           "customer": guest or orders[0]["customer"]["name"], "lines": lines,
+           "subtotal": out(sum((money(o["subtotal_pkr"]) for o in orders), money(0))),
+           "delivery_fee": out(sum((money(f) for f in fees if f is not None), money(0))),
+           "delivery_fee_note": ("Delivery charge not set up: agree it with the customer." if any(f is None for f in fees) else None),
+           "tax_percent": config.TAX_PERCENT, "tax_label": config.TAX_LABEL if config.TAX_PERCENT is not None else None,
+           "discount": None, "payments": [], "refunds": [], "status": UNPAID, "version": 1,
+           "status_history": [{"status": UNPAID, "at": _iso(now), "by": _clean(by) or "staff"}],
+           "business_date": now.date().isoformat(), "created_by": _clean(by) or "staff",
+           "created_at": _iso(now), "updated_at": _iso(now)}
+    try:
+        insert_numbered(db, BILLS, doc, counter="bills", prefix="BILL", year=now.year, number_field="bill_no",
+                        error_cls=lambda msg: BillError(msg, 503))
+    except Exception:
+        db[ORDERS].update_many({"bill_hold": hold}, {"$unset": {"bill_hold": ""}})
+        raise
+    db[ORDERS].update_many({"bill_hold": hold}, {"$set": {"bill_no": doc["bill_no"]}, "$unset": {"bill_hold": ""}})
+    log.info("Bill %s for %s", doc["bill_no"], ", ".join(order_nos))
+    return _with_amounts(doc)
+
+
+# ------------------------------------------------------------------ reading
+def _load(db, bill_no: str) -> dict:
+    bill = db[BILLS].find_one({"_id": str(bill_no).strip().upper()})
+    if bill is None:
+        raise BillError(f"Bill {bill_no} was not found.", 404)
+    return bill
+
+
+def get_bill(db, bill_no: str) -> dict:
+    return _with_amounts(_load(db, bill_no))
+
+
+def list_bills(db, *, branch_id=None, statuses=None, business_date=None, limit: int = 100) -> list:
+    query: dict = {}
+    if branch_id:
+        query["branch_id"] = branch_id
+    if statuses:
+        query["status"] = {"$in": list(statuses)}
+    if business_date:
+        query["business_date"] = business_date
+    return [_with_amounts(b) for b in db[BILLS].find(query).sort("_id", -1).limit(max(1, min(int(limit), 500)))]
+
+
+def split(db, bill_no: str, parts: int) -> list:
+    """What each of `parts` people pays so the remaining balance is covered exactly."""
+    bill = _load(db, bill_no)
+    if not 1 <= int(parts) <= 30:
+        raise BillError("Split into 1 to 30 parts.")
+    return [out(x) for x in split_equal(amounts(bill)["balance"], int(parts))]
+
+
+# ------------------------------------------------------------------ changing a bill (always conditional on the version)
+def _save(db, bill: dict, changes: dict, entry: dict | None, now) -> dict:
+    update = {"$set": {**changes, "updated_at": _iso(now)}, "$inc": {"version": 1}}
+    if entry:
+        update["$push"] = {"status_history": entry}
+    result = db[BILLS].update_one({"_id": bill["_id"], "version": bill["version"]}, update)
+    if result.modified_count != 1:
+        raise BillError(f"Bill {bill['_id']} was just changed by someone else. Refresh and try again.", 409)
+    return _load(db, bill["_id"])
+
+
+def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, approved_by=None, manager_code=None,
+                   by: str = "staff", now_fn=now_pkt) -> dict:
+    """kind: 'percent' | 'amount' | 'none' (removes it). Only before the first payment."""
+    bill = _load(db, bill_no)
+    if bill["status"] != UNPAID or bill.get("payments"):
+        raise BillError("A discount can only be changed before the first payment.", 409)
+    kind = str(kind or "").lower()
+    now = now_fn()
+    if kind == "none":
+        return _with_amounts(_save(db, bill, {"discount": None}, {"status": UNPAID, "at": _iso(now), "by": _clean(by),
+                                                                    "note": "discount removed"}, now))
+    if kind not in ("percent", "amount"):
+        raise BillError("Discount type must be percent, amount or none.")
+    try:
+        v = money(value)
+        why = clean_reason(reason, "discount")
+        approver = check_approval(approved_by, manager_code)
+    except ApprovalError as exc:
+        raise BillError(str(exc), 403)
+    except ValueError as exc:
+        raise BillError(str(exc))
+    subtotal = money(bill["subtotal"])
+    if v <= 0:
+        raise BillError("The discount must be more than 0.")
+    if kind == "percent":
+        if v > money(config.MAX_DISCOUNT_PERCENT):
+            raise BillError(f"Discounts above {config.MAX_DISCOUNT_PERCENT:g}% are not allowed.")
+        amount = money(subtotal * v / 100)
+    else:
+        if v > subtotal * money(config.MAX_DISCOUNT_PERCENT) / 100:
+            raise BillError(f"Discounts above {config.MAX_DISCOUNT_PERCENT:g}% of the food total are not allowed.")
+        amount = v
+    discount = {"type": kind, "value": out(v), "amount": out(amount), "reason": why, "approved_by": approver,
+                "by": _clean(by) or "staff", "at": _iso(now)}
+    saved = _save(db, bill, {"discount": discount},
+                  {"status": UNPAID, "at": _iso(now), "by": _clean(by), "note": f"discount {out(amount)} ({why}), approved by {approver}"},
+                  now)
+    return _with_amounts(saved)
+
+
+def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, received=None, reference=None,
+                   by: str = "staff", now_fn=now_pkt) -> dict:
+    """Take a payment towards the bill. amount = the bill part (default: everything left); tip is extra.
+    Cash: `received` is what the customer handed over; the change is worked out."""
+    bill = _load(db, bill_no)
+    if bill["status"] not in OPEN_BILL_STATUSES:
+        raise BillError(f"Bill {bill['_id']} is {bill['status'].lower()}; no more payments can be taken.", 409)
+    method = str(method or "").lower()
+    if method not in METHODS:
+        raise BillError(f"Payment method must be one of: {', '.join(METHODS)}.")
+    day = day_service.require_open_day(db, bill["branch_id"])
+    a = amounts(bill)
+    try:
+        pay = a["balance"] if amount in (None, "") else money(amount)
+        tip_amount = money(tip or 0)
+        given = money(received) if received not in (None, "") else None
+    except ValueError as exc:
+        raise BillError(str(exc))
+    if pay <= 0:
+        raise BillError("The payment must be more than 0.")
+    if pay > a["balance"]:
+        raise BillError(f"Only PKR {out(a['balance']):,} is left to pay on this bill. Put anything extra as a tip.")
+    if tip_amount < 0:
+        raise BillError("The tip cannot be negative.")
+    change = money(0)
+    if method == "cash":
+        given = pay + tip_amount if given is None else given
+        if given < pay + tip_amount:
+            raise BillError(f"Cash received (PKR {out(given):,}) is less than the payment plus tip (PKR {out(pay + tip_amount):,}).")
+        change = given - pay - tip_amount
+    else:
+        given = None
+    now = now_fn()
+    n = len(bill.get("payments", [])) + 1
+    payment = {"payment_id": f"{bill['_id']}-P{n}", "method": method, "amount": out(pay), "tip": out(tip_amount),
+               "received": out(given) if given is not None else None, "change": out(change),
+               "reference": _clean(reference, 80) or None, "day_no": day["day_no"], "by": _clean(by) or "staff", "at": _iso(now)}
+    new_balance = a["balance"] - pay
+    status = PAID if new_balance == 0 else PARTIALLY_PAID
+    changes = {"payments": bill.get("payments", []) + [payment], "status": status}
+    if status == PAID:
+        changes.update(paid_at=_iso(now), paid_day_no=day["day_no"])
+    saved = _save(db, bill, changes, {"status": status, "at": _iso(now), "by": _clean(by),
+                                      "note": f"{METHODS[method]} {out(pay)}" + (f" + tip {out(tip_amount)}" if tip_amount else "")},
+                  now)
+    if status == PAID:
+        methods = sorted({p["method"] for p in saved["payments"]})
+        db[ORDERS].update_many({"_id": {"$in": saved["order_nos"]}},
+                               {"$set": {"payment.status": "paid", "payment.bill_no": saved["_id"],
+                                         "payment.paid_with": ", ".join(METHODS[m] for m in methods)}})
+    return _with_amounts(saved)
+
+
+def void_bill(db, bill_no: str, *, reason, approved_by, manager_code=None, by: str = "staff", now_fn=now_pkt) -> dict:
+    """Cancel a bill. Its orders can be billed again. Any money taken is refunded (needs the branch's day to be open)."""
+    bill = _load(db, bill_no)
+    if bill["status"] == VOID:
+        raise BillError(f"Bill {bill['_id']} is already void.", 409)
+    try:
+        why = clean_reason(reason, "void")
+        approver = check_approval(approved_by, manager_code)
+    except ApprovalError as exc:
+        raise BillError(str(exc), 403)
+    except ValueError as exc:
+        raise BillError(str(exc))
+    now = now_fn()
+    refunded = {p["payment_id"] for p in bill.get("refunds", [])}
+    to_refund = [p for p in bill.get("payments", []) if p["payment_id"] not in refunded]
+    day = day_service.require_open_day(db, bill["branch_id"]) if to_refund else day_service.current_day(db, bill["branch_id"])
+    refunds = bill.get("refunds", []) + [
+        {"payment_id": p["payment_id"], "method": p["method"], "amount": p["amount"], "tip": p.get("tip", 0),
+         "day_no": day["day_no"], "by": _clean(by) or "staff", "at": _iso(now)} for p in to_refund]
+    void = {"reason": why, "approved_by": approver, "by": _clean(by) or "staff", "at": _iso(now),
+            "day_no": day["day_no"] if day else None}
+    saved = _save(db, bill, {"status": VOID, "void": void, "refunds": refunds},
+                  {"status": VOID, "at": _iso(now), "by": _clean(by), "note": f"{why} (approved by {approver})"}, now)
+    db[ORDERS].update_many({"bill_no": saved["_id"]}, {"$unset": {"bill_no": "", "payment.bill_no": "", "payment.paid_with": ""},
+                                                       "$set": {"payment.status": "unpaid"}})
+    return _with_amounts(saved)
+
+
+# ------------------------------------------------------------------ receipt
+def receipt_text(bill: dict) -> str:
+    """A plain-text receipt (shown on screen and downloadable)."""
+    a = {k: money(bill[k]) for k in ("subtotal", "tax", "total", "paid", "tips", "balance")}
+    w = 40
+    rows = ["URBAN TANDOOR & GRILL".center(w), bill["branch_name"].center(w), "-" * w,
+            f"Bill: {bill['bill_no']}", f"Date: {bill['created_at'][:16].replace('T', ' ')}",
+            f"Customer: {bill['customer']}"]
+    if bill.get("table_nos"):
+        rows.append("Table: " + ", ".join(str(n) for n in bill["table_nos"]))
+    rows.append("-" * w)
+    for ln in bill["lines"]:
+        name = f"{ln['qty']} x {ln['item_name']}"
+        rows.append(f"{name[:w - 12]:<{w - 12}}{out(ln['line_total_pkr']):>12,}")
+    rows.append("-" * w)
+
+    def row(label, value):
+        rows.append(f"{label:<{w - 14}}{value:>14}")
+    row("Subtotal", f"{out(a['subtotal']):,}")
+    if bill.get("discount"):
+        row("Discount", f"-{bill['discount']['amount']:,}")
+        rows.append(f"  ({bill['discount']['reason'][:w - 4]})")
+    if bill.get("tax_percent") is not None:
+        row(f"{bill.get('tax_label') or 'Tax'} {bill['tax_percent']:g}%", f"{out(a['tax']):,}")
+    if money(bill.get("delivery_fee") or 0):
+        row("Delivery", f"{out(bill['delivery_fee']):,}")
+    row("TOTAL (PKR)", f"{out(a['total']):,}")
+    for p in bill.get("payments", []):
+        row(f"Paid {METHODS[p['method']]}", f"{p['amount']:,}")
+        if p.get("tip"):
+            row("  Tip", f"{p['tip']:,}")
+        if p["method"] == "cash" and p.get("change"):
+            row("  Change", f"{p['change']:,}")
+    if bill["status"] == VOID:
+        rows.append("*** VOID ***".center(w))
+    elif a["balance"] > 0:
+        row("BALANCE DUE", f"{out(a['balance']):,}")
+    if bill.get("tax_percent") is None:
+        rows.append("Tax not included (not configured).")
+    rows += ["-" * w, "Thank you! Shukriya!".center(w)]
+    return "\n".join(rows)

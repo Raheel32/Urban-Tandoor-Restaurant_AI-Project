@@ -407,7 +407,8 @@ def customer_view(order: dict) -> dict:
             "status": order["status"], "status_text": status_label(order),
             "items": [f"{ln['qty']} x {ln['item_name']}{size_suffix(ln.get('size'))}" for ln in order["lines"]],
             "subtotal_pkr": order["subtotal_pkr"], "total_pkr": order["total_pkr"],
-            "payment": order.get("payment", {}).get("method"), "placed_at": order.get("created_at")}
+            "payment": order.get("payment", {}).get("method"), "placed_at": order.get("created_at"),
+            "paid": order.get("payment", {}).get("status") == "paid"}
     if order.get("delivery_fee_pkr") is not None:
         view["delivery_fee_pkr"] = order["delivery_fee_pkr"]
     if order.get("estimated_minutes") and order["status"] in (PENDING, CONFIRMED):
