@@ -31,7 +31,7 @@ New settings for `.env` (also in `.env.example`). The values shown are the defau
 # ---- Bills and Day Close ----
 TAX_PERCENT=                 # empty = tax not configured (your RULE005). e.g. 16 adds 16% after the discount
 TAX_LABEL=Sales tax
-MANAGER_CODE=                # empty = an approver's NAME is enough; set a code to also require it for discounts, voids, cash out
+MANAGER_CODE=                # only before staff logins exist (STAFF.md): then a typed NAME (+ this code) approves
 TIP_PRESETS=5,10,15          # tip buttons (%) on the bill
 MAX_DISCOUNT_PERCENT=50      # bigger discounts are refused
 CASH_TOLERANCE_PKR=0         # over/short beyond this needs a note at Close Day
@@ -153,7 +153,8 @@ to bank   = counted − cash left for the next day
 
 * **Staff app user:** add `readWrite` on `bills`, `day_sessions`, `day_locks`, `cash_moves` (and `orders`, which it already has).
 * **Chat app user:** nothing new. Customers only read their orders, which now show "Paid".
-* Set `MANAGER_CODE` in the staff app's Secrets when it is online, so discounts and voids need more than a typed name.
+* Staff logins (STAFF.md) replace typed approver names: discounts, voids and cash out are approved by a logged-in manager or
+  by a manager's username + PIN. Until the first account exists, `MANAGER_CODE` is the only protection.
 
 ---------------------------------------------------------------------------------------------------
 

@@ -128,11 +128,8 @@ def test_customer_page_shows_the_booking_in_the_sidebar(monkeypatch, db):
 
 # ------------------------------------------------------------------ staff app
 def staff(monkeypatch, db):
-    from streamlit.testing.v1 import AppTest
-    monkeypatch.setattr("app.db.get_db", lambda: db)
-    monkeypatch.setattr(config, "STAFF_ACCESS_CODE", "")
-    monkeypatch.setenv("STAFF_REFRESH_SECONDS", "0")
-    return AppTest.from_file(str(ROOT / "staff_app.py"), default_timeout=30).run()
+    from tests.staffkit import open_staff_app
+    return open_staff_app(monkeypatch, db)
 
 
 def test_staff_floor_seats_a_walk_in_and_clears_the_table(monkeypatch, db):

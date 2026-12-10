@@ -284,11 +284,8 @@ def test_api_day_bill_pay_close(client):
 
 # ------------------------------------------------------------------ staff app
 def staff(monkeypatch, db):
-    from streamlit.testing.v1 import AppTest
-    monkeypatch.setattr("app.db.get_db", lambda: db)
-    monkeypatch.setattr(config, "STAFF_ACCESS_CODE", "")
-    monkeypatch.setenv("STAFF_REFRESH_SECONDS", "0")
-    return AppTest.from_file(str(ROOT / "staff_app.py"), default_timeout=30).run()
+    from tests.staffkit import open_staff_app
+    return open_staff_app(monkeypatch, db)
 
 
 def test_staff_start_day_bill_pay_cash_and_close(monkeypatch, db):
@@ -326,9 +323,9 @@ def test_staff_discount_and_void_in_the_bill_panel(monkeypatch, db):
     at = staff(monkeypatch, db)
     at.sidebar.radio(key="view").set_value("Bills").run()
     at.number_input(key=f"{no}_disc_value").set_value(10).run()
-    at.text_input(key=f"{no}_disc_approver").set_value("Asif").run()
+    assert any("Approved by you" in c.value for c in at.caption)                     # an admin approves by being logged in
     at.button(key=f"{no}_disc_go").click().run()
-    assert db.bills.find_one({"_id": no})["discount"]["amount"] == 84 and not at.exception
-    at.text_input(key=f"{no}_void_approver").set_value("Asif").run()
+    bill = db.bills.find_one({"_id": no})
+    assert bill["discount"]["amount"] == 84 and bill["discount"]["approved_by"] == "Test Admin" and not at.exception
     at.button(key=f"{no}_void_go").click().run()
     assert db.bills.find_one({"_id": no})["status"] == "VOID"

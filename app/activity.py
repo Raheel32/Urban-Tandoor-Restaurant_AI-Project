@@ -1,0 +1,69 @@
+"""
+ACTIVITY LOG - who did what, when. One small document per action in `activity_log`:
+
+    {"at": "2026-12-10T20:15:03+05:00", "action": "bill.void", "by": "Sana Khan", "branch_id": "UTG-KHI-001",
+     "ref": "BILL-2026-00012", "detail": "Wrong order billed (approved by Asif Ali)"}
+
+The services (orders, reservations, bills, days, staff) write it right after a change succeeds, so the log is the same
+whether the change came from the staff app, the API or the chatbot. Writing the log must never break the real action:
+if it fails we only note it in the server log.
+
+Logs are append-only from the app's point of view: there is no screen or endpoint that edits or deletes them.
+"""
+import logging
+from datetime import datetime
+
+from chatbot.clock import now_pkt
+
+ACTIVITY = "activity_log"
+
+ACTION_TEXT = {
+    "order.placed": "Order placed", "order.status": "Order status changed",
+    "reservation.booked": "Table booked", "reservation.walk_in": "Walk-in seated", "reservation.status": "Booking status changed",
+    "table.updated": "Table changed",
+    "bill.created": "Bill made", "bill.discount": "Discount", "bill.payment": "Payment taken", "bill.void": "Bill voided",
+    "day.started": "Day started", "day.cash_move": "Cash in/out", "day.closed": "Day closed",
+    "staff.login": "Logged in", "staff.logout": "Logged out", "staff.login_failed": "Login failed",
+    "staff.approval_failed": "Approval PIN wrong", "staff.user_created": "Staff added", "staff.user_changed": "Staff changed",
+    "staff.pin_reset": "PIN reset", "staff.pin_changed": "PIN changed", "staff.role_changed": "Role permissions changed",
+}
+
+
+def _clean(text, limit: int) -> str | None:
+    value = " ".join(str(text if text is not None else "").split())[:limit]
+    return value or None
+
+
+def log(db, action: str, *, by=None, branch_id=None, ref=None, detail=None, now: datetime | None = None) -> None:
+    try:
+        db[ACTIVITY].insert_one({"at": (now or now_pkt()).isoformat(timespec="seconds"), "action": action,
+                                 "by": _clean(by, 60) or "system", "branch_id": branch_id, "ref": _clean(ref, 60),
+                                 "detail": _clean(detail, 300)})
+    except Exception:                                  # never fail the real change because the log could not be written
+        logging.getLogger(__name__).exception("Could not write activity %s %s", action, ref)
+
+
+def search(db, *, branch_id=None, action=None, by=None, ref=None, date_from=None, date_to=None, limit: int = 200) -> list:
+    """Newest first. date_from / date_to are YYYY-MM-DD (inclusive). `action` may be a prefix such as 'bill.'."""
+    query: dict = {}
+    if branch_id:
+        query["branch_id"] = branch_id
+    if action:
+        query["action"] = {"$regex": f"^{_escape(action)}"}
+    if by:
+        query["by"] = {"$regex": _escape(by), "$options": "i"}
+    if ref:
+        query["ref"] = {"$regex": _escape(ref), "$options": "i"}
+    if date_from or date_to:
+        query["at"] = {}
+        if date_from:
+            query["at"]["$gte"] = str(date_from)
+        if date_to:
+            query["at"]["$lt"] = f"{date_to}T99"              # everything on that day ('T99' sorts after any time)
+    rows = db[ACTIVITY].find(query).sort([("at", -1), ("_id", -1)]).limit(max(1, min(int(limit), 2000)))  # _id: same second
+    return [{**{k: v for k, v in r.items() if k != "_id"}, "what": ACTION_TEXT.get(r["action"], r["action"])} for r in rows]
+
+
+def _escape(text) -> str:
+    import re
+    return re.escape(str(text).strip()[:60])

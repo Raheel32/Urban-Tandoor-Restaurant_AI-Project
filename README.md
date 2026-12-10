@@ -191,6 +191,9 @@ pickup & delivery) are explained step by step in **ORDERS.md**. The `/orders` AP
 
 **Bills, discounts, tips, split payments, voids, receipts and Day Close** are explained in **BILLING.md** (`/bills`, `/days`).
 
+**Staff logins (username + PIN), roles and permissions, manager approvals, the activity log and reports** are explained in
+**STAFF.md** (`/auth`, `/staff`, `/activity`, `/reports`). The first time you open the staff app it asks you to create the admin.
+
 ## 6. Project layout
 ```
 app/
@@ -214,12 +217,18 @@ app/
   days.py          Start Day, cash in/out, blind Close Day
   money.py         Decimal money, exact splits, approvals
   routers/billing.py  /bills  /days
+  staff.py         staff accounts, PIN hashing, lockout, roles/permissions, approvals, API tokens   -> see STAFF.md
+  activity.py      the activity log (who did what, when)
+  reports.py       sales, items, orders, bookings, discounts/voids, Day Close, staff (+ CSV)
+  routers/auth.py  login dependencies; /auth  /staff  /activity
+  routers/reports.py  /reports
   main.py          FastAPI app
 data/json/         the two JSON files
 chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see CHATBOT.md
 streamlit_app.py   the customer chat page
-staff_app.py       the staff app: new orders, kitchen, pickup & delivery, floor, reservations, bills, day close, today
-tests/             pytest -q  (317 tests, in-memory MongoDB, no internet needed)
+staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
+                   reports, activity, staff
+tests/             pytest -q  (356 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.

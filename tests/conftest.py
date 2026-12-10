@@ -5,6 +5,7 @@ os.environ["EMBEDDING_PROVIDER"] = "fake"
 os.environ["VECTOR_SEARCH_MODE"] = "python"
 os.environ["AUTO_REINDEX"] = "true"
 os.environ["EMBED_SLEEP_SECONDS"] = "0"          # no rate-limit pauses in tests
+os.environ["STAFF_PIN_ROUNDS"] = "1000"          # real PIN hashing is slow on purpose (200,000 rounds); tests need not be
 
 from pathlib import Path
 

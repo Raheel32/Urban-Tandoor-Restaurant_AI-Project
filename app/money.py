@@ -3,8 +3,8 @@ Money helpers shared by bills and Day Close.
 
 * All amounts are calculated with Decimal (never float) and rounded to 2 decimals, half up, so 0.1 + 0.2 is exactly 0.3
   and a bill always adds up to the rupee.
-* check_approval(): discounts, voids, refunds and cash taken out of the drawer need a reason AND an approver. If MANAGER_CODE
-  is set in .env, the manager's code is checked too. (Phase 4 replaces this with real staff logins and roles.)
+* check_approval(): the Phase 3 rule, used only while NO staff account exists: a typed approver name (+ MANAGER_CODE when
+  set). Once staff logins exist, app/staff.py checks a real manager login or username + PIN instead.
 """
 import hmac
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation

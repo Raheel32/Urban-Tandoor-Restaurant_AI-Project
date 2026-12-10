@@ -14,9 +14,16 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
     Reservations: bookings by day; seat, no-show, cancel; take a booking by phone
     Bills       : bill orders or a whole table; discount, tip, cash/card/online, split, void, receipt
     Day Close   : Start Day (opening cash), cash in/out, blind count, Close Day, past days
+    Reports     : sales, best sellers, orders, bookings, discounts/voids, Day Close history, staff (CSV download)
+    Activity    : who did what, when
+    Staff       : add people, reset PINs, roles and permissions (admins)
+
+Everyone logs in with their own username + PIN (app/staff.py); the screens and buttons you see depend on your role. On the
+very first run there are no accounts yet, so the app asks you to create the first admin. See STAFF.md.
 """
 import hmac
 import os
+import time
 from collections import Counter
 from datetime import timedelta
 
@@ -35,7 +42,10 @@ from app import orders as svc                           # noqa: E402
 from app import bills as bil                            # noqa: E402
 from app import days as dys                             # noqa: E402
 from app import reservations as rsv                     # noqa: E402
-from app.money import money, out                        # noqa: E402
+from app import activity                                # noqa: E402
+from app import reports as rpt                          # noqa: E402
+from app import staff as stf                            # noqa: E402
+from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
 from chatbot import health                              # noqa: E402
 from chatbot.catalog import Catalog                     # noqa: E402
@@ -44,7 +54,11 @@ from chatbot.clock import now_pkt                       # noqa: E402
 REFRESH_SECONDS = int(os.getenv("STAFF_REFRESH_SECONDS", "10"))     # 0 = no automatic refresh
 REJECT_REASONS = ["Item not available", "Kitchen too busy", "Could not reach the customer", "Outside delivery area",
                   "Duplicate order", "Other"]
-VIEWS = ["New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Bills", "Day Close", "Today"]
+VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Pickup & delivery": "orders.handover",
+         "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
+         "Today": "orders.view", "Reports": "reports.view", "Activity": "activity.view", "Staff": "staff.manage"}  # screen: permission
+ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
+                   "Bills and payments": "bill.", "Day Close": "day.", "Logins and staff": "staff."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -56,6 +70,7 @@ st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳",
 
 # ---------------------------------------------------------------- access
 def require_access() -> None:
+    """STAFF_ACCESS_CODE now only guards the first-run setup (before any staff account exists)."""
     code_needed = config.STAFF_ACCESS_CODE
     if not code_needed or st.session_state.get("staff_ok"):
         return
@@ -67,6 +82,105 @@ def require_access() -> None:
             st.rerun()
         st.error("Incorrect access code.")
     st.stop()
+
+
+def do_first_admin() -> None:
+    ss = st.session_state
+    if ss.get("fa_pin") != ss.get("fa_pin2"):
+        flash("error", "The two PINs are different.")
+        return
+    try:
+        user = stf.create_first_admin(ss.db, username=ss.get("fa_user"), name=ss.get("fa_name"), pin=ss.get("fa_pin"))
+        stf.login(ss.db, user["username"], ss.get("fa_pin"))
+        _signed_in(user["username"])
+        flash("success", f"Welcome, {user['name']}! You are the admin. Add your team on the Staff screen.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+    for key in ("fa_pin", "fa_pin2"):
+        ss.pop(key, None)
+
+
+def do_login() -> None:
+    ss = st.session_state
+    try:
+        user = stf.login(ss.db, ss.get("login_user"), ss.get("login_pin"))
+        _signed_in(user["username"])
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+    ss.pop("login_pin", None)                           # never keep a PIN in memory longer than needed
+
+
+def _signed_in(username: str) -> None:
+    ss = st.session_state
+    for key in [k for k in ss if k not in ("db", "flashes")]:      # nothing of the previous person stays on screen
+        del ss[key]
+    ss.staff_user, ss.last_active = username, time.time()
+
+
+def do_logout(reason: str | None = None) -> None:
+    ss = st.session_state
+    user = stf.get_user(ss.db, ss.get("staff_user") or "")
+    if user:
+        stf.logout(ss.db, user)
+    for key in [k for k in ss if k not in ("db",)]:
+        del ss[key]
+    if reason:
+        flash("info", reason)
+
+
+def show_flashes() -> None:
+    for kind, text in st.session_state.pop("flashes", []):
+        getattr(st, kind)(text)
+
+
+def sign_in(db) -> dict:
+    """-> the logged-in user. Shows the first-admin form or the login form (and stops) when nobody is logged in."""
+    ss = st.session_state
+    if not stf.logins_on(db):
+        require_access()
+        st.title("🧑‍🍳 Urban Tandoor · Staff: first-time setup")
+        show_flashes()
+        st.info("No staff accounts exist yet. Create the first **admin** account; you will add everyone else from the "
+                "**Staff** screen.")
+        a, b = st.columns(2)
+        a.text_input("Username (e.g. owner or sana.k)", key="fa_user")
+        b.text_input("Full name (shown in histories)", key="fa_name")
+        c, d = st.columns(2)
+        c.text_input(f"PIN (at least {config.STAFF_MIN_PIN_LENGTH} characters)", type="password", key="fa_pin")
+        d.text_input("Same PIN again", type="password", key="fa_pin2")
+        st.button("Create admin and log in", key="fa_go", on_click=do_first_admin, type="primary")
+        st.stop()
+    user = stf.get_user(db, ss["staff_user"]) if ss.get("staff_user") else None
+    idle = config.STAFF_IDLE_MINUTES
+    if user and not user["active"]:
+        do_logout("Your account was switched off. Ask a manager.")
+        user = None
+    elif user and idle and time.time() - ss.get("last_active", 0) > idle * 60:
+        do_logout(f"Logged out after {idle} minutes without use. Log in again.")
+        user = None
+    if user:
+        ss.last_active = time.time()
+        ss.me, ss.staff_name = user, user["name"]
+        return user
+    st.title("🧑‍🍳 Urban Tandoor · Staff login")
+    show_flashes()
+    a, b = st.columns(2)
+    a.text_input("Username", key="login_user")
+    b.text_input("PIN", type="password", key="login_pin")
+    st.button("Log in", key="login_go", on_click=do_login, type="primary")
+    st.caption("Forgot your PIN or locked out? A manager with the Staff screen can set a new one.")
+    st.stop()
+
+
+def allowed(permission: str) -> bool:
+    ss = st.session_state
+    return stf.can(ss.db, ss.get("me"), permission, ss.get("branch_id"))
+
+
+def guard(permission: str) -> None:
+    """Checked again inside every button callback: hiding a button is not security, this is."""
+    ss = st.session_state
+    stf.require(ss.db, ss.get("me"), permission, ss.get("branch_id"))
 
 
 def connect():
@@ -98,9 +212,10 @@ def act(order_no: str, status: str, reason_key: str | None = None) -> None:
         reason = f"{choice}: {extra}" if choice == "Other" or extra else choice
         reason = reason.strip(": ") or None
     try:
-        svc.change_status(ss.db, order_no, status, by=ss.get("staff_name") or "staff", reason=reason)
+        guard(stf.order_status_permission(svc.get_order(ss.db, order_no)["status"], status))
+        svc.change_status(ss.db, order_no, status, by=_staff(), reason=reason)
         flash("success", f"{order_no}: {status.replace('_', ' ').lower()}.")
-    except svc.OrderError as exc:
+    except (svc.OrderError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
@@ -113,10 +228,10 @@ def _reason(key: str) -> str | None:
 def res_act(reservation_no: str, status: str, reason_key: str | None = None) -> None:
     ss = st.session_state
     try:
-        rsv.change_status(ss.db, reservation_no, status, by=ss.get("staff_name") or "staff",
-                          reason=_reason(reason_key) if reason_key else None)
+        guard(stf.RESERVATION_STATUS_PERMISSION.get(status, "reservations.manage"))
+        rsv.change_status(ss.db, reservation_no, status, by=_staff(), reason=_reason(reason_key) if reason_key else None)
         flash("success", f"{reservation_no}: {status.replace('_', ' ').lower()}.")
-    except rsv.ReservationError as exc:
+    except (rsv.ReservationError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
@@ -124,10 +239,11 @@ def do_walk_in(branch_id: str, table_nos: list | None = None) -> None:
     """table_nos = the table(s) staff picked on a card; None = let the system choose."""
     ss = st.session_state
     try:
+        guard("floor.manage")
         res = rsv.seat_walk_in(ss.db, branch=branch_id, party_size=ss.get("wi_party", 2), guest_name=ss.get("wi_name") or None,
-                               table_nos=table_nos, by=ss.get("staff_name") or "staff")
+                               table_nos=table_nos, by=_staff())
         flash("success", f"Walk-in seated at {', '.join(f'Table {n}' for n in res['table_nos'])} ({res['reservation_no']}).")
-    except rsv.ReservationError as exc:
+    except (rsv.ReservationError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
@@ -135,13 +251,14 @@ def do_booking(branch_id: str, table_nos: list | None = None) -> None:
     """table_nos = the table(s) staff picked on a card; None = let the system choose."""
     ss = st.session_state
     try:
+        guard("reservations.manage")
         res = rsv.create_reservation(ss.db, branch=branch_id, date=ss["nb_date"].isoformat(), time=ss["nb_time"],
                                      party_size=ss.get("nb_party", 2), guest_name=ss.get("nb_name"), phone=ss.get("nb_phone"),
                                      note=ss.get("nb_note") or None, table_nos=table_nos, staff=True, source="staff",
-                                     by=ss.get("staff_name") or "staff")
+                                     by=_staff())
         flash("success", f"Booked {res['reservation_no']}: {res['date']} {res['time']}, "
                          f"{', '.join(f'Table {n}' for n in res['table_nos'])}.")
-    except rsv.ReservationError as exc:
+    except (rsv.ReservationError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
@@ -205,8 +322,8 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
         cols = st.columns(max(len(buttons), 1))
         for col, (label, status) in zip(cols, buttons):
             col.button(label, key=f"{no}_{status}", on_click=act, args=(no, status), type="primary")
-        for allowed, status, title in ((reject, svc.REJECTED, "Reject"), (cancel, svc.CANCELLED, "Cancel order")):
-            if allowed:
+        for show, status, title in ((reject, svc.REJECTED, "Reject"), (cancel, svc.CANCELLED, "Cancel order")):
+            if show:
                 with st.expander(title):
                     key = f"{no}_{status}_reason"
                     st.selectbox("Reason", REJECT_REASONS, key=f"{key}_choice")
@@ -220,7 +337,7 @@ def view_new(db, branch_id, now) -> None:
     if not pending:
         st.info("No new orders. New orders from the chat appear here.")
     for order in pending:
-        order_card(order, now, [("Accept", svc.CONFIRMED)], reject=True)
+        order_card(order, now, [("Accept", svc.CONFIRMED)], reject=allowed("orders.accept"))
 
 
 def view_kitchen(db, branch_id, now) -> None:
@@ -236,7 +353,7 @@ def view_kitchen(db, branch_id, now) -> None:
     with left:
         st.subheader(f"Cooking ({len(cooking)})")
         for order in cooking:
-            order_card(order, now, [("Ready", svc.READY)], cancel=True)
+            order_card(order, now, [("Ready", svc.READY)], cancel=allowed("orders.cancel"))
     with right:
         st.subheader(f"Ready ({len(ready)})")
         for order in ready:
@@ -275,8 +392,8 @@ def view_today(db, branch_id, now) -> None:
                        "Type": svc.ORDER_TYPE_LABELS[o["order_type"]], "Customer": o["customer"]["name"],
                        "Status": svc.status_label(o), "Total (PKR)": o["total_pkr"], "Source": o.get("source")}
                       for o in rows], hide_index=True)
-    st.caption("Sales here are order totals of completed orders (no tax or payment reconciliation yet; that comes with "
-               "billing and Day Close).")
+    st.caption("Sales here are order totals of completed orders. Money actually taken (with discounts, tips and refunds) "
+               "is on the Day Close and Reports screens.")
 
 
 def booking_line(res: dict) -> str:
@@ -314,7 +431,8 @@ def view_floor(db, branch_id, now) -> None:
                     x, y = st.columns(2)
                     x.button("Seat", key=f"seat_{nxt['reservation_no']}_{t['table_no']}", on_click=res_act,
                              args=(nxt["reservation_no"], rsv.SEATED))
-                    y.button("No-show", key=f"noshow_{nxt['reservation_no']}_{t['table_no']}", on_click=res_act,
+                    if allowed("reservations.manage"):
+                        y.button("No-show", key=f"noshow_{nxt['reservation_no']}_{t['table_no']}", on_click=res_act,
                              args=(nxt["reservation_no"], rsv.NO_SHOW))
             elif nxt and seated:
                 st.caption(f"Next booking {nxt['time']}")
@@ -347,14 +465,15 @@ def view_reservations(db, branch_id, now) -> None:
                 st.warning(f"Note: {res['note']}")
             if res["status"] == rsv.BOOKED:
                 x, y = st.columns(2)
-                x.button("Seat", key=f"r_seat_{no}", on_click=res_act, args=(no, rsv.SEATED), type="primary")
+                if allowed("floor.manage"):
+                    x.button("Seat", key=f"r_seat_{no}", on_click=res_act, args=(no, rsv.SEATED), type="primary")
                 y.button("No-show", key=f"r_noshow_{no}", on_click=res_act, args=(no, rsv.NO_SHOW))
                 with st.expander("Cancel booking"):
                     key = f"r_cancel_{no}"
                     st.selectbox("Reason", CANCEL_REASONS, key=f"{key}_choice")
                     st.text_input("Details (optional)", key=f"{key}_text")
                     st.button("Confirm: cancel booking", key=f"{key}_go", on_click=res_act, args=(no, rsv.CANCELLED, key))
-            elif res["status"] == rsv.SEATED:
+            elif res["status"] == rsv.SEATED and allowed("floor.manage"):
                 st.button("Clear table", key=f"r_clear_{no}", on_click=res_act, args=(no, rsv.COMPLETED))
 
 
@@ -363,19 +482,30 @@ def _staff() -> str:
     return st.session_state.get("staff_name") or "staff"
 
 
+def _approval(key: str, permission: str):
+    """The logged-in person if they may approve, else the manager username + PIN typed on the form."""
+    ss = st.session_state
+    try:
+        return stf.approve(ss.db, permission, user=ss.get("me"), username=ss.get(f"{key}_mgr"), pin=ss.get(f"{key}_pin"))
+    finally:
+        ss.pop(f"{key}_pin", None)                      # the PIN is used once and forgotten
+
+
 def make_bill(order_nos=None, reservation_no=None) -> None:
     ss = st.session_state
     try:
+        guard("bills.manage")
         b = bil.create_bill(ss.db, order_nos=order_nos, reservation_no=reservation_no, by=_staff())
         ss["bill_pick"] = b["bill_no"]
         flash("success", f"Bill {b['bill_no']} made: PKR {b['total']:,}.")
-    except bil.BillError as exc:
+    except (bil.BillError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
 def bill_discount(bill_no: str, remove: bool = False) -> None:
     ss, k = st.session_state, f"{bill_no}_disc"
     try:
+        guard("bills.manage")
         if remove:
             bil.apply_discount(ss.db, bill_no, kind="none", by=_staff())
         else:
@@ -383,12 +513,11 @@ def bill_discount(bill_no: str, remove: bool = False) -> None:
             if ss.get(f"{k}_detail"):
                 reason = f"{reason}: {ss[f'{k}_detail']}"
             bil.apply_discount(ss.db, bill_no, kind=ss.get(f"{k}_kind", "percent"), value=ss.get(f"{k}_value"),
-                               reason=reason, approved_by=ss.get(f"{k}_approver"), manager_code=ss.get(f"{k}_code"),
-                               by=_staff())
+                               reason=reason, approved_by=_approval(k, "discounts.approve"), by=_staff())
         flash("success", f"{bill_no}: discount {'removed' if remove else 'applied'}.")
         for key in (f"{bill_no}_amount", f"{bill_no}_received"):     # the balance changed: start the payment form fresh
             ss.pop(key, None)
-    except bil.BillError as exc:
+    except (bil.BillError, stf.StaffError, ApprovalError) as exc:
         flash("error", str(exc))
 
 
@@ -407,6 +536,7 @@ def bill_pay(bill_no: str) -> None:
     method = {"Cash": "cash", "Card": "card", "Online": "online"}[ss.get(f"{bill_no}_method", "Cash")]
     amount = ss.get(f"{bill_no}_amount")
     try:
+        guard("bills.manage")
         b = bil.record_payment(ss.db, bill_no, method=method, amount=amount, tip=_tip_amount(bill_no, amount),
                                received=ss.get(f"{bill_no}_received") if method == "cash" else None,
                                reference=ss.get(f"{bill_no}_ref") if method != "cash" else None, by=_staff())
@@ -416,7 +546,7 @@ def bill_pay(bill_no: str) -> None:
                          + ("Bill is fully PAID." if b["status"] == bil.PAID else f"Still to pay: PKR {b['balance']:,}."))
         for key in (f"{bill_no}_amount", f"{bill_no}_received", f"{bill_no}_ref", f"{bill_no}_tipother"):
             ss.pop(key, None)
-    except (bil.BillError, dys.DayError) as exc:
+    except (bil.BillError, dys.DayError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
@@ -426,20 +556,24 @@ def bill_void(bill_no: str) -> None:
     if ss.get(f"{k}_detail"):
         reason = f"{reason}: {ss[f'{k}_detail']}"
     try:
-        b = bil.void_bill(ss.db, bill_no, reason=reason, approved_by=ss.get(f"{k}_approver"),
-                          manager_code=ss.get(f"{k}_code"), by=_staff())
+        guard("bills.manage")
+        b = bil.void_bill(ss.db, bill_no, reason=reason, approved_by=_approval(k, "voids.approve"), by=_staff())
         refunded = sum(r["amount"] + r.get("tip", 0) for r in b.get("refunds", []))
         flash("success", f"{bill_no} is void." + (f" Refund PKR {refunded:,} to the customer." if refunded else ""))
         ss.pop("bill_pick", None)
-    except (bil.BillError, dys.DayError) as exc:
+    except (bil.BillError, dys.DayError, stf.StaffError, ApprovalError) as exc:
         flash("error", str(exc))
 
 
-def approval_fields(key: str) -> None:
+def approval_fields(key: str, permission: str) -> None:
+    """A manager approves by being logged in, or by typing their username + PIN here (the cashier never learns it)."""
+    if allowed(permission):
+        st.caption(f"✅ Approved by you ({_staff()}).")
+        return
+    st.caption("Needs a manager: ask them to type their username and PIN here.")
     a, b = st.columns(2)
-    a.text_input("Approved by (manager)", key=f"{key}_approver")
-    if config.MANAGER_CODE:
-        b.text_input("Manager code", type="password", key=f"{key}_code")
+    a.text_input("Manager username", key=f"{key}_mgr")
+    b.text_input("Manager PIN", type="password", key=f"{key}_pin")
 
 
 def bill_panel(bill: dict, day_open: bool) -> None:
@@ -462,7 +596,7 @@ def bill_panel(bill: dict, day_open: bool) -> None:
                 c, d = st.columns(2)
                 c.selectbox("Reason", DISCOUNT_REASONS, key=f"{k}_reason")
                 d.text_input("Details (optional)", key=f"{k}_detail")
-                approval_fields(k)
+                approval_fields(k, "discounts.approve")
                 x, y = st.columns(2)
                 x.button("Apply discount", key=f"{k}_go", on_click=bill_discount, args=(no,))
                 if bill.get("discount"):
@@ -497,7 +631,7 @@ def bill_panel(bill: dict, day_open: bool) -> None:
             a, b = st.columns(2)
             a.selectbox("Reason", VOID_REASONS, key=f"{k}_reason")
             b.text_input("Details (optional)", key=f"{k}_detail")
-            approval_fields(k)
+            approval_fields(k, "voids.approve")
             if bill.get("payments"):
                 st.caption("Money already taken will be refunded and recorded in today's Day Close.")
             st.button("Confirm: void this bill", key=f"{k}_go", on_click=bill_void, args=(no,))
@@ -555,9 +689,10 @@ def view_bills(db, branch_id, now) -> None:
 def day_start(branch_id: str) -> None:
     ss = st.session_state
     try:
+        guard("day.manage")
         d = dys.start_day(ss.db, branch=branch_id, opening_float=ss.get("day_float", 0), by=_staff())
         flash("success", f"Day {d['day_no']} started with PKR {d['opening_float']:,} in the drawer.")
-    except dys.DayError as exc:
+    except (dys.DayError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
@@ -565,12 +700,14 @@ def day_move(branch_id: str) -> None:
     ss = st.session_state
     reason = ss.get("mv_reason")
     try:
-        dys.add_cash_move(ss.db, branch_id=branch_id, kind=ss.get("mv_kind", "IN"), amount=ss.get("mv_amount"),
-                          reason=reason, approved_by=ss.get("mv_approver"), manager_code=ss.get("mv_code"), by=_staff())
-        flash("success", f"Cash {ss.get('mv_kind', 'IN').lower()} recorded.")
+        guard("day.manage")
+        kind = ss.get("mv_kind", "IN")
+        dys.add_cash_move(ss.db, branch_id=branch_id, kind=kind, amount=ss.get("mv_amount"), reason=reason,
+                          approved_by=_approval("mv", "cash_out.approve") if kind == "OUT" else None, by=_staff())
+        flash("success", f"Cash {kind.lower()} recorded.")
         for key in ("mv_amount", "mv_reason"):
             ss.pop(key, None)
-    except dys.DayError as exc:
+    except (dys.DayError, stf.StaffError, ApprovalError) as exc:
         flash("error", str(exc))
 
 
@@ -581,10 +718,11 @@ def day_count(day_no: str) -> None:
 def day_close(branch_id: str, day_no: str) -> None:
     ss = st.session_state
     try:
+        guard("day.manage")
         d = dys.close_day(ss.db, branch_id=branch_id, counted_cash=ss[f"counted_{day_no}"],
                           float_left=ss.get(f"float_left_{day_no}"), note=ss.get(f"close_note_{day_no}"), by=_staff())
         flash("success", f"Day {d['day_no']} closed. Over/short: PKR {d['over_short']:,}. To bank: PKR {d['to_bank']:,}.")
-    except dys.DayError as exc:
+    except (dys.DayError, stf.StaffError) as exc:
         flash("error", str(exc))
 
 
@@ -626,7 +764,7 @@ def view_day(db, branch_id, now) -> None:
             y.number_input("Amount (PKR)", min_value=0.0, step=100.0, key="mv_amount")
             st.text_input("Reason", key="mv_reason", placeholder="e.g. more change from the bank / paid the ice supplier")
             if kind == "OUT":
-                approval_fields("mv")
+                approval_fields("mv", "cash_out.approve")
             st.button("Record", key="mv_go", on_click=day_move, args=(branch_id,))
 
         st.subheader("Close Day")
@@ -661,38 +799,251 @@ def view_day(db, branch_id, now) -> None:
                        "Note": d.get("note") or ""} for d in history], hide_index=True)
 
 
+# ---------------------------------------------------------------- reports
+def _metric_row(totals: dict, labels: dict) -> None:
+    shown = [(label, totals[key]) for key, label in labels.items() if key in totals]
+    for col, (label, value) in zip(st.columns(len(shown)), shown):
+        col.metric(label, f"{value:,}" if isinstance(value, (int, float)) else (value or "-"))
+
+
+REPORT_METRICS = {
+    "sales": {"net_sales": "Net sales", "bills_paid": "Bills paid", "average_bill": "Average bill", "tips": "Tips",
+              "discounts": "Discounts", "refunds": "Refunds"},
+    "items": {"items_sold": "Items sold", "revenue": "Revenue", "different_items": "Different dishes"},
+    "orders": {"orders": "Orders", "completed": "Completed", "rejected": "Rejected", "cancelled": "Cancelled",
+               "completed_sales": "Completed sales"},
+    "reservations": {"bookings": "Bookings", "walk_ins": "Walk-ins", "covers": "Guests seated", "no_shows": "No-shows",
+                     "no_show_rate_percent": "No-show %", "cancelled": "Cancelled"},
+    "approvals": {"discounts": "Discounts", "discount_total": "Discount total", "voids": "Voids"},
+    "days": {"days": "Days closed", "net_sales": "Net sales", "over_short": "Over/short (sum)", "to_bank": "To bank",
+             "days_not_balanced": "Days not balanced"},
+    "staff": {"people": "People", "amount_taken": "Amount taken", "tips_taken": "Tips"},
+}
+
+
+def view_reports(db, branch_id, now) -> None:
+    a, b, c = st.columns([2, 2, 3])
+    start = a.date_input("From", value=now.date() - timedelta(days=6), max_value=now.date(), key="rep_from")
+    end = b.date_input("To", value=now.date(), max_value=now.date(), key="rep_to")
+    scopes = ["This branch"] + (["All branches"] if not st.session_state["me"].get("branch_ids") else [])
+    scope = c.radio("Branches", scopes, horizontal=True, key="rep_scope")
+    name = st.radio("Report", list(rpt.REPORTS), format_func=rpt.REPORTS.get, horizontal=True, key="rep_name")
+    try:
+        result = rpt.run(db, name, branch_id=branch_id if scope == "This branch" else None,
+                         date_from=start.isoformat(), date_to=end.isoformat())
+    except rpt.ReportError as exc:
+        st.error(str(exc))
+        return
+    _metric_row(result["totals"], REPORT_METRICS[name])
+    rows = result["rows"]
+    if name == "sales" and any(r["net_sales"] or r["refunds"] for r in rows):
+        st.bar_chart({r["date"][5:]: r["net_sales"] for r in rows}, y_label="Net sales (PKR)", height=220)
+    if rows:
+        st.dataframe(rows, hide_index=True, use_container_width=True)
+        st.download_button("Download CSV", rpt.to_csv(rows), file_name=f"{name}_{result['from']}_{result['to']}.csv",
+                           mime="text/csv", key="rep_csv")
+    else:
+        st.info("Nothing in these dates.")
+    for extra, title in (("reasons", "Why orders were rejected or cancelled"), ("sources", "Where they came from"),
+                         ("by_approver", "Per approver")):
+        if result.get(extra):
+            st.subheader(title)
+            st.dataframe(result[extra], hide_index=True)
+    st.caption({"sales": "A payment counts on the day it was taken, a refund on the day it was given. Net sales = payments "
+                         "- refunds; tips are separate (they belong to the staff).",
+                "items": "Orders that were completed or paid. Revenue = line totals before bill discounts.",
+                "orders": "Prep time = accepted -> ready. Accept time = placed -> accepted.",
+                "reservations": "No-show % = no-shows / bookings whose time has passed (cancelled ones left out). "
+                                "Guests seated counts walk-ins too.",
+                "approvals": "Every discount and void with who did it and who approved it.",
+                "days": "Over/short = counted - expected cash at Close Day.",
+                "staff": "Payments taken and approvals from the bills; actions from the activity log."}[name])
+
+
+def view_activity(db, branch_id, now) -> None:
+    a, b, c = st.columns([2, 3, 3])
+    day = a.date_input("Day", value=now.date(), max_value=now.date(), key="act_day")
+    group = b.selectbox("What", list(ACTIVITY_GROUPS), key="act_group")
+    text = c.text_input("Person or number (order, booking, bill, day)", key="act_text").strip()
+    prefixes = ACTIVITY_GROUPS[group]
+    rows = []
+    for prefix in (prefixes if isinstance(prefixes, tuple) else (prefixes,)):
+        rows += activity.search(db, action=prefix, date_from=day.isoformat(), date_to=day.isoformat(), limit=1000)
+    rows = [r for r in rows if r.get("branch_id") in (branch_id, None)]
+    if text:
+        rows = [r for r in rows if text.lower() in (r["by"] or "").lower() or text.lower() in (r.get("ref") or "").lower()]
+    rows.sort(key=lambda r: r["at"], reverse=True)
+    st.caption(f"{len(rows)} entries · this branch plus logins and staff changes")
+    if rows:
+        st.dataframe([{"Time": r["at"][11:19], "Who": r["by"], "What": r["what"], "Number": r.get("ref") or "",
+                       "Details": r.get("detail") or ""} for r in rows], hide_index=True, use_container_width=True)
+    else:
+        st.info("Nothing logged for this choice.")
+
+
+# ---------------------------------------------------------------- staff accounts (admins)
+def _branch_names(db) -> dict:
+    return {b["_id"]: b["branch_name"] for b in db["branches"].find({}, {"branch_name": 1})}
+
+
+def staff_add() -> None:
+    ss = st.session_state
+    try:
+        guard("staff.manage")
+        u = stf.create_user(ss.db, username=ss.get("su_new_user"), name=ss.get("su_new_name"), role=ss.get("su_new_role"),
+                            pin=ss.get("su_new_pin"), branch_ids=ss.get("su_new_branches") or [], by=_staff())
+        flash("success", f"Added {u['name']} ({u['username']}) as {u['role']}. Give them their username and PIN.")
+        for key in ("su_new_user", "su_new_name", "su_new_pin"):
+            ss.pop(key, None)
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+        ss.pop("su_new_pin", None)
+
+
+def staff_save(username: str) -> None:
+    ss = st.session_state
+    try:
+        guard("staff.manage")
+        stf.update_user(ss.db, username, role=ss.get(f"su_role_{username}"), branch_ids=ss.get(f"su_br_{username}") or [],
+                        active=ss.get(f"su_active_{username}"), by=_staff())
+        flash("success", f"Saved {username}.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+
+
+def staff_reset_pin(username: str) -> None:
+    ss = st.session_state
+    try:
+        guard("staff.manage")
+        stf.set_pin(ss.db, username, ss.get(f"su_pin_{username}"), by=_staff())
+        flash("success", f"New PIN set for {username}; the account is unlocked.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+    ss.pop(f"su_pin_{username}", None)
+
+
+def role_save(role: str) -> None:
+    ss = st.session_state
+    try:
+        guard("staff.manage")
+        stf.set_role_permissions(ss.db, role, ss.get(f"role_perms_{role}") or [], by=_staff())
+        flash("success", f"Saved what a {role} may do. It applies from their next click.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+
+
+def view_staff(db, branch_id, now) -> None:
+    names = _branch_names(db)
+    users = stf.list_users(db)
+    st.dataframe([{"Username": u["username"], "Name": u["name"], "Role": u["role"],
+                   "Branches": ", ".join(names.get(b, b) for b in u["branch_ids"]) or "All",
+                   "Active": "Yes" if u["active"] else "No",
+                   "Last login": (u.get("last_login_at") or "")[:16].replace("T", " "),
+                   "Locked until": (u["locked_until"][11:16] if u.get("locked_until") and u["locked_until"] > now.isoformat()
+                                    else "")} for u in users], hide_index=True, use_container_width=True)
+    roles = list(stf.ROLE_DEFAULTS)
+    with st.expander("➕ Add a person"):
+        a, b, c = st.columns(3)
+        a.text_input("Username", key="su_new_user", placeholder="e.g. sana.k")
+        b.text_input("Full name", key="su_new_name")
+        c.selectbox("Role", roles, index=roles.index("waiter"), key="su_new_role")
+        d, e = st.columns(2)
+        d.multiselect("Branches (empty = all)", list(names), format_func=names.get, key="su_new_branches")
+        e.text_input("First PIN (tell them; they can change it)", type="password", key="su_new_pin")
+        st.button("Add", key="su_add", on_click=staff_add, type="primary")
+    pick = st.selectbox("Change a person", [u["username"] for u in users], key="su_pick",
+                        format_func=lambda n: next(f"{u['name']} ({n})" for u in users if u["username"] == n))
+    if pick:
+        u = next(x for x in users if x["username"] == pick)
+        with st.container(border=True):
+            a, b, c = st.columns([2, 3, 1])
+            a.selectbox("Role", roles, index=roles.index(u["role"]), key=f"su_role_{pick}")
+            b.multiselect("Branches (empty = all)", list(names), default=u["branch_ids"], format_func=names.get,
+                          key=f"su_br_{pick}")
+            c.toggle("Active", value=u["active"], key=f"su_active_{pick}")
+            st.button("Save changes", key=f"su_save_{pick}", on_click=staff_save, args=(pick,))
+            x, y = st.columns([3, 1])
+            x.text_input("New PIN (also unlocks the account)", type="password", key=f"su_pin_{pick}")
+            y.button("Set PIN", key=f"su_setpin_{pick}", on_click=staff_reset_pin, args=(pick,))
+    st.subheader("Roles and permissions")
+    role_list = stf.list_roles(db)
+    st.dataframe([{"Permission": text, **{r["label"]: "✓" if p in r["permissions"] else "" for r in role_list}}
+                  for p, text in stf.PERMISSIONS.items()], hide_index=True, use_container_width=True)
+    with st.expander("Change what a role may do"):
+        role = st.selectbox("Role", [r for r in roles if r != "admin"], key="role_pick")
+        st.multiselect("Permissions", list(stf.PERMISSIONS), default=stf.role_permissions(db, role),
+                       format_func=stf.PERMISSIONS.get, key=f"role_perms_{role}")
+        st.button("Save role", key=f"role_save_{role}", on_click=role_save, args=(role,))
+        st.caption("Admin always has every permission, so nobody can lock the restaurant out of this screen.")
+
+
+# ---------------------------------------------------------------- my PIN
+def change_my_pin() -> None:
+    ss = st.session_state
+    try:
+        if ss.get("my_new") != ss.get("my_new2"):
+            raise stf.StaffError("The two new PINs are different.")
+        stf.set_pin(ss.db, ss["me"]["username"], ss.get("my_new"), old_pin=ss.get("my_old") or "", by=_staff())
+        flash("success", "Your PIN is changed.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+    for key in ("my_old", "my_new", "my_new2"):
+        ss.pop(key, None)
+
+
+VIEW_FUNCTIONS = {}            # filled below, after every view function exists
+
+
 def render(db, branch_id, view) -> None:
     now = now_pkt()
-    for kind, text in st.session_state.pop("flashes", []):
-        getattr(st, kind)(text)
+    show_flashes()
     counts = Counter(o["status"] for o in svc.list_orders(db, branch_id=branch_id, statuses=svc.OPEN_STATUSES, limit=500))
     st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
                f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
-    {"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
-     "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today}[view](db, branch_id, now)
+    VIEW_FUNCTIONS[view](db, branch_id, now)
+
+
+VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
+                       "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
+                       "Reports": view_reports, "Activity": view_activity, "Staff": view_staff})
+LIVE_VIEWS = ("New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
 
 # ---------------------------------------------------------------- page
-require_access()
 db = connect()
-branches = list(db["branches"].find({}, {"branch_name": 1}).sort("_id"))
+me = sign_in(db)                                        # stops here with the login (or first-admin) form if needed
+branches = [b for b in db["branches"].find({}, {"branch_name": 1}).sort("_id") if stf.can_use_branch(me, b["_id"])]
 with st.sidebar:
     st.header("🧑‍🍳 Staff")
+    st.markdown(f"👤 **{me['name']}** · {stf.ROLE_DEFAULTS.get(me['role'], (me['role'],))[0]}")
+    st.button("Log out", key="logout", on_click=do_logout)
     names = {b["branch_name"]: b["_id"] for b in branches}
+    if not names:
+        st.error("Your account has no branch. Ask an admin.")
+        st.stop()
     branch_name = st.selectbox("Branch", list(names), key="branch")
-    st.text_input("Your name (shown in the order history)", key="staff_name", value=st.session_state.get("staff_name", "staff"))
-    view = st.radio("Screen", VIEWS, key="view")
+    st.session_state.branch_id = names[branch_name]
+    my_views = [v for v, perm in VIEWS.items() if allowed(perm)]
+    if not my_views:
+        st.warning("Your role has no screens yet. Ask an admin.")
+        st.stop()
+    if st.session_state.get("view") not in my_views:
+        st.session_state["view"] = my_views[0]
+    view = st.radio("Screen", my_views, key="view")
     auto = st.toggle("Refresh automatically", value=REFRESH_SECONDS > 0, disabled=REFRESH_SECONDS <= 0, key="auto")
-    if not config.STAFF_ACCESS_CODE:
-        st.warning("No STAFF_ACCESS_CODE is set. Fine on your own PC; set one before putting this app online.")
     open_day = dys.current_day(db, names[branch_name])
     st.caption(f"💰 Day open since {open_day['opened_at'][11:16]} ({open_day['day_no']})" if open_day
                else "💰 Day not started: payments are blocked until Start Day.")
     st.caption("New chat orders wait here for **Accept**." if not config.ORDER_AUTO_ACCEPT else
                "ORDER_AUTO_ACCEPT is on: chat orders go straight to the kitchen.")
+    with st.expander("🔑 Change my PIN"):
+        st.text_input("Current PIN", type="password", key="my_old")
+        st.text_input("New PIN", type="password", key="my_new")
+        st.text_input("New PIN again", type="password", key="my_new2")
+        st.button("Change PIN", key="my_pin_go", on_click=change_my_pin)
 
 st.title(f"{view} · {branch_name}")
-if auto and REFRESH_SECONDS > 0:
+if auto and REFRESH_SECONDS > 0 and view in LIVE_VIEWS:
     st.fragment(run_every=f"{REFRESH_SECONDS}s")(render)(db, names[branch_name], view)
 else:
     render(db, names[branch_name], view)

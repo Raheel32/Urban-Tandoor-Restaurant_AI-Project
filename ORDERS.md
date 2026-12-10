@@ -177,8 +177,8 @@ whole database and `readWrite` on `chat_sessions`. Add the order settings from s
 * **Re-running `python -m app.ingest` resets `branch_stock`** to the numbers in the JSON file, which wipes live reservations and consumption.
   Once real orders exist, change stock through the API (`PATCH /branch-stock/...`) instead, and never use `--prune` (it would also delete
   the `ORDER_CONSUMPTION` rows in `stock_movements`).
-* **Bills, payments, tips, discounts and Day Close** are in BILLING.md (Phase 3). **Not built yet:**
-  staff logins, roles and reports (Phase 4). Payments are recorded on bills by staff; no online payment gateway is connected.
+* **Bills, payments, tips, discounts and Day Close** are in BILLING.md (Phase 3); **staff logins, roles, the activity log and
+  reports** are in STAFF.md (Phase 4). Payments are recorded on bills by staff; no online payment gateway is connected.
 * **Taxes are still not configured** (your RULE005); totals are subtotals plus the delivery fee when one is set.
 * **Orders contain personal data** (name, phone, address). Keep the Atlas password safe, set the staff access code online, and do not
   export orders to public places.
