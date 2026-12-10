@@ -7,6 +7,26 @@ os.environ["AUTO_REINDEX"] = "true"
 os.environ["EMBED_SLEEP_SECONDS"] = "0"          # no rate-limit pauses in tests
 os.environ["STAFF_PIN_ROUNDS"] = "1000"          # real PIN hashing is slow on purpose (200,000 rounds); tests need not be
 
+# The tests check the business rules with their DEFAULT settings. Your own .env (e.g. a 30-minute grace period or other
+# stay times) must not change what the tests expect, so these are fixed here. load_dotenv() never overrides a variable that
+# is already set, so these win over .env.
+TEST_DEFAULTS = {
+    # orders
+    "ORDERS_ENABLED": "true", "ORDER_TYPES": "pickup,dine_in,delivery", "ORDER_AUTO_ACCEPT": "false",
+    "DELIVERY_FEE_PKR": "", "MIN_DELIVERY_ORDER_PKR": "", "STAFF_ACCESS_CODE": "", "STAFF_API_KEY": "",
+    # tables and reservations
+    "RESERVATIONS_ENABLED": "true", "RES_SLOT_MINUTES": "30", "RES_STAY_MINUTES": "60,90,120", "RES_GAP_MINUTES": "15",
+    "RES_GRACE_MINUTES": "15", "RES_MIN_LEAD_MINUTES": "30", "RES_MAX_DAYS_AHEAD": "30", "RES_MAX_PARTY": "12",
+    "RES_NO_SHOW_LIMIT": "2", "RES_RESERVED_SOON_MINUTES": "60",
+    # bills and Day Close
+    "TAX_PERCENT": "", "TAX_LABEL": "Sales tax", "MANAGER_CODE": "", "TIP_PRESETS": "5,10,15", "MAX_DISCOUNT_PERCENT": "50",
+    "CASH_TOLERANCE_PKR": "0", "DEFAULT_FLOAT_PKR": "5000",
+    # staff logins
+    "STAFF_MIN_PIN_LENGTH": "4", "STAFF_MAX_FAILED_LOGINS": "5", "STAFF_LOCK_MINUTES": "15", "STAFF_TOKEN_HOURS": "8",
+    "STAFF_IDLE_MINUTES": "30",
+}
+os.environ.update(TEST_DEFAULTS)
+
 from pathlib import Path
 
 import mongomock
