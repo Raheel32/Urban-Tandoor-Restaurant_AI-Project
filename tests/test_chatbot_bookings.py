@@ -165,3 +165,35 @@ def test_staff_reservations_take_a_phone_booking_then_seat_it(monkeypatch, db):
     assert any(res["_id"] in m.value for m in at.markdown)
     at.button(key=f"r_seat_{res['_id']}").click().run()
     assert db.reservations.find_one({"_id": res["_id"]})["status"] == "SEATED"
+
+
+def test_staff_booking_shows_only_tables_that_fit_and_books_the_one_picked(monkeypatch, db):
+    at = staff(monkeypatch, db)
+    at.sidebar.selectbox(key="branch").set_value("Gulshan-e-Iqbal").run()
+    at.sidebar.radio(key="view").set_value("Reservations").run()
+    when = _next_slot(60)
+    at.date_input(key="res_day").set_value(when.date()).run()
+    at.date_input(key="nb_date").set_value(when.date()).run()
+    at.selectbox(key="nb_time").set_value(when.strftime("%H:%M")).run()
+    at.number_input(key="nb_party").set_value(6).run()
+    picks = sorted(b.key for b in at.button if b.key and b.key.startswith("nb_pick_"))
+    assert picks == sorted(f"nb_pick_{n}" for n in range(17, 25))          # only the 6-seat tables
+    at.number_input(key="nb_party").set_value(4).run()
+    assert len([b for b in at.button if b.key and b.key.startswith("nb_pick_")]) == 16
+    at.number_input(key="nb_party").set_value(6).run()
+    at.text_input(key="nb_name").set_value("Sara Ahmed").run()
+    at.text_input(key="nb_phone").set_value("03211234567").run()
+    at.button(key="nb_pick_20").click().run()
+    res = db.reservations.find_one({"source": "staff"})
+    assert res["table_nos"] == [20] and res["party_size"] == 6
+    assert "nb_pick_20" not in [b.key for b in at.button]                   # now taken at that time
+
+
+def test_staff_walk_in_picker_seats_at_the_table_picked(monkeypatch, db):
+    at = staff(monkeypatch, db)
+    at.sidebar.radio(key="view").set_value("Floor").run()
+    at.number_input(key="wi_party").set_value(4).run()
+    assert len([b for b in at.button if b.key and b.key.startswith("wi_pick_")]) >= 1
+    at.button(key="wi_pick_7").click().run()
+    res = db.reservations.find_one({"source": "walk_in"})
+    assert res["table_nos"] == [7] and res["status"] == "SEATED"

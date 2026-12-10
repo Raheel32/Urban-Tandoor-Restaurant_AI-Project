@@ -308,3 +308,48 @@ def test_api_staff_key(client, monkeypatch):
     monkeypatch.setattr(config, "STAFF_API_KEY", "s3cret")
     assert client.get("/tables", params={"branch_id": PECHS}).status_code == 401
     assert client.get("/reservations", headers={"X-Staff-Key": "s3cret"}).status_code == 200
+
+
+# ------------------------------------------------------------------ staff table picker
+@pytest.mark.parametrize("party, size, tables", [
+    (2, 4, list(range(1, 17))), (4, 4, list(range(1, 17))),            # Gulshan: tables 1-16 have 4 seats
+    (5, 6, list(range(17, 25))), (6, 6, list(range(17, 25))),          # tables 17-24 have 6 seats
+])
+def test_staff_see_only_free_tables_of_the_size_that_fits(db, clock, party, size, tables):
+    opts = rsv.table_options(db, branch="Gulshan", party_size=party, date="2026-11-17", time="20:00", now_fn=clock)
+    assert opts["size"] == size and opts["best_fit"] is True and opts["joined"] == []
+    assert [t["table_no"] for t in opts["tables"]] == tables and {t["seats"] for t in opts["tables"]} == {size}
+
+
+def test_picker_hides_taken_tables_and_falls_back_to_the_next_size(db, clock):
+    for n in range(1, 17):                                                  # every 4-seat table at Gulshan booked 20:00
+        rsv.create_reservation(db, branch="Gulshan", date="2026-11-17", time="20:00", party_size=4, guest_name="Guest",
+                               phone=f"0300{n:07d}", table_nos=[n], staff=True, now_fn=clock)
+    opts = rsv.table_options(db, branch="Gulshan", party_size=4, date="2026-11-17", time="20:00", now_fn=clock)
+    assert opts["best_fit"] is False and opts["best_size"] == 4 and opts["size"] == 6
+    assert [t["table_no"] for t in opts["tables"]] == list(range(17, 25))
+    later = rsv.table_options(db, branch="Gulshan", party_size=4, date="2026-11-17", time="22:00", now_fn=clock)
+    assert later["best_fit"] is True and len(later["tables"]) == 16       # free again after 21:30 + 15 min gap
+
+
+def test_picker_offers_joined_tables_when_no_single_table_fits(db, clock):
+    opts = rsv.table_options(db, branch="PECHS", party_size=10, date="2026-11-17", time="20:00", now_fn=clock)
+    assert opts["tables"] == [] and opts["joined"][0] == {"table_nos": [1, 2, 3], "seats": 12}
+    res = rsv.create_reservation(db, branch="PECHS", date="2026-11-17", time="20:00", party_size=10, guest_name="Team",
+                                 phone="03001234567", table_nos=opts["joined"][1]["table_nos"], staff=True, now_fn=clock)
+    assert res["table_nos"] == [2, 3, 4]
+
+
+def test_picker_for_walk_ins_looks_at_right_now(db, clock):
+    order_svc.create_order(db, branch="PECHS", order_type="dine_in", customer_name="Guest", table_no=1,
+                           items=[{"menu_id": "MENU001"}], now_fn=clock)  # table 1 has an open order
+    book(db, clock, time="15:30", phone="03001234568", table_nos=[2])     # table 2 is needed at 15:30
+    opts = rsv.table_options(db, branch="PECHS", party_size=4, now_fn=clock)
+    assert opts["when"] == "now" and [t["table_no"] for t in opts["tables"]][:2] == [3, 4]
+    with pytest.raises(rsv.ReservationError, match="already passed"):
+        rsv.table_options(db, branch="PECHS", party_size=4, date="2026-11-17", time="14:00", now_fn=clock)
+
+
+def test_api_table_options(client):
+    r = client.get("/tables/options", params={"branch": "Gulshan", "party_size": 6})
+    assert r.status_code == 200 and r.json()["size"] == 6 and len(r.json()["tables"]) == 8

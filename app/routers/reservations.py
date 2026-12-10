@@ -3,6 +3,7 @@
 
     GET   /tables?branch_id=UTG-KHI-001          the tables of a branch
     GET   /tables/floor/{branch_id}              every table right now: occupied / reserved / free (+ who and what)
+    GET   /tables/options?branch=&party_size=&date=&time=   free tables of the best-fitting size (for staff to pick)
     PATCH /tables/{table_id}                     change seats, label, area, or take a table out of use
     GET   /reservations/availability?branch=&date=&time=&party_size=      is there a table? if not, nearby times
     POST  /reservations                          book (optional header Idempotency-Key)
@@ -79,6 +80,16 @@ def list_tables(branch_id: str, db: Database = Depends(get_db)):
 @tables_router.get("/floor/{branch_id}", summary="Every table right now: occupied, reserved soon, free or not in use")
 def floor(branch_id: str, db: Database = Depends(get_db)):
     return svc.floor(db, branch_id)
+
+
+@tables_router.get("/options", summary="Free tables that suit a party (best-fitting size), now or at a booking time")
+def table_options(branch: str, party_size: int = Query(..., ge=1), date: str | None = None, time: str | None = None,
+                  db: Database = Depends(get_db)):
+    """Leave date and time empty for "right now" (walk-ins)."""
+    try:
+        return svc.table_options(db, branch=branch, party_size=party_size, date=date, time=time)
+    except svc.ReservationError as exc:
+        _fail(exc)
 
 
 @tables_router.patch("/{table_id}", summary="Change seats, label or area, or take a table out of use")
