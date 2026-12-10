@@ -152,6 +152,8 @@ Deploy `staff_app.py` as a **second** app from the same repository (Create app â
 `staff_app.py`). Give it its own Atlas user (`readWrite` on `orders`, `counters`, `branch_stock`, `stock_movements`; `read` on the
 rest; for bookings also `tables`, `reservations`, `table_slots`) and **always set `STAFF_ACCESS_CODE`** in its Secrets: without
 it anyone with the link can accept or cancel orders. Open the staff app once after deploying: it creates the tables.
+For bills and Day Close also give it `readWrite` on `bills`, `day_sessions`, `day_locks` and `cash_moves`, and set
+`MANAGER_CODE` (BILLING.md section 7).
 Details: **ORDERS.md** section 7.
 
 ## 4b. Dish pictures on the deployed app

@@ -46,11 +46,23 @@ def ensure_reservation_indexes(db) -> None:
     db["table_slots"].create_index([("hold", ASCENDING)])
 
 
+def ensure_billing_indexes(db) -> None:
+    """Bills by branch/status/day, and what Day Close adds up. (One open day per branch is enforced by day_locks' _id.)"""
+    db["bills"].create_index([("branch_id", ASCENDING), ("status", ASCENDING)])
+    db["bills"].create_index([("business_date", ASCENDING)])
+    db["bills"].create_index([("payments.day_no", ASCENDING)])
+    db["bills"].create_index([("refunds.day_no", ASCENDING)])
+    db["orders"].create_index([("bill_no", ASCENDING)])
+    db["day_sessions"].create_index([("branch_id", ASCENDING), ("status", ASCENDING)])
+    db["cash_moves"].create_index([("day_no", ASCENDING)])
+
+
 def ensure_service_setup(db) -> None:
-    """Everything live service needs: order + booking indexes, and the tables (created once from the branch data)."""
+    """Everything live service needs: order, booking and billing indexes, and the tables (created once from branch data)."""
     from .reservations import ensure_tables
     ensure_order_indexes(db)
     ensure_reservation_indexes(db)
+    ensure_billing_indexes(db)
     ensure_tables(db)
 
 

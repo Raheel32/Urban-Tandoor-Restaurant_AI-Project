@@ -72,3 +72,12 @@ RES_MAX_DAYS_AHEAD = int(os.getenv("RES_MAX_DAYS_AHEAD", "30"))
 RES_MAX_PARTY = int(os.getenv("RES_MAX_PARTY", "12"))                      # bigger groups: call the restaurant
 RES_NO_SHOW_LIMIT = int(os.getenv("RES_NO_SHOW_LIMIT", "2"))               # no-shows in 90 days before chat booking stops
 RES_RESERVED_SOON_MINUTES = int(os.getenv("RES_RESERVED_SOON_MINUTES", "60"))  # floor shows a table "reserved" this early
+
+# ---- bills and Day Close (see BILLING.md) ----
+TAX_PERCENT = _optional_money("TAX_PERCENT")             # empty = tax not configured (your RULE005); e.g. 16 = 16% on the bill
+TAX_LABEL = os.getenv("TAX_LABEL", "Sales tax")
+MANAGER_CODE = os.getenv("MANAGER_CODE", "")             # if set: discounts, voids and refunds need this code too
+TIP_PRESETS = tuple(int(x) for x in os.getenv("TIP_PRESETS", "5,10,15").split(",") if x.strip())  # % buttons on the bill
+MAX_DISCOUNT_PERCENT = float(os.getenv("MAX_DISCOUNT_PERCENT", "50"))  # bigger discounts are refused
+CASH_TOLERANCE_PKR = float(os.getenv("CASH_TOLERANCE_PKR", "0"))      # over/short beyond this needs a note at Day Close
+DEFAULT_FLOAT_PKR = float(os.getenv("DEFAULT_FLOAT_PKR", "5000"))     # suggested opening cash in the drawer

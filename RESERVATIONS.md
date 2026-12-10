@@ -179,7 +179,7 @@ The next booking on that table can start at 21:30.
   or let staff pick tables (`table_nos`) when booking.
 * No reminders are sent yet (the old app had WhatsApp reminders); no deposits.
 * The opening hours are 24/7 in your data, so any time of day can be booked.
-* Bills, payments and Day Close come in Phase 3; staff logins and reports in Phase 4.
+* A seated table is billed with **Bill table** (BILLING.md). Staff logins and reports come in Phase 4.
 
 ## 9. Files
 

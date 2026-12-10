@@ -258,7 +258,8 @@ with st.sidebar:
             st.caption("Order status is unavailable right now.")
         for order in placed:
             view = order_service.customer_view(order)
-            st.markdown(f"**{view['order_no']}** · {view['type']}  \n{view['status_text']} · PKR {view['total_pkr']:,}")
+            paid = " · Paid" if view.get("paid") else ""
+            st.markdown(f"**{view['order_no']}** · {view['type']}  \n{view['status_text']} · PKR {view['total_pkr']:,}{paid}")
         st.button("Refresh status", key="refresh_orders", **WIDE)
 
     if agent.toolbox.bookings:                      # table bookings made in this chat
