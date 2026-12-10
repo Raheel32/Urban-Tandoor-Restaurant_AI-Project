@@ -68,10 +68,12 @@ Run the chat (`streamlit run streamlit_app.py`) and the staff app (`streamlit ru
 
 **In the staff app:**
 
-5. **Reservations** → pick tomorrow → the booking is there. **New booking** takes a phone booking the same way.
+5. **Reservations** → pick tomorrow → the booking is there. **New booking** takes a phone booking: as soon as staff enter the
+   date, time and number of guests, only the **free tables of the right size** are shown as cards (4 guests → 4-seat tables,
+   5 or 6 guests → 6-seat tables). Click **Book here** on the table you want, or **Book (system picks the table)**.
 6. **Floor** → a booking turns 🟡 **Reserved soon** an hour before → **Seat** when the guests arrive (🔴 Occupied) →
    **Clear table** when they leave (🟢 Free, and the rest of their time is released for others).
-7. **Seat walk-in guests** → number of guests → **Seat now**: the system picks a free table that is not needed soon.
+7. **Seat walk-in guests** → number of guests → the free tables of that size are shown → **Seat here**, or let the system pick.
 8. Place a **dine-in order** for that table (chat or staff): it is attached to the seated booking (`order_nos`), ready for the bill in Phase 3.
 
 **With the API** (http://127.0.0.1:8000/docs, or PowerShell):
@@ -117,6 +119,9 @@ The next booking on that table can start at 21:30.
 * **Repeat no-shows.** A phone number with 2 no-shows in the last 90 days cannot book in the chat; the bot asks them to call.
 * **Seating early** is allowed up to 60 minutes before, but only if the table is free until the booking starts.
 * **Walk-ins** get a table that is free for their whole stay and not occupied by an open dine-in order.
+* **Staff table picker:** only free tables of the best-fitting size are offered. If every table of that size is taken, the next
+  size up is shown with a note (e.g. "No 4-seat table is free at 20:00. These 6-seat tables are free"). If no single table seats
+  the party, groups of neighbouring tables that can be joined are offered instead.
 * **Dine-in orders** must use a table that exists and is in use; they are linked to the guests seated there.
 * **Guests can only see and cancel their own bookings** (made in their chat), and only while `BOOKED`.
 * **Numbers never repeat:** `RES-2026-000001`, from the same self-repairing counter as orders (`app/numbering.py`).
@@ -129,6 +134,7 @@ The next booking on that table can start at 21:30.
 |---|---|
 | `GET /tables?branch_id=` | the tables of a branch |
 | `GET /tables/floor/{branch_id}` | every table now: `free`, `reserved`, `occupied`, `inactive`, with the seated booking, the next booking and open orders |
+| `GET /tables/options` | `branch`, `party_size` (+ `date`, `time`; empty = right now) → the free tables of the best-fitting size, or joinable groups |
 | `PATCH /tables/{table_id}` | `seats`, `label`, `area`, `active` |
 | `GET /reservations/availability` | `branch`, `date`, `time`, `party_size` → available, or `alternatives` |
 | `POST /reservations` | book (409 with `alternatives` when full); header `Idempotency-Key` makes a retry safe |

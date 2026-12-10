@@ -113,29 +113,59 @@ def res_act(reservation_no: str, status: str, reason_key: str | None = None) -> 
         flash("error", str(exc))
 
 
-def do_walk_in(branch_id: str) -> None:
+def do_walk_in(branch_id: str, table_nos: list | None = None) -> None:
+    """table_nos = the table(s) staff picked on a card; None = let the system choose."""
     ss = st.session_state
-    choice = ss.get("wi_table") or "Choose for me"
     try:
         res = rsv.seat_walk_in(ss.db, branch=branch_id, party_size=ss.get("wi_party", 2), guest_name=ss.get("wi_name") or None,
-                               table_nos=None if choice == "Choose for me" else [int(choice.split()[-1])],
-                               by=ss.get("staff_name") or "staff")
+                               table_nos=table_nos, by=ss.get("staff_name") or "staff")
         flash("success", f"Walk-in seated at {', '.join(f'Table {n}' for n in res['table_nos'])} ({res['reservation_no']}).")
     except rsv.ReservationError as exc:
         flash("error", str(exc))
 
 
-def do_booking(branch_id: str) -> None:
+def do_booking(branch_id: str, table_nos: list | None = None) -> None:
+    """table_nos = the table(s) staff picked on a card; None = let the system choose."""
     ss = st.session_state
     try:
         res = rsv.create_reservation(ss.db, branch=branch_id, date=ss["nb_date"].isoformat(), time=ss["nb_time"],
                                      party_size=ss.get("nb_party", 2), guest_name=ss.get("nb_name"), phone=ss.get("nb_phone"),
-                                     note=ss.get("nb_note") or None, staff=True, source="staff",
+                                     note=ss.get("nb_note") or None, table_nos=table_nos, staff=True, source="staff",
                                      by=ss.get("staff_name") or "staff")
         flash("success", f"Booked {res['reservation_no']}: {res['date']} {res['time']}, "
                          f"{', '.join(f'Table {n}' for n in res['table_nos'])}.")
     except rsv.ReservationError as exc:
         flash("error", str(exc))
+
+
+def table_picker(branch_id: str, party: int, prefix: str, verb: str, callback, date=None, time=None) -> None:
+    """Cards of the FREE tables that suit this many guests (4 guests -> 4-seat tables, 6 guests -> 6-seat tables),
+    each with a button that books / seats there. Falls back to the next size up, then to joined neighbouring tables."""
+    try:
+        opts = rsv.table_options(st.session_state.db, branch=branch_id, party_size=party, date=date, time=time)
+    except rsv.ReservationError as exc:
+        st.warning(str(exc))
+        return
+    when = "now" if date is None else f"at {time} on {date}"
+    if opts["tables"]:
+        if opts["best_fit"]:
+            st.caption(f"Free {opts['size']}-seat tables for {party} guests {when}:")
+        else:
+            st.info(f"No {opts['best_size']}-seat table is free {when}. These {opts['size']}-seat tables are free:")
+        choices = [([t["table_no"]], t["label"] if t["label"] == f"Table {t['table_no']}" else f"{t['label']} (Table {t['table_no']})",
+                    f"{t['seats']} seats · {t['area']}") for t in opts["tables"]]
+    elif opts["joined"]:
+        st.info(f"No single table seats {party} guests. Free neighbouring tables that can be joined {when}:")
+        choices = [(g["table_nos"], "Tables " + " + ".join(str(n) for n in g["table_nos"]), f"{g['seats']} seats together")
+                   for g in opts["joined"]]
+    else:
+        st.warning(f"No table for {party} guests is free {when}.")
+        return
+    cols = st.columns(4)
+    for i, (nos, title, detail) in enumerate(choices):
+        with cols[i % 4].container(border=True):
+            st.markdown(f"**{title}**  \n🟢 {detail}")
+            st.button(f"{verb} here", key=f"{prefix}_{'_'.join(str(n) for n in nos)}", on_click=callback, args=(branch_id, nos))
 
 
 # ---------------------------------------------------------------- one order card
@@ -253,12 +283,11 @@ def view_floor(db, branch_id, now) -> None:
     states = Counter(t["state"] for t in tables)
     st.caption(" · ".join(f"{STATE_BADGE[s]} {states[s]}" for s in ("free", "reserved", "occupied", "inactive") if states[s]))
     with st.expander("Seat walk-in guests"):
-        free = [f"Table {t['table_no']}" for t in tables if t["state"] == "free"]
-        a, b, c = st.columns(3)
-        a.number_input("Guests", min_value=1, max_value=60, value=2, key="wi_party")
+        a, b = st.columns(2)
+        party = a.number_input("Guests", min_value=1, max_value=60, value=2, key="wi_party")
         b.text_input("Name (optional)", key="wi_name")
-        c.selectbox("Table", ["Choose for me", *free], key="wi_table")
-        st.button("Seat now", key="wi_go", on_click=do_walk_in, args=(branch_id,), type="primary")
+        table_picker(branch_id, int(party), "wi_pick", "Seat", do_walk_in)
+        st.button("Seat now (system picks the table)", key="wi_go", on_click=do_walk_in, args=(branch_id,))
     cols = st.columns(4)
     for i, t in enumerate(tables):
         with cols[i % 4].container(border=True):
@@ -291,14 +320,15 @@ def view_reservations(db, branch_id, now) -> None:
     with st.expander("New booking (phone or at the counter)"):
         times = [f"{h:02d}:{m:02d}" for h in range(24) for m in range(0, 60, config.RES_SLOT_MINUTES)]
         a, b, c = st.columns(3)
-        a.date_input("Date", value=day, key="nb_date")
-        b.selectbox("Time", times, index=times.index("20:00") if "20:00" in times else 0, key="nb_time")
-        c.number_input("Guests", min_value=1, max_value=60, value=2, key="nb_party")
+        when = a.date_input("Date", value=day, key="nb_date")
+        at_time = b.selectbox("Time", times, index=times.index("20:00") if "20:00" in times else 0, key="nb_time")
+        party = c.number_input("Guests", min_value=1, max_value=60, value=2, key="nb_party")
         d, e = st.columns(2)
         d.text_input("Guest name", key="nb_name")
         e.text_input("Mobile number", key="nb_phone")
         st.text_input("Note (optional)", key="nb_note")
-        st.button("Book", key="nb_go", on_click=do_booking, args=(branch_id,), type="primary")
+        table_picker(branch_id, int(party), "nb_pick", "Book", do_booking, date=when.isoformat(), time=at_time)
+        st.button("Book (system picks the table)", key="nb_go", on_click=do_booking, args=(branch_id,))
     rows = rsv.list_reservations(db, branch_id=branch_id, date=day.isoformat())
     if not rows:
         st.info("No bookings on this day.")

@@ -321,6 +321,55 @@ def availability(db, *, branch, date, time, party_size, staff: bool = False, now
     return result
 
 
+def _joined_options(tables: list, busy: set, party: int, limit: int = 8) -> list:
+    """Every way to seat the party on 2 to 6 NEIGHBOURING free tables: fewest tables first, then fewest spare seats."""
+    free = [t for t in tables if t.get("active", True) and t["table_id"] not in busy]
+    out: list = []
+    for size in range(2, 7):
+        for i in range(len(free) - size + 1):
+            group = free[i:i + size]
+            if all(group[k + 1]["table_no"] == group[k]["table_no"] + 1 for k in range(size - 1)) \
+                    and sum(t["seats"] for t in group) >= party:
+                out.append(group)
+        if out:
+            break                                      # the fewest tables that work; no need to offer bigger joins
+    out.sort(key=lambda g: (sum(t["seats"] for t in g), g[0]["table_no"]))
+    return out[:limit]
+
+
+def table_options(db, *, branch, party_size, date=None, time=None, now_fn=now_pkt) -> dict:
+    """For staff: the FREE tables that suit this party, so they can pick one.
+
+    Shows the tables of the best-fitting size only (4 guests -> 4-seat tables, 5 or 6 guests -> 6-seat tables). If every
+    table of that size is taken, the next size up is shown and `best_fit` is False. If no single table seats the party,
+    groups of neighbouring tables are offered in `joined`.
+    Without date/time the question is "right now" (walk-ins); otherwise it is for a booking at that date and time."""
+    b = _branch(db, branch)
+    expire_no_shows(db, now_fn, b["_id"])
+    now = now_fn()
+    party = _check_party(party_size, True, b)
+    if date is None and time is None:
+        start, busy_extra = now, _in_use_by_orders(db, b["_id"])
+    else:
+        start, busy_extra = parse_when(date, time, now), set()
+        _check_time(start, now, staff=True)
+    stay = stay_minutes(party)
+    busy = _busy(db, b["_id"], start, start + timedelta(minutes=stay + config.RES_GAP_MINUTES)) | busy_extra
+    tables = list_tables(db, b["_id"], active_only=True)
+    sizes = sorted({t["seats"] for t in tables if t["seats"] >= party})
+    result = {"branch": b["branch_name"], "party_size": party, "stay_minutes": stay,
+              "when": "now" if date is None and time is None else f"{start:%Y-%m-%d %H:%M}",
+              "best_size": sizes[0] if sizes else None, "size": None, "best_fit": False, "tables": [], "joined": []}
+    for size in sizes:
+        free = [t for t in tables if t["seats"] == size and t["table_id"] not in busy]
+        if free:
+            result.update(size=size, best_fit=size == sizes[0], tables=free)
+            return result
+    result["joined"] = [{"table_nos": [t["table_no"] for t in g], "seats": sum(t["seats"] for t in g)}
+                        for g in _joined_options(tables, busy, party)]
+    return result
+
+
 # ------------------------------------------------------------------ slot locks
 def _lock(db, branch_id: str, table_ids: list, start: datetime, end: datetime, hold: str) -> bool:
     docs = [{"_id": f"{tid}|{s}", "table_id": tid, "branch_id": branch_id, "slot": s, "hold": hold}
