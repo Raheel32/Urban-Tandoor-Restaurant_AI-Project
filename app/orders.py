@@ -30,6 +30,7 @@ from pymongo.errors import DuplicateKeyError
 from chatbot.cart import Cart, CartError, pkr
 from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
+from . import activity
 from . import config
 from .numbering import insert_numbered
 
@@ -310,6 +311,8 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
         except Exception:                                 # linking is a convenience; never fail the order for it
             log.exception("Could not link order %s to a reservation", doc["order_no"])
     log.info("Order %s placed (%s, %s, PKR %s)", doc["order_no"], doc["order_type"], doc["branch_id"], doc["total_pkr"])
+    activity.log(db, "order.placed", by=by, branch_id=doc["branch_id"], ref=doc["order_no"], now=now,
+                 detail=f"{ORDER_TYPE_LABELS.get(doc['order_type'], doc['order_type'])} via {source}, PKR {doc['total_pkr']:,}")
     return public(doc)
 
 
@@ -352,6 +355,8 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
             _release(db, order["branch_id"], order.get("reserved_stock", []))
         elif new_status == COMPLETED:
             _consume(db, order, now)
+    activity.log(db, "order.status", by=entry["by"], branch_id=order["branch_id"], ref=order_no, now=now,
+                 detail=f"{current} -> {new_status}" + (f": {reason}" if reason else ""))
     return get_order(db, order_no)
 
 

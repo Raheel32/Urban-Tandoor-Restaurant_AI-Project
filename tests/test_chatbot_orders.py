@@ -142,11 +142,8 @@ def test_customer_page_shows_the_order_status_in_the_sidebar(monkeypatch, db):
 
 # ------------------------------------------------------------------ staff app
 def staff(monkeypatch, db, code=""):
-    from streamlit.testing.v1 import AppTest
-    monkeypatch.setattr("app.db.get_db", lambda: db)
-    monkeypatch.setattr(config, "STAFF_ACCESS_CODE", code)
-    monkeypatch.setenv("STAFF_REFRESH_SECONDS", "0")
-    return AppTest.from_file(str(ROOT / "staff_app.py"), default_timeout=30).run()
+    from tests.staffkit import open_staff_app
+    return open_staff_app(monkeypatch, db, code=code)
 
 
 def test_staff_app_moves_an_order_from_new_to_completed(monkeypatch, db):
@@ -156,7 +153,7 @@ def test_staff_app_moves_an_order_from_new_to_completed(monkeypatch, db):
     assert any(no in m.value for m in at.markdown) and any("Extra raita" in w.value for w in at.warning)
     at.button(key=f"{no}_CONFIRMED").click().run()
     assert db.orders.find_one({"_id": no})["status"] == "CONFIRMED"
-    assert db.orders.find_one({"_id": no})["status_history"][-1]["by"] == "staff"
+    assert db.orders.find_one({"_id": no})["status_history"][-1]["by"] == "Test Admin"
 
     at.sidebar.radio(key="view").set_value("Kitchen").run()
     assert any("2 × Chicken Biryani" in c.value for c in at.caption)               # still-to-make list
@@ -177,10 +174,11 @@ def test_staff_app_reject_needs_a_reason_choice_and_records_it(monkeypatch, db):
     assert order["status"] == "REJECTED" and order["status_history"][-1]["note"] == "Kitchen too busy"
 
 
-def test_staff_app_access_code(monkeypatch, db):
-    at = staff(monkeypatch, db, code="4321")
+def test_staff_app_access_code_guards_the_first_run_setup(monkeypatch, db):
+    from tests.staffkit import open_staff_app
+    at = open_staff_app(monkeypatch, db, code="4321", login=False)
     assert not at.title or at.title[0].value.startswith("🧑‍🍳")
     at.text_input[0].set_value("nope").run()
     assert at.error and "Incorrect" in at.error[0].value
     at.text_input[0].set_value("4321").run()
-    assert at.title[-1].value == "New orders · PECHS"
+    assert "first-time setup" in at.title[-1].value

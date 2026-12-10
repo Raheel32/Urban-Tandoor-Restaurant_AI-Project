@@ -18,9 +18,11 @@ import logging
 import secrets
 
 from chatbot.clock import now_pkt
+from . import activity
 from . import config
 from . import days as day_service
-from .money import ApprovalError, check_approval, clean_reason, money, out, split_equal
+from . import staff as staff_service
+from .money import ApprovalError, clean_reason, money, out, split_equal
 from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
@@ -141,7 +143,10 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
         raise
     db[ORDERS].update_many({"bill_hold": hold}, {"$set": {"bill_no": doc["bill_no"]}, "$unset": {"bill_hold": ""}})
     log.info("Bill %s for %s", doc["bill_no"], ", ".join(order_nos))
-    return _with_amounts(doc)
+    result = _with_amounts(doc)
+    activity.log(db, "bill.created", by=doc["created_by"], branch_id=doc["branch_id"], ref=doc["bill_no"], now=now,
+                 detail=f"{', '.join(order_nos)}: PKR {result['total']:,}")
+    return result
 
 
 # ------------------------------------------------------------------ reading
@@ -195,14 +200,16 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
     kind = str(kind or "").lower()
     now = now_fn()
     if kind == "none":
-        return _with_amounts(_save(db, bill, {"discount": None}, {"status": UNPAID, "at": _iso(now), "by": _clean(by),
-                                                                    "note": "discount removed"}, now))
+        saved = _save(db, bill, {"discount": None}, {"status": UNPAID, "at": _iso(now), "by": _clean(by),
+                                                     "note": "discount removed"}, now)
+        activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], detail="removed", now=now)
+        return _with_amounts(saved)
     if kind not in ("percent", "amount"):
         raise BillError("Discount type must be percent, amount or none.")
     try:
         v = money(value)
         why = clean_reason(reason, "discount")
-        approver = check_approval(approved_by, manager_code)
+        approver = staff_service.approver_name(db, approved_by, manager_code, "discounts.approve")
     except ApprovalError as exc:
         raise BillError(str(exc), 403)
     except ValueError as exc:
@@ -219,10 +226,12 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
             raise BillError(f"Discounts above {config.MAX_DISCOUNT_PERCENT:g}% of the food total are not allowed.")
         amount = v
     discount = {"type": kind, "value": out(v), "amount": out(amount), "reason": why, "approved_by": approver,
-                "by": _clean(by) or "staff", "at": _iso(now)}
+                "approved_by_user": getattr(approved_by, "username", None), "by": _clean(by) or "staff", "at": _iso(now)}
     saved = _save(db, bill, {"discount": discount},
                   {"status": UNPAID, "at": _iso(now), "by": _clean(by), "note": f"discount {out(amount)} ({why}), approved by {approver}"},
                   now)
+    activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
+                 detail=f"PKR {out(amount):,} ({why}), approved by {approver}")
     return _with_amounts(saved)
 
 
@@ -276,17 +285,20 @@ def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, receive
         db[ORDERS].update_many({"_id": {"$in": saved["order_nos"]}},
                                {"$set": {"payment.status": "paid", "payment.bill_no": saved["_id"],
                                          "payment.paid_with": ", ".join(METHODS[m] for m in methods)}})
+    activity.log(db, "bill.payment", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
+                 detail=f"{METHODS[method]} PKR {out(pay):,}" + (f" + tip {out(tip_amount):,}" if tip_amount else "")
+                        + (" (paid in full)" if status == PAID else f" ({out(new_balance):,} left)"))
     return _with_amounts(saved)
 
 
-def void_bill(db, bill_no: str, *, reason, approved_by, manager_code=None, by: str = "staff", now_fn=now_pkt) -> dict:
+def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, by: str = "staff", now_fn=now_pkt) -> dict:
     """Cancel a bill. Its orders can be billed again. Any money taken is refunded (needs the branch's day to be open)."""
     bill = _load(db, bill_no)
     if bill["status"] == VOID:
         raise BillError(f"Bill {bill['_id']} is already void.", 409)
     try:
         why = clean_reason(reason, "void")
-        approver = check_approval(approved_by, manager_code)
+        approver = staff_service.approver_name(db, approved_by, manager_code, "voids.approve")
     except ApprovalError as exc:
         raise BillError(str(exc), 403)
     except ValueError as exc:
@@ -298,12 +310,15 @@ def void_bill(db, bill_no: str, *, reason, approved_by, manager_code=None, by: s
     refunds = bill.get("refunds", []) + [
         {"payment_id": p["payment_id"], "method": p["method"], "amount": p["amount"], "tip": p.get("tip", 0),
          "day_no": day["day_no"], "by": _clean(by) or "staff", "at": _iso(now)} for p in to_refund]
-    void = {"reason": why, "approved_by": approver, "by": _clean(by) or "staff", "at": _iso(now),
-            "day_no": day["day_no"] if day else None}
+    void = {"reason": why, "approved_by": approver, "approved_by_user": getattr(approved_by, "username", None),
+            "by": _clean(by) or "staff", "at": _iso(now), "day_no": day["day_no"] if day else None}
     saved = _save(db, bill, {"status": VOID, "void": void, "refunds": refunds},
                   {"status": VOID, "at": _iso(now), "by": _clean(by), "note": f"{why} (approved by {approver})"}, now)
     db[ORDERS].update_many({"bill_no": saved["_id"]}, {"$unset": {"bill_no": "", "payment.bill_no": "", "payment.paid_with": ""},
                                                        "$set": {"payment.status": "unpaid"}})
+    refunded_total = sum((money(r["amount"]) + money(r.get("tip", 0)) for r in refunds[len(bill.get("refunds", [])):]), money(0))
+    activity.log(db, "bill.void", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
+                 detail=f"{why}, approved by {approver}" + (f"; refunded PKR {out(refunded_total):,}" if refunded_total else ""))
     return _with_amounts(saved)
 
 

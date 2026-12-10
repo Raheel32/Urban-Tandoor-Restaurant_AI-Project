@@ -12,7 +12,7 @@ DAY CLOSE - the cash drawer of each branch, one "day" (shift) at a time.
       expected cash = opening float + cash payments + cash tips - cash refunds + cash in - cash out
 
 * Over or short by more than CASH_TOLERANCE_PKR needs a note. A day cannot close while a bill is only partly paid.
-* Cash taken OUT of the drawer needs a reason and an approver (and MANAGER_CODE when set).
+* Cash taken OUT of the drawer needs a reason and a manager's approval (app/staff.py; before logins: a name + MANAGER_CODE).
 """
 import logging
 import secrets
@@ -20,8 +20,10 @@ import secrets
 from pymongo.errors import DuplicateKeyError
 
 from chatbot.clock import now_pkt
+from . import activity
 from . import config
-from .money import ApprovalError, check_approval, clean_reason, money, out
+from . import staff as staff_service
+from .money import ApprovalError, clean_reason, money, out
 from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
@@ -90,6 +92,8 @@ def start_day(db, *, branch, opening_float, by: str = "staff", now_fn=now_pkt) -
         raise
     db[DAY_LOCKS].update_one({"_id": b["_id"]}, {"$set": {"day_no": doc["day_no"]}})
     log.info("Day %s started at %s with float %s", doc["day_no"], b["branch_name"], doc["opening_float"])
+    activity.log(db, "day.started", by=doc["opened_by"], branch_id=b["_id"], ref=doc["day_no"], now=now,
+                 detail=f"opening cash PKR {doc['opening_float']:,}")
     return public(doc)
 
 
@@ -104,7 +108,9 @@ def add_cash_move(db, *, branch_id: str, kind: str, amount, reason, by: str = "s
     try:
         value = money(amount)
         why = clean_reason(reason, "cash move")
-        approver = check_approval(approved_by, manager_code) if kind == "OUT" else None
+        approver = None
+        if kind == "OUT":
+            approver = staff_service.approver_name(db, approved_by, manager_code, "cash_out.approve")
     except ApprovalError as exc:
         raise DayError(str(exc), 403)
     except ValueError as exc:
@@ -120,6 +126,8 @@ def add_cash_move(db, *, branch_id: str, kind: str, amount, reason, by: str = "s
            "amount": out(value), "reason": why, "by": " ".join(str(by).split())[:60] or "staff", "approved_by": approver,
            "at": _iso(now)}
     db[CASH_MOVES].insert_one(doc)
+    activity.log(db, "day.cash_move", by=doc["by"], branch_id=branch_id, ref=day["day_no"], now=now,
+                 detail=f"{kind} PKR {doc['amount']:,}: {why}" + (f" (approved by {approver})" if approver else ""))
     return public(doc)
 
 
@@ -204,6 +212,8 @@ def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, b
         raise DayError("The day was just closed by someone else. Refresh.", 409)
     db[DAY_LOCKS].delete_one({"_id": branch_id})
     log.info("Day %s closed: expected %s, counted %s", day["day_no"], totals["expected_cash"], out(counted))
+    activity.log(db, "day.closed", by=update["closed_by"], branch_id=branch_id, ref=day["day_no"], now=now,
+                 detail=f"counted {out(counted):,}, expected {totals['expected_cash']:,}, over/short {out(over_short):,}")
     return get_day(db, day["day_no"])
 
 

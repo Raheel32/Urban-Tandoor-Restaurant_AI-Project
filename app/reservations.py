@@ -29,6 +29,7 @@ from datetime import datetime, timedelta
 from pymongo.errors import BulkWriteError, DuplicateKeyError
 
 from chatbot.clock import PKT, now_pkt
+from . import activity
 from . import config
 from .numbering import insert_numbered
 from .orders import mask_phone, normalize_phone
@@ -131,7 +132,7 @@ def list_tables(db, branch_id: str, active_only: bool = False) -> list:
     return [{k: v for k, v in t.items() if k != "_id"} for t in db[TABLES].find(query).sort("table_no", 1)]
 
 
-def update_table(db, tid: str, *, seats=None, label=None, area=None, active=None, now_fn=now_pkt) -> dict:
+def update_table(db, tid: str, *, seats=None, label=None, area=None, active=None, by: str = "staff", now_fn=now_pkt) -> dict:
     table = db[TABLES].find_one({"_id": tid})
     if table is None:
         raise ReservationError(f"Table {tid} was not found.", 404)
@@ -151,6 +152,8 @@ def update_table(db, tid: str, *, seats=None, label=None, area=None, active=None
     if changes:
         changes["updated_at"] = _iso(now_fn())
         db[TABLES].update_one({"_id": tid}, {"$set": changes})
+        activity.log(db, "table.updated", by=by, branch_id=table["branch_id"], ref=tid,
+                     detail=", ".join(f"{k}={v}" for k, v in changes.items() if k != "updated_at"))
     return {k: v for k, v in db[TABLES].find_one({"_id": tid}).items() if k != "_id"}
 
 
@@ -463,6 +466,9 @@ def create_reservation(db, *, source: str = "api", by: str = "guest", session_id
     saved = _save(db, doc, hold, now)
     log.info("Reservation %s: %s, %s %s, party %s, %s", saved["reservation_no"], saved["branch_id"], saved["date"],
              saved["time"], saved["party_size"], _table_names(saved["table_nos"]))
+    activity.log(db, "reservation.booked", by=by, branch_id=saved["branch_id"], ref=saved["reservation_no"], now=now,
+                 detail=f"{saved['date']} {saved['time']}, {saved['party_size']} guests, {_table_names(saved['table_nos'])} "
+                        f"(via {source})")
     return saved
 
 
@@ -492,7 +498,10 @@ def seat_walk_in(db, *, branch, party_size, guest_name=None, phone=None, table_n
            "status": SEATED, "seated_at": _iso(now), "order_nos": [], "source": "walk_in",
            "status_history": [{"status": SEATED, "at": _iso(now), "by": by, "note": "walk-in"}],
            "created_at": _iso(now), "updated_at": _iso(now)}
-    return _save(db, doc, hold, now)
+    saved = _save(db, doc, hold, now)
+    activity.log(db, "reservation.walk_in", by=by, branch_id=saved["branch_id"], ref=saved["reservation_no"], now=now,
+                 detail=f"{party} guests at {_table_names(saved['table_nos'])}")
+    return saved
 
 
 # ------------------------------------------------------------------ changing the status
@@ -543,6 +552,8 @@ def change_status(db, reservation_no: str, new_status: str, *, by: str = "staff"
         _release_slots(db, reservation_no, from_dt=now)    # guests left: the rest of their time is free again
     if new_status in (CANCELLED, NO_SHOW):
         _release_slots(db, reservation_no)
+    activity.log(db, "reservation.status", by=entry["by"], branch_id=res["branch_id"], ref=reservation_no, now=now,
+                 detail=f"{current} -> {new_status}" + (f": {reason}" if reason else ""))
     return get_reservation(db, reservation_no)
 
 

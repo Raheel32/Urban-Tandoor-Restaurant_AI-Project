@@ -76,8 +76,16 @@ RES_RESERVED_SOON_MINUTES = int(os.getenv("RES_RESERVED_SOON_MINUTES", "60"))  #
 # ---- bills and Day Close (see BILLING.md) ----
 TAX_PERCENT = _optional_money("TAX_PERCENT")             # empty = tax not configured (your RULE005); e.g. 16 = 16% on the bill
 TAX_LABEL = os.getenv("TAX_LABEL", "Sales tax")
-MANAGER_CODE = os.getenv("MANAGER_CODE", "")             # if set: discounts, voids and refunds need this code too
+MANAGER_CODE = os.getenv("MANAGER_CODE", "")             # only before staff logins exist: discounts, voids, cash out need it
 TIP_PRESETS = tuple(int(x) for x in os.getenv("TIP_PRESETS", "5,10,15").split(",") if x.strip())  # % buttons on the bill
 MAX_DISCOUNT_PERCENT = float(os.getenv("MAX_DISCOUNT_PERCENT", "50"))  # bigger discounts are refused
 CASH_TOLERANCE_PKR = float(os.getenv("CASH_TOLERANCE_PKR", "0"))      # over/short beyond this needs a note at Day Close
 DEFAULT_FLOAT_PKR = float(os.getenv("DEFAULT_FLOAT_PKR", "5000"))     # suggested opening cash in the drawer
+
+# ---- staff logins, roles, activity log (see STAFF.md) ----
+STAFF_MIN_PIN_LENGTH = int(os.getenv("STAFF_MIN_PIN_LENGTH", "4"))
+STAFF_MAX_FAILED_LOGINS = int(os.getenv("STAFF_MAX_FAILED_LOGINS", "5"))    # wrong PINs in a row before the account locks
+STAFF_LOCK_MINUTES = int(os.getenv("STAFF_LOCK_MINUTES", "15"))
+STAFF_TOKEN_HOURS = float(os.getenv("STAFF_TOKEN_HOURS", "8"))              # API login token lifetime (one shift)
+STAFF_PIN_ROUNDS = int(os.getenv("STAFF_PIN_ROUNDS", "200000"))             # PBKDF2 rounds: slower = harder to guess
+STAFF_IDLE_MINUTES = int(os.getenv("STAFF_IDLE_MINUTES", "30"))             # staff app logs out after this long unused (0 = never)

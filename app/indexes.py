@@ -57,12 +57,26 @@ def ensure_billing_indexes(db) -> None:
     db["cash_moves"].create_index([("day_no", ASCENDING)])
 
 
+def ensure_staff_indexes(db) -> None:
+    """Staff accounts, API login tokens (deleted by MongoDB when they expire) and the activity log. See STAFF.md."""
+    from .staff import ensure_roles
+    db["staff_users"].create_index([("name_key", ASCENDING), ("active", ASCENDING)])
+    db["staff_sessions"].create_index("expires_at", expireAfterSeconds=0)
+    db["staff_sessions"].create_index([("username", ASCENDING)])
+    db["activity_log"].create_index([("at", ASCENDING)])
+    db["activity_log"].create_index([("branch_id", ASCENDING), ("at", ASCENDING)])
+    db["activity_log"].create_index([("ref", ASCENDING)])
+    ensure_roles(db)
+
+
 def ensure_service_setup(db) -> None:
-    """Everything live service needs: order, booking and billing indexes, and the tables (created once from branch data)."""
+    """Everything live service needs: order, booking, billing and staff indexes, the roles, and the tables (created once
+    from branch data)."""
     from .reservations import ensure_tables
     ensure_order_indexes(db)
     ensure_reservation_indexes(db)
     ensure_billing_indexes(db)
+    ensure_staff_indexes(db)
     ensure_tables(db)
 
 
