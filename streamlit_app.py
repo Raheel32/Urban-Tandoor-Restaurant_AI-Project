@@ -27,6 +27,7 @@ except Exception:                                   # no secrets configured (nor
 
 from app import config as app_config                # noqa: E402  (must come after the secrets are loaded)
 from app import orders as order_service             # noqa: E402
+from app import reservations as booking_service     # noqa: E402
 from chatbot import factory, gallery, health, memory, persona   # noqa: E402
 from chatbot.imagestore import ImageStore            # noqa: E402
 from chatbot.cart import CartError                  # noqa: E402
@@ -259,6 +260,21 @@ with st.sidebar:
             view = order_service.customer_view(order)
             st.markdown(f"**{view['order_no']}** · {view['type']}  \n{view['status_text']} · PKR {view['total_pkr']:,}")
         st.button("Refresh status", key="refresh_orders", **WIDE)
+
+    if agent.toolbox.bookings:                      # table bookings made in this chat
+        st.divider()
+        st.subheader("📅 Your bookings")
+        try:
+            booking_service.expire_no_shows(agent.toolbox.db)
+            booked = booking_service.list_reservations(agent.toolbox.db, reservation_nos=agent.toolbox.bookings)
+        except Exception:
+            booked = []
+            st.caption("Booking status is unavailable right now.")
+        for res in booked:
+            view = booking_service.customer_view(res)
+            st.markdown(f"**{view['reservation_no']}** · {view['branch']}  \n{view['date']}, {view['time']} · "
+                        f"{view['party_size']} guests · {view['status_text']}")
+        st.button("Refresh", key="refresh_bookings", **WIDE)
 
     st.divider()
     st.subheader("💬 Chat session")

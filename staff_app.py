@@ -10,10 +10,13 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
     Kitchen     : what is cooking (CONFIRMED) and what is ready (READY); "Ready", "Undo", "Cancel"
     Pickup & delivery : hand over pickup / dine-in orders, send delivery orders out, mark them delivered
     Today       : every order of the day with totals
+    Floor       : every table now (free / reserved soon / occupied); seat bookings and walk-ins, clear tables
+    Reservations: bookings by day; seat, no-show, cancel; take a booking by phone
 """
 import hmac
 import os
 from collections import Counter
+from datetime import timedelta
 
 import streamlit as st
 
@@ -27,7 +30,8 @@ except Exception:
 from app import config                                  # noqa: E402  (must come after the secrets are loaded)
 from app import db as dbmod                             # noqa: E402
 from app import orders as svc                           # noqa: E402
-from app.indexes import ensure_order_indexes            # noqa: E402
+from app import reservations as rsv                     # noqa: E402
+from app.indexes import ensure_service_setup            # noqa: E402
 from chatbot import health                              # noqa: E402
 from chatbot.catalog import Catalog                     # noqa: E402
 from chatbot.clock import now_pkt                       # noqa: E402
@@ -35,7 +39,9 @@ from chatbot.clock import now_pkt                       # noqa: E402
 REFRESH_SECONDS = int(os.getenv("STAFF_REFRESH_SECONDS", "10"))     # 0 = no automatic refresh
 REJECT_REASONS = ["Item not available", "Kitchen too busy", "Could not reach the customer", "Outside delivery area",
                   "Duplicate order", "Other"]
-VIEWS = ["New orders", "Kitchen", "Pickup & delivery", "Today"]
+VIEWS = ["New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Today"]
+STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
+CANCEL_REASONS = ["Guest called to cancel", "Restaurant closed", "Booked by mistake", "Other"]
 TYPE_ICON = {"pickup": "🛍️", "dine_in": "🍽️", "delivery": "🛵"}
 
 st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳", layout="wide")
@@ -64,7 +70,7 @@ def connect():
             st.error(check.owner)                       # staff see the precise cause
             st.stop()
         try:
-            ensure_order_indexes(db)                    # idempotent; needs readWrite on orders (see ORDERS.md section 7)
+            ensure_service_setup(db)                    # indexes + tables; idempotent (see RESERVATIONS.md section 7)
         except Exception:
             pass
         st.session_state.db = db
@@ -88,6 +94,47 @@ def act(order_no: str, status: str, reason_key: str | None = None) -> None:
         svc.change_status(ss.db, order_no, status, by=ss.get("staff_name") or "staff", reason=reason)
         flash("success", f"{order_no}: {status.replace('_', ' ').lower()}.")
     except svc.OrderError as exc:
+        flash("error", str(exc))
+
+
+def _reason(key: str) -> str | None:
+    ss = st.session_state
+    choice, extra = ss.get(f"{key}_choice") or "", (ss.get(f"{key}_text") or "").strip()
+    return (f"{choice}: {extra}" if extra else choice).strip(": ") or None
+
+
+def res_act(reservation_no: str, status: str, reason_key: str | None = None) -> None:
+    ss = st.session_state
+    try:
+        rsv.change_status(ss.db, reservation_no, status, by=ss.get("staff_name") or "staff",
+                          reason=_reason(reason_key) if reason_key else None)
+        flash("success", f"{reservation_no}: {status.replace('_', ' ').lower()}.")
+    except rsv.ReservationError as exc:
+        flash("error", str(exc))
+
+
+def do_walk_in(branch_id: str) -> None:
+    ss = st.session_state
+    choice = ss.get("wi_table") or "Choose for me"
+    try:
+        res = rsv.seat_walk_in(ss.db, branch=branch_id, party_size=ss.get("wi_party", 2), guest_name=ss.get("wi_name") or None,
+                               table_nos=None if choice == "Choose for me" else [int(choice.split()[-1])],
+                               by=ss.get("staff_name") or "staff")
+        flash("success", f"Walk-in seated at {', '.join(f'Table {n}' for n in res['table_nos'])} ({res['reservation_no']}).")
+    except rsv.ReservationError as exc:
+        flash("error", str(exc))
+
+
+def do_booking(branch_id: str) -> None:
+    ss = st.session_state
+    try:
+        res = rsv.create_reservation(ss.db, branch=branch_id, date=ss["nb_date"].isoformat(), time=ss["nb_time"],
+                                     party_size=ss.get("nb_party", 2), guest_name=ss.get("nb_name"), phone=ss.get("nb_phone"),
+                                     note=ss.get("nb_note") or None, staff=True, source="staff",
+                                     by=ss.get("staff_name") or "staff")
+        flash("success", f"Booked {res['reservation_no']}: {res['date']} {res['time']}, "
+                         f"{', '.join(f'Table {n}' for n in res['table_nos'])}.")
+    except rsv.ReservationError as exc:
         flash("error", str(exc))
 
 
@@ -195,6 +242,85 @@ def view_today(db, branch_id, now) -> None:
                "billing and Day Close).")
 
 
+def booking_line(res: dict) -> str:
+    guest = res["guest"]["name"] + (f" · {res['guest']['phone']}" if res["guest"].get("phone") else "")
+    tables = ", ".join(f"Table {n}" for n in res["table_nos"])
+    return f"**{res['time']}** · {res['party_size']} guests · {tables} · {guest}  \n{res['reservation_no']} · {rsv.STATUS_TEXT[res['status']]}"
+
+
+def view_floor(db, branch_id, now) -> None:
+    tables = rsv.floor(db, branch_id)
+    states = Counter(t["state"] for t in tables)
+    st.caption(" · ".join(f"{STATE_BADGE[s]} {states[s]}" for s in ("free", "reserved", "occupied", "inactive") if states[s]))
+    with st.expander("Seat walk-in guests"):
+        free = [f"Table {t['table_no']}" for t in tables if t["state"] == "free"]
+        a, b, c = st.columns(3)
+        a.number_input("Guests", min_value=1, max_value=60, value=2, key="wi_party")
+        b.text_input("Name (optional)", key="wi_name")
+        c.selectbox("Table", ["Choose for me", *free], key="wi_table")
+        st.button("Seat now", key="wi_go", on_click=do_walk_in, args=(branch_id,), type="primary")
+    cols = st.columns(4)
+    for i, t in enumerate(tables):
+        with cols[i % 4].container(border=True):
+            st.markdown(f"**{t['label']}** · {t['seats']} seats  \n{STATE_BADGE[t['state']]}")
+            seated, nxt = t["seated"], t["next_booking"]
+            if seated:
+                mins = svc.minutes_since(seated.get("seated_at"), now)
+                st.caption(f"{seated['guest']['name']} · {seated['party_size']} guests · {mins} min")
+                st.button("Clear table", key=f"clear_{seated['reservation_no']}_{t['table_no']}", on_click=res_act,
+                          args=(seated["reservation_no"], rsv.COMPLETED))
+            elif t["open_orders"]:
+                st.caption("Dine-in order open: " + ", ".join(t["open_orders"]))
+            if nxt and not seated:
+                joined = f" · joined: {' + '.join(str(n) for n in nxt['table_nos'])}" if len(nxt["table_nos"]) > 1 else ""
+                st.caption(f"Next: {nxt['time']} · {nxt['guest']['name']} · {nxt['party_size']} guests{joined}")
+                if t["state"] == "reserved":
+                    x, y = st.columns(2)
+                    x.button("Seat", key=f"seat_{nxt['reservation_no']}_{t['table_no']}", on_click=res_act,
+                             args=(nxt["reservation_no"], rsv.SEATED))
+                    y.button("No-show", key=f"noshow_{nxt['reservation_no']}_{t['table_no']}", on_click=res_act,
+                             args=(nxt["reservation_no"], rsv.NO_SHOW))
+            elif nxt and seated:
+                st.caption(f"Next booking {nxt['time']}")
+
+
+def view_reservations(db, branch_id, now) -> None:
+    rsv.expire_no_shows(db, branch_id=branch_id)
+    day = st.date_input("Day", value=now.date(), min_value=now.date() - timedelta(days=30),
+                        max_value=now.date() + timedelta(days=config.RES_MAX_DAYS_AHEAD), key="res_day")
+    with st.expander("New booking (phone or at the counter)"):
+        times = [f"{h:02d}:{m:02d}" for h in range(24) for m in range(0, 60, config.RES_SLOT_MINUTES)]
+        a, b, c = st.columns(3)
+        a.date_input("Date", value=day, key="nb_date")
+        b.selectbox("Time", times, index=times.index("20:00") if "20:00" in times else 0, key="nb_time")
+        c.number_input("Guests", min_value=1, max_value=60, value=2, key="nb_party")
+        d, e = st.columns(2)
+        d.text_input("Guest name", key="nb_name")
+        e.text_input("Mobile number", key="nb_phone")
+        st.text_input("Note (optional)", key="nb_note")
+        st.button("Book", key="nb_go", on_click=do_booking, args=(branch_id,), type="primary")
+    rows = rsv.list_reservations(db, branch_id=branch_id, date=day.isoformat())
+    if not rows:
+        st.info("No bookings on this day.")
+    for res in rows:
+        no = res["reservation_no"]
+        with st.container(border=True):
+            st.markdown(booking_line(res))
+            if res.get("note"):
+                st.warning(f"Note: {res['note']}")
+            if res["status"] == rsv.BOOKED:
+                x, y = st.columns(2)
+                x.button("Seat", key=f"r_seat_{no}", on_click=res_act, args=(no, rsv.SEATED), type="primary")
+                y.button("No-show", key=f"r_noshow_{no}", on_click=res_act, args=(no, rsv.NO_SHOW))
+                with st.expander("Cancel booking"):
+                    key = f"r_cancel_{no}"
+                    st.selectbox("Reason", CANCEL_REASONS, key=f"{key}_choice")
+                    st.text_input("Details (optional)", key=f"{key}_text")
+                    st.button("Confirm: cancel booking", key=f"{key}_go", on_click=res_act, args=(no, rsv.CANCELLED, key))
+            elif res["status"] == rsv.SEATED:
+                st.button("Clear table", key=f"r_clear_{no}", on_click=res_act, args=(no, rsv.COMPLETED))
+
+
 def render(db, branch_id, view) -> None:
     now = now_pkt()
     for kind, text in st.session_state.pop("flashes", []):
@@ -202,7 +328,8 @@ def render(db, branch_id, view) -> None:
     counts = Counter(o["status"] for o in svc.list_orders(db, branch_id=branch_id, statuses=svc.OPEN_STATUSES, limit=500))
     st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
                f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
-    {"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Today": view_today}[view](db, branch_id, now)
+    {"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
+     "Reservations": view_reservations, "Today": view_today}[view](db, branch_id, now)
 
 
 # ---------------------------------------------------------------- page

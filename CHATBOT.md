@@ -24,7 +24,7 @@ To put it online for everyone, see **DEPLOY.md** (Streamlit Community Cloud + a 
                               └────────────┴──── tool result ◄────────┘      (loop, max 6 rounds)
                                            └─► final answer ─► customer
 ```
-* **Tool calling instead of "paste the menu into the prompt".** The model is given 14 tools (10 + 4 for orders) and decides which to call. Data stays in
+* **Tool calling instead of "paste the menu into the prompt".** The model is given 19 tools (10 + 4 for orders + 5 for table bookings) and decides which to call. Data stays in
   MongoDB, answers are always current, and prompts stay small.
 * **Grounding.** The system prompt (`chatbot/agent.py`) tells the model to state facts only from tool results. The tool results
   themselves carry the caveats ("allergens unverified", "deal is a draft"), so the warnings travel with the data.
@@ -44,6 +44,9 @@ To put it online for everyone, see **DEPLOY.md** (Streamlit Community Cloud + a 
 | `review_order` | step 1 of a real order: checks everything and returns the summary to show (nothing is sent) |
 | `place_order` | step 2: sends it, ONLY if the customer replied after the review and the cart did not change |
 | `my_orders`, `cancel_order` | live status of this chat's orders; cancel while still waiting for the restaurant |
+| `check_tables` | is a table free at that time? if not, nearby free times (nothing is booked) |
+| `review_booking`, `confirm_booking` | book a table in two steps, like orders (see **RESERVATIONS.md**) |
+| `my_bookings`, `cancel_booking` | this chat's bookings; cancel while still upcoming |
 
 ## 3. Behaviour that comes from YOUR data (important)
 These are consequences of what the JSON says today, handled on purpose:
@@ -65,7 +68,7 @@ When your data improves (recipes linked, deals approved, allergens verified), re
 ```
 streamlit_app.py       the chat page: chat, branch picker, live cart, "What I looked up" expander
 chatbot/agent.py       system prompt + bounded tool loop + history trimming
-chatbot/tools.py       the 14 tools (+ their descriptions for the model)
+chatbot/tools.py       the 19 tools (+ their descriptions for the model)
 chatbot/cart.py        cart + every ordering rule
 chatbot/catalog.py     cached data access + Roman-Urdu-friendly matching
 chatbot/sessions.py    session IDs + the saved-chat store (24 h expiry)
@@ -158,5 +161,5 @@ chat also shows `⏱ total (AI model · data lookups)`. Speed protections built 
 * Verified with a scripted stand-in for the model, the real Gemini SDK data types, and a headless Streamlit run. **Not run against the live
   Gemini API or Atlas** from where it was built, so judge answer quality in your first real conversations and tune the system prompt in
   `chatbot/agent.py` if needed.
-* Chats and carts are saved for 24 hours by session ID (section 5b). Real orders can be placed (ORDERS.md); payments and customer accounts do not exist yet. A saved chat contains whatever the customer typed.
+* Chats and carts are saved for 24 hours by session ID (section 5b). Real orders can be placed (ORDERS.md) and tables booked (RESERVATIONS.md); payments and customer accounts do not exist yet. A saved chat contains whatever the customer typed.
 * The bot cannot see the customer's identity, location or past orders.
