@@ -26,6 +26,7 @@ except Exception:                                   # no secrets configured (nor
     pass
 
 from app import config as app_config                # noqa: E402  (must come after the secrets are loaded)
+from app import orders as order_service             # noqa: E402
 from chatbot import factory, gallery, health, memory, persona   # noqa: E402
 from chatbot.imagestore import ImageStore            # noqa: E402
 from chatbot.cart import CartError                  # noqa: E402
@@ -79,6 +80,7 @@ def adopt(start) -> None:
     """Switch the page to the session described by `start` (a memory.SessionStart)."""
     ss = st.session_state
     ss.sid = start.sid
+    ss.agent.toolbox.session_id = start.sid                    # orders placed from now on are linked to this chat
     ss.sent = max(ss.get("sent", 0), start.message_count)      # refreshing or switching sessions never resets the cap
     ss.messages = messages_from_agent(ss.agent)
     st.query_params["sid"] = start.sid
@@ -150,6 +152,7 @@ def do_new_chat() -> None:
     ss = st.session_state
     ss.agent.reset()
     ss.sid = new_session_id()
+    ss.agent.toolbox.session_id = ss.sid
     ss.messages = [{"role": "assistant", "content": GREETING, "tools": []}]
     st.query_params["sid"] = ss.sid                # the previous session stays resumable until it expires
 
@@ -233,12 +236,29 @@ with st.sidebar:
                     f"{ln['size']} · PKR {ln['line_total_pkr']:,}" + (f"  \n_{ln['notes']}_" if ln["notes"] else ""))
     if summary["lines"]:
         st.metric("Subtotal", f"PKR {summary['subtotal_pkr']:,}")
-        st.caption("Taxes, delivery charges and discounts are not included. "
-                   "**This is a preview – no order is placed.**")
+        if app_config.ORDERS_ENABLED:
+            st.caption("Taxes and discounts are not included. **Not ordered yet:** when you are ready, ask the assistant "
+                       "to place the order (pickup, dine-in or delivery).")
+        else:
+            st.caption("Taxes, delivery charges and discounts are not included. "
+                       "**This is a preview – no order is placed.**")
         if st.button("Clear cart", **WIDE):
             agent.cart.clear()
             save_session()
             st.rerun()
+
+    if agent.toolbox.orders:                        # live status of the orders placed in this chat
+        st.divider()
+        st.subheader("📦 Your orders")
+        try:
+            placed = order_service.list_orders(agent.toolbox.db, order_nos=agent.toolbox.orders)
+        except Exception:
+            placed = []
+            st.caption("Order status is unavailable right now.")
+        for order in placed:
+            view = order_service.customer_view(order)
+            st.markdown(f"**{view['order_no']}** · {view['type']}  \n{view['status_text']} · PKR {view['total_pkr']:,}")
+        st.button("Refresh status", key="refresh_orders", **WIDE)
 
     st.divider()
     st.subheader("💬 Chat session")

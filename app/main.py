@@ -12,6 +12,7 @@ from .db import close_client, get_db
 from .indexes import ensure_indexes
 from .routers.crud import all_crud_routers
 from .routers.extras import router as extras_router
+from .routers.orders import router as orders_router
 
 log = logging.getLogger("api")
 
@@ -22,6 +23,8 @@ CRUD API for the **Urban Tandoor** restaurant data stored in MongoDB.
 * `branch-stock` uses a composite id: `BRANCH_ID:INGREDIENT_ID`, e.g. `UTG-KHI-001:ING001`.
 * `GET /search` finds dishes by meaning; `GET /availability/{branch_id}` gives live portions from stock.
 * Changing menu items, deals, rules, allergens or ingredients automatically refreshes their embeddings in the background.
+* `/orders` places and manages real orders (pickup, dine-in, delivery). Prices and stock are always checked by the server;
+  set `STAFF_API_KEY` in `.env` to require an `X-Staff-Key` header. See ORDERS.md.
 """
 
 
@@ -41,6 +44,7 @@ app = FastAPI(title="Urban Tandoor API", version="1.0.0", description=DESCRIPTIO
 for r in all_crud_routers():
     app.include_router(r)
 app.include_router(extras_router)
+app.include_router(orders_router)
 
 
 @app.exception_handler(PyMongoError)

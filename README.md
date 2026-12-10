@@ -58,6 +58,8 @@ Open **http://127.0.0.1:8000/docs**. Every endpoint can be tried from the browse
 | `branch_stock` | 120 | `_id` = `BRANCH_ID:INGREDIENT_ID` |
 | `stock_movements` | 8 | |
 | `allergen_guide`, `service_rules` | 8, 7 | |
+| `orders` | – | real orders from the chat, the staff app or the API (see **ORDERS.md**) |
+| `counters` | – | the next order number per year (`ORD-2026-000001`) |
 | `documents` | 199 | text + 768-number embedding for semantic search |
 | `ingest_runs` | – | one row per ingest: when, result, stats |
 
@@ -173,9 +175,12 @@ ingest again, the file's version wins for documents that exist in the file.
 
 ---------------------------------------------------------------------------------------------------
 
-## 5b. Chatbot
-A customer chat assistant (Streamlit + Gemini, with a cart preview) is built on top of this data. See **CHATBOT.md**:
+## 5b. Chatbot, orders and the staff app
+A customer chat assistant (Streamlit + Gemini, with a cart that becomes a real order) is built on top of this data. See **CHATBOT.md**:
 `streamlit run streamlit_app.py`. Chats have session IDs and are saved for 24 hours (CHATBOT.md section 5b). To put it online (Streamlit Community Cloud), see **DEPLOY.md**.
+
+**Orders (pickup, dine-in, delivery)** and the **staff app** (`streamlit run staff_app.py --server.port 8502`: accept, kitchen,
+pickup & delivery) are explained step by step in **ORDERS.md**. The `/orders` API uses the same rules.
 
 ## 6. Project layout
 ```
@@ -191,11 +196,14 @@ app/
   indexes.py       regular indexes + Atlas vector index
   routers/crud.py  one factory = CRUD for all 10 collections     <- add a CrudConfig to add a collection
   routers/extras.py  /search  /availability  /admin/reindex  /health
+  orders.py        ALL order rules: checking, pricing, stock reservation, numbers, statuses   -> see ORDERS.md
+  routers/orders.py  /orders  (place, list, get, change status)
   main.py          FastAPI app
 data/json/         the two JSON files
 chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see CHATBOT.md
-streamlit_app.py   the chat page
-tests/             pytest -q  (154 tests, in-memory MongoDB, no internet needed)
+streamlit_app.py   the customer chat page
+staff_app.py       the staff app: new orders, kitchen, pickup & delivery, today
+tests/             pytest -q  (238 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
@@ -206,7 +214,8 @@ pytest -q
 ```
 They run against an in-memory MongoDB (mongomock) and the offline embedder, using your real JSON. They check ingestion,
 idempotency, bad-data rejection, every CRUD path, filters, the delete guard, live availability against the original
-snapshot values, search, and background re-embedding.
+snapshot values, search, background re-embedding, and orders (rules, stock reservation, numbering, statuses, the chat
+confirmation step, the customer page and the staff app).
 
 ## 8. Troubleshooting
 | Symptom | Cause / fix |

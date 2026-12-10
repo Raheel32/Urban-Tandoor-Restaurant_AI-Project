@@ -44,3 +44,19 @@ IMAGE_COST_USD = float(os.getenv("IMAGE_COST_USD", "0.034"))             # per p
 IMAGE_SLEEP_SECONDS = float(os.getenv("IMAGE_SLEEP_SECONDS", "2.0"))     # pause between generation calls
 IMAGE_TIMEOUT_SECONDS = int(os.getenv("IMAGE_TIMEOUT_SECONDS", "90"))
 SHOW_IMAGES = os.getenv("SHOW_IMAGES", "true").lower() in ("1", "true", "yes")
+
+
+def _optional_money(name: str) -> float | None:
+    """Empty or missing = "not configured" (None). A number = that amount in PKR."""
+    raw = os.getenv(name, "").strip()
+    return float(raw) if raw else None
+
+
+# ---- orders (see ORDERS.md) ----
+ORDERS_ENABLED = os.getenv("ORDERS_ENABLED", "true").lower() in ("1", "true", "yes")       # can the chatbot place orders?
+ORDER_TYPES = tuple(t.strip() for t in os.getenv("ORDER_TYPES", "pickup,dine_in,delivery").split(",") if t.strip())
+ORDER_AUTO_ACCEPT = os.getenv("ORDER_AUTO_ACCEPT", "false").lower() in ("1", "true", "yes")  # false = staff must accept first
+DELIVERY_FEE_PKR = _optional_money("DELIVERY_FEE_PKR")              # empty = the restaurant confirms the charge by phone
+MIN_DELIVERY_ORDER_PKR = _optional_money("MIN_DELIVERY_ORDER_PKR")  # empty = no minimum
+STAFF_ACCESS_CODE = os.getenv("STAFF_ACCESS_CODE", "")              # code for the staff app (empty = open: local use only)
+STAFF_API_KEY = os.getenv("STAFF_API_KEY", "")                      # X-Staff-Key header for /orders (empty = open: local use only)

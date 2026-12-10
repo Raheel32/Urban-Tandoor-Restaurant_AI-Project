@@ -1,0 +1,424 @@
+"""
+ORDERS - every rule about real orders, in ONE place.
+
+Shared by the API (/orders), the chatbot (review_order / place_order tools) and the staff app, so the three can never
+disagree about what an order is allowed to be.
+
+    cart / item list ──► prepare_order ──► create_order ──► PENDING ──accept──► CONFIRMED ──► READY ──► COMPLETED
+                         (check only)      reserve stock       │                (kitchen)       │
+                                           order number        ├─reject──► REJECTED            └─► OUT_FOR_DELIVERY ─► COMPLETED
+                                                               └─cancel──► CANCELLED                (delivery only)
+
+Design decisions (see ORDERS.md for the long version):
+  * Prices, sizes, add-ons and stock are checked again HERE, through the same Cart rules the chatbot uses. Nothing the caller
+    sends is trusted except ids and quantities.
+  * Stock is RESERVED when the order is placed (service rule RULE007), released if it is rejected or cancelled, and
+    CONSUMED (written to stock_movements) when it is completed. Each reservation is a conditional update
+    ("only if enough is available"), so two customers can never both take the last portion.
+  * Order numbers come from an atomic counter (ORD-2026-000001). If the counter is ever reset while old orders still exist,
+    the clash is detected and the counter repairs itself instead of reusing a number.
+  * A client_key makes placing an order idempotent: pressing "confirm" twice returns the same order, not two orders.
+  * Status changes are conditional on the status the caller saw, so two staff members clicking at once cannot both win.
+"""
+import logging
+import re
+from datetime import datetime
+from decimal import Decimal
+
+from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
+
+from chatbot.cart import Cart, CartError, pkr
+from chatbot.catalog import Catalog
+from chatbot.clock import now_pkt
+from . import config
+
+log = logging.getLogger(__name__)
+
+ORDERS, COUNTERS = "orders", "counters"
+
+# ------------------------------------------------------------------ vocabulary
+ORDER_TYPE_LABELS = {"pickup": "Pickup", "dine_in": "Dine-in", "delivery": "Delivery"}
+
+PENDING, CONFIRMED, READY = "PENDING", "CONFIRMED", "READY"
+OUT_FOR_DELIVERY, COMPLETED = "OUT_FOR_DELIVERY", "COMPLETED"
+REJECTED, CANCELLED = "REJECTED", "CANCELLED"
+STATUSES = (PENDING, CONFIRMED, READY, OUT_FOR_DELIVERY, COMPLETED, REJECTED, CANCELLED)
+OPEN_STATUSES = (PENDING, CONFIRMED, READY, OUT_FOR_DELIVERY)
+
+TRANSITIONS = {
+    PENDING: {CONFIRMED, REJECTED, CANCELLED},
+    CONFIRMED: {READY, CANCELLED},
+    READY: {OUT_FOR_DELIVERY, COMPLETED, CONFIRMED},      # READY -> CONFIRMED is the kitchen's "undo"
+    OUT_FOR_DELIVERY: {COMPLETED},
+}
+NEEDS_REASON = {REJECTED, CANCELLED}
+
+PAYMENT_TEXT = {"pickup": "Pay at the counter", "dine_in": "Pay at the table",
+                "delivery": "Cash on delivery"}
+CHARGES_NOT_INCLUDED = "Taxes and bank discounts are not configured yet, so they are not included."
+
+PHONE_RE = re.compile(r"^(?:\+?92|0)(3\d{9})$")          # Pakistani mobile: 03XXXXXXXXX / +923XXXXXXXXX / 923XXXXXXXXX
+
+
+class OrderError(Exception):
+    """A rule was broken. The message is written to be shown to a customer or a staff member as it is."""
+
+    def __init__(self, message: str, status: int = 422):
+        super().__init__(message)
+        self.status = status                                # HTTP status the API should answer with
+
+
+# ------------------------------------------------------------------ small helpers
+def _iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+def normalize_phone(raw) -> str | None:
+    """'0300-1234567' / '+92 300 1234567' -> '+923001234567'. None if it is not a Pakistani mobile number."""
+    digits = re.sub(r"[\s\-()]", "", str(raw or ""))
+    m = PHONE_RE.match(digits)
+    return f"+92{m[1]}" if m else None
+
+
+def mask_phone(phone: str | None) -> str | None:
+    """'+923001234567' -> '+92 3** *** 4567' (enough for the customer to recognise it, not enough to leak it)."""
+    if not phone:
+        return None
+    return f"{phone[:3]} {phone[3]}** *** {phone[-4:]}"
+
+
+def status_label(order: dict) -> str:
+    s, kind = order.get("status"), order.get("order_type")
+    if s == READY:
+        return {"pickup": "Ready for pickup", "dine_in": "Ready to serve", "delivery": "Ready, waiting for the rider"}.get(kind, "Ready")
+    return {PENDING: "Waiting for the restaurant to accept", CONFIRMED: "Accepted, being prepared",
+            OUT_FOR_DELIVERY: "Out for delivery", COMPLETED: "Completed",
+            REJECTED: "Declined by the restaurant", CANCELLED: "Cancelled"}.get(s, s or "?")
+
+
+def size_suffix(size: str | None) -> str:
+    """' (Large)' for a real size choice; nothing for the standard one ('Regular', 'Regular / Standard')."""
+    return "" if not size or str(size).lower().startswith("regular") else f" ({size})"
+
+
+def minutes_since(iso_text: str | None, now: datetime) -> int | None:
+    if not iso_text:
+        return None
+    try:
+        return max(0, int((now - datetime.fromisoformat(iso_text)).total_seconds() // 60))
+    except (TypeError, ValueError):
+        return None
+
+
+# ------------------------------------------------------------------ checking an order (no writes)
+def _check_details(order_type: str, customer_name, phone, address, table_no, note, branch: dict) -> dict:
+    name = " ".join(str(customer_name or "").split())
+    if not (2 <= len(name) <= 60) or not re.search(r"[^\W\d_]", name):
+        raise OrderError("Please give the customer's name (2 to 60 characters).")
+    clean_phone = normalize_phone(phone) if phone else None
+    if phone and clean_phone is None:
+        raise OrderError("That phone number does not look right. Please give a Pakistani mobile number such as 0300 1234567.")
+    if order_type in ("pickup", "delivery") and clean_phone is None:
+        raise OrderError(f"A mobile number is needed for {ORDER_TYPE_LABELS[order_type].lower()} orders, "
+                         "so the restaurant can call about the order.")
+    out: dict = {"customer": {"name": name, "phone": clean_phone}}
+
+    if order_type == "delivery":
+        addr = " ".join(str(address or "").split())
+        if not (10 <= len(addr) <= 250):
+            raise OrderError("Please give the full delivery address (house/flat, street, block and area).")
+        out["delivery"] = {"address": addr}
+    if order_type == "dine_in":
+        try:
+            table = int(table_no)
+            if table != float(table_no):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise OrderError("Please give the table number for a dine-in order.")
+        limit = int(branch.get("tables") or 200)
+        if not 1 <= table <= limit:
+            raise OrderError(f"{branch['branch_name']} has tables 1 to {limit}. Please check the table number.")
+        out["table_no"] = table
+    out["note"] = " ".join(str(note or "").split())[:200] or None
+    return out
+
+
+def _build_cart(db, branch: str, items: list, now_fn) -> tuple:
+    """Rebuild the order through the normal cart rules (branch, orderable dish, approved size, add-ons, LIVE stock)."""
+    if not items:
+        raise OrderError("The order has no items. Add something to the cart first.")
+    if len(items) > 30:
+        raise OrderError("An order can have at most 30 lines.")
+    cart = Cart(Catalog(db), now_fn)
+    warnings: list = []
+    try:
+        cart.set_branch(branch)
+        for it in items:
+            if not isinstance(it, dict) or not it.get("menu_id"):
+                raise OrderError("Every order line needs a menu_id.")
+            qty = it.get("quantity", it.get("qty", 1))
+            _, warn = cart.add_item(it["menu_id"], qty, it.get("variant_id"), it.get("addon_ids"), it.get("notes"))
+            warnings += warn
+    except CartError as exc:
+        raise OrderError(str(exc), 409 if "stock" in str(exc).lower() else 422) from exc
+    return cart, list(dict.fromkeys(warnings))
+
+
+def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
+                  note=None, items: list, now_fn=now_pkt) -> dict:
+    """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order."""
+    if order_type not in ORDER_TYPE_LABELS:
+        raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
+    if order_type not in config.ORDER_TYPES:
+        raise OrderError(f"{ORDER_TYPE_LABELS[order_type]} orders are not available right now.")
+    cart, warnings = _build_cart(db, branch, items, now_fn)
+    branch_doc = cart.catalog.branch(cart.branch_id)
+    if (branch_doc.get("status") or "Active") != "Active":
+        raise OrderError(f"{branch_doc['branch_name']} is not taking orders right now.")
+    details = _check_details(order_type, customer_name, phone, address, table_no, note, branch_doc)
+
+    subtotal = cart.subtotal()
+    fee, notes = None, [CHARGES_NOT_INCLUDED]
+    if order_type == "delivery":
+        minimum = config.MIN_DELIVERY_ORDER_PKR
+        if minimum is not None and subtotal < Decimal(str(minimum)):
+            raise OrderError(f"Delivery needs a minimum order of PKR {pkr(minimum)}; this order is PKR {pkr(subtotal)}.")
+        if config.DELIVERY_FEE_PKR is not None:
+            fee = Decimal(str(config.DELIVERY_FEE_PKR))
+        else:
+            notes.append("The delivery charge is not set up yet: the restaurant will confirm it when they call.")
+
+    prep = [cart.catalog.get(ln.menu_id).get("prep_time_min") for ln in cart.lines]
+    prep = [p for p in prep if p]
+    lines = [{"line_id": ln.line_id, "menu_id": ln.menu_id, "item_name": ln.item_name, "variant_id": ln.variant_id,
+              "size": ln.variant_name, "qty": ln.qty, "unit_price_pkr": pkr(ln.unit_total),
+              "line_total_pkr": pkr(ln.line_total), "notes": ln.notes,
+              "add_ons": [{"addon_id": a["addon_id"], "name": a["name"], "price_pkr": pkr(a["price"] or 0)} for a in ln.addons]}
+             for ln in cart.lines]
+    return {
+        "branch_id": cart.branch_id, "branch_name": branch_doc["branch_name"], "order_type": order_type, **details,
+        "lines": lines, "items_count": sum(ln.qty for ln in cart.lines),
+        "subtotal_pkr": pkr(subtotal), "delivery_fee_pkr": pkr(fee) if fee is not None else None,
+        "total_pkr": pkr(subtotal + (fee or 0)), "charges_note": notes,
+        "estimated_minutes": max(prep) if prep else None, "warnings": warnings,
+        "payment": {"status": "unpaid", "method": PAYMENT_TEXT[order_type]},
+        "_needs": cart.ingredient_totals(),
+    }
+
+
+# ------------------------------------------------------------------ stock
+def _stock_id(branch_id: str, ingredient_id: str) -> str:
+    return f"{branch_id}:{ingredient_id}"
+
+
+def _release(db, branch_id: str, reserved: list) -> None:
+    for r in reserved:
+        db["branch_stock"].update_one({"_id": _stock_id(branch_id, r["ingredient_id"])},
+                                      {"$inc": {"available": r["qty"], "reserved": -r["qty"]}})
+
+
+def _reserve(db, branch_id: str, needs: dict) -> list:
+    """Take the ingredients out of `available` and into `reserved`, one conditional update each. All or nothing."""
+    done: list = []
+    for ingredient_id, qty in sorted(needs.items()):
+        q = round(float(qty), 4)
+        if q <= 0:
+            continue
+        result = db["branch_stock"].update_one(
+            {"_id": _stock_id(branch_id, ingredient_id), "available": {"$gte": q}},       # only if enough is left
+            {"$inc": {"available": -q, "reserved": q}})
+        if result.matched_count != 1:
+            _release(db, branch_id, done)                                                  # undo what was taken so far
+            raise OrderError("Sorry, some ingredients ran out while the order was being placed. "
+                             "Please check the cart again.", 409)
+        done.append({"ingredient_id": ingredient_id, "qty": q})
+    return done
+
+
+def _consume(db, order: dict, now: datetime) -> None:
+    """The order was completed: the reserved ingredients were really used. Record it like any other stock movement."""
+    units = {i["_id"]: i.get("unit") for i in db["ingredients"].find(
+        {"_id": {"$in": [r["ingredient_id"] for r in order.get("reserved_stock", [])]}}, {"unit": 1})}
+    for r in order.get("reserved_stock", []):
+        db["branch_stock"].update_one({"_id": _stock_id(order["branch_id"], r["ingredient_id"])},
+                                      {"$inc": {"reserved": -r["qty"], "consumed": r["qty"], "on_hand": -r["qty"]}})
+        movement_id = f"{order['order_no']}:{r['ingredient_id']}"
+        db["stock_movements"].replace_one({"_id": movement_id}, {
+            "_id": movement_id, "movement_id": movement_id, "movement_date": now.date().isoformat(),
+            "branch_id": order["branch_id"], "ingredient_id": r["ingredient_id"], "movement_type": "ORDER_CONSUMPTION",
+            "qty_signed": -r["qty"], "unit": units.get(r["ingredient_id"]), "reference": order["order_no"],
+            "reason": "Order completed", "data_type": "LIVE", "created_at": _iso(now), "updated_at": _iso(now)}, upsert=True)
+
+
+# ------------------------------------------------------------------ order numbers
+def _next_seq(db, year: int) -> int:
+    doc = db[COUNTERS].find_one_and_update({"_id": f"orders-{year}"}, {"$inc": {"seq": 1}},
+                                           upsert=True, return_document=ReturnDocument.AFTER)
+    return int(doc["seq"])
+
+
+def _repair_counter(db, year: int) -> None:
+    """The counter is behind the orders that exist (it was reset or deleted). Move it past the highest number in use."""
+    last = next(iter(db[ORDERS].find({"_id": {"$regex": f"^ORD-{year}-"}}, {"_id": 1}).sort("_id", -1).limit(1)), None)
+    highest = int(last["_id"].rsplit("-", 1)[1]) if last else 0
+    db[COUNTERS].update_one({"_id": f"orders-{year}"}, {"$max": {"seq": highest}}, upsert=True)
+    log.warning("Order counter for %s was behind (reset?). Moved it to %d.", year, highest)
+
+
+def _insert_with_number(db, doc: dict, year: int) -> dict:
+    for _ in range(5):
+        number = f"ORD-{year}-{_next_seq(db, year):06d}"
+        doc["_id"] = doc["order_no"] = number
+        try:
+            db[ORDERS].insert_one(doc)
+            return doc
+        except DuplicateKeyError:
+            if doc.get("client_key") and db[ORDERS].find_one({"client_key": doc["client_key"]}, {"_id": 1}):
+                raise                                         # the SAME order was placed twice at once: caller handles it
+            _repair_counter(db, year)
+    raise OrderError("Could not give the order a number. Please try again.", 503)
+
+
+# ------------------------------------------------------------------ placing an order
+def create_order(db, *, source: str = "api", session_id: str | None = None, client_key: str | None = None,
+                 by: str = "customer", now_fn=now_pkt, **details) -> dict:
+    """Check, reserve stock, number and save a new order. Returns the saved order (see public())."""
+    if client_key:
+        existing = db[ORDERS].find_one({"client_key": client_key})
+        if existing:                                          # pressed twice: same order, nothing reserved twice
+            return public(existing)
+    draft = prepare_order(db, now_fn=now_fn, **details)
+    needs = draft.pop("_needs")
+    reserved = _reserve(db, draft["branch_id"], needs)
+    now = now_fn()
+    history = [{"status": PENDING, "at": _iso(now), "by": by, "note": f"placed via {source}"}]
+    status = PENDING
+    if config.ORDER_AUTO_ACCEPT:
+        status = CONFIRMED
+        history.append({"status": CONFIRMED, "at": _iso(now), "by": "system", "note": "accepted automatically (ORDER_AUTO_ACCEPT)"})
+    doc = {**draft, "status": status, "status_history": history, "reserved_stock": reserved, "stock_state": "reserved",
+           "source": source, "session_id": session_id, "client_key": client_key,
+           "business_date": now.date().isoformat(), "created_at": _iso(now), "updated_at": _iso(now)}
+    for key in ("session_id", "client_key"):              # leave these OUT when empty: the unique index skips missing keys
+        if doc[key] is None:
+            del doc[key]
+    try:
+        _insert_with_number(db, doc, now.year)
+    except DuplicateKeyError:
+        _release(db, draft["branch_id"], reserved)            # the other attempt won; give our reservation back
+        return public(db[ORDERS].find_one({"client_key": client_key}))
+    except Exception:
+        _release(db, draft["branch_id"], reserved)
+        raise
+    log.info("Order %s placed (%s, %s, PKR %s)", doc["order_no"], doc["order_type"], doc["branch_id"], doc["total_pkr"])
+    return public(doc)
+
+
+# ------------------------------------------------------------------ changing the status
+def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reason: str | None = None,
+                  now_fn=now_pkt) -> dict:
+    order = db[ORDERS].find_one({"_id": order_no})
+    if order is None:
+        raise OrderError(f"Order {order_no} was not found.", 404)
+    current, kind = order["status"], order["order_type"]
+    if new_status not in STATUSES:
+        raise OrderError(f"Unknown status '{new_status}'. Use one of: {', '.join(STATUSES)}.")
+    if new_status not in TRANSITIONS.get(current, set()):
+        raise OrderError(f"Order {order_no} is '{status_label(order)}', so it cannot be changed to {new_status}.", 409)
+    if new_status == OUT_FOR_DELIVERY and kind != "delivery":
+        raise OrderError("Only delivery orders can go out for delivery.", 409)
+    if new_status == COMPLETED and kind == "delivery" and current != OUT_FOR_DELIVERY:
+        raise OrderError("A delivery order must go out for delivery before it can be completed.", 409)
+    reason = " ".join(str(reason or "").split())[:200] or None
+    if new_status in NEEDS_REASON and not reason:
+        raise OrderError(f"Please give a reason to mark the order {new_status.lower()}.")
+
+    now = now_fn()
+    to_set = {"status": new_status, "updated_at": _iso(now)}
+    if new_status in (REJECTED, CANCELLED):
+        to_set["stock_state"] = "released"
+    if new_status == COMPLETED:
+        to_set["stock_state"] = "consumed"
+    entry = {"status": new_status, "at": _iso(now), "by": " ".join(str(by or "staff").split())[:60]}
+    if reason:
+        entry["note"] = reason
+    result = db[ORDERS].update_one({"_id": order_no, "status": current},          # only if nobody changed it meanwhile
+                                   {"$set": to_set, "$push": {"status_history": entry}})
+    if result.modified_count != 1:
+        raise OrderError(f"Order {order_no} was just changed by someone else. Refresh and try again.", 409)
+
+    # stock follows the status, exactly once: only the caller whose conditional update won gets here
+    if order.get("stock_state") == "reserved":
+        if new_status in (REJECTED, CANCELLED):
+            _release(db, order["branch_id"], order.get("reserved_stock", []))
+        elif new_status == COMPLETED:
+            _consume(db, order, now)
+    return get_order(db, order_no)
+
+
+def cancel_by_customer(db, order_no: str, own_order_nos, now_fn=now_pkt) -> dict:
+    """A customer may cancel only their OWN order (one placed in this chat), and only before the restaurant accepted it."""
+    number = str(order_no or "").strip().upper()
+    order = db[ORDERS].find_one({"_id": number}) if number in set(own_order_nos or ()) else None
+    if order is None:
+        raise OrderError("I can only cancel orders that were placed in this chat.", 404)
+    if order["status"] != PENDING:
+        raise OrderError(f"Order {order['order_no']} is '{status_label(order)}', so it can no longer be cancelled here. "
+                         "Please call the restaurant.", 409)
+    return change_status(db, order["order_no"], CANCELLED, by="customer", reason="Cancelled by the customer in chat",
+                         now_fn=now_fn)
+
+
+# ------------------------------------------------------------------ reading orders
+def public(order: dict) -> dict:
+    """The order as the API and staff see it: without the internal keys that link it to a chat session."""
+    return {k: v for k, v in order.items() if k not in ("_id", "session_id", "client_key")}
+
+
+def get_order(db, order_no: str) -> dict:
+    order = db[ORDERS].find_one({"_id": order_no})
+    if order is None:
+        raise OrderError(f"Order {order_no} was not found.", 404)
+    return public(order)
+
+
+def list_orders(db, *, branch_id: str | None = None, statuses=None, order_type: str | None = None,
+                business_date: str | None = None, session_id: str | None = None, order_nos=None,
+                oldest_first: bool = False, limit: int = 100) -> list:
+    query: dict = {}
+    if branch_id:
+        query["branch_id"] = branch_id
+    if statuses:
+        query["status"] = {"$in": list(statuses)}
+    if order_type:
+        query["order_type"] = order_type
+    if business_date:
+        query["business_date"] = business_date
+    if session_id:
+        query["session_id"] = session_id
+    if order_nos is not None:
+        query["_id"] = {"$in": list(order_nos)}
+    cursor = db[ORDERS].find(query).sort("_id", 1 if oldest_first else -1).limit(max(1, min(int(limit), 500)))
+    return [public(o) for o in cursor]
+
+
+def customer_view(order: dict) -> dict:
+    """What a customer may see about their order (phone masked, no internal fields)."""
+    view = {"order_no": order["order_no"], "type": ORDER_TYPE_LABELS.get(order["order_type"]), "branch": order["branch_name"],
+            "status": order["status"], "status_text": status_label(order),
+            "items": [f"{ln['qty']} x {ln['item_name']}{size_suffix(ln.get('size'))}" for ln in order["lines"]],
+            "subtotal_pkr": order["subtotal_pkr"], "total_pkr": order["total_pkr"],
+            "payment": order.get("payment", {}).get("method"), "placed_at": order.get("created_at")}
+    if order.get("delivery_fee_pkr") is not None:
+        view["delivery_fee_pkr"] = order["delivery_fee_pkr"]
+    if order.get("estimated_minutes") and order["status"] in (PENDING, CONFIRMED):
+        view["kitchen_estimate_minutes"] = order["estimated_minutes"]
+    if order.get("table_no"):
+        view["table_no"] = order["table_no"]
+    if order.get("delivery"):
+        view["delivery_address"] = order["delivery"]["address"]
+    if order["status"] in (REJECTED, CANCELLED):
+        last = (order.get("status_history") or [{}])[-1]
+        view["reason"] = last.get("note")
+    return view

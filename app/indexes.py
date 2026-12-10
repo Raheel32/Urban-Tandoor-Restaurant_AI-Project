@@ -26,10 +26,19 @@ def ensure_session_index(db) -> None:
     db["chat_sessions"].create_index("expires_at", expireAfterSeconds=0)
 
 
+def ensure_order_indexes(db) -> None:
+    """Orders: fast staff boards (branch + status), daily lists, a chat's own orders, and one order per client_key."""
+    db["orders"].create_index([("branch_id", ASCENDING), ("status", ASCENDING)])
+    db["orders"].create_index([("business_date", ASCENDING)])
+    db["orders"].create_index([("session_id", ASCENDING)])
+    db["orders"].create_index("client_key", unique=True, sparse=True)      # the same confirmation can never make two orders
+
+
 def ensure_indexes(db) -> None:
     for coll, keys in REGULAR_INDEXES:
         db[coll].create_index(keys)
     ensure_session_index(db)
+    ensure_order_indexes(db)
 
 
 def ensure_vector_index(db) -> str:

@@ -9,9 +9,13 @@ Tool SPECS (name, description, parameters) are plain JSON-schema dicts, independ
 llm.py converts them for Gemini; swapping providers later means rewriting only that adapter.
 """
 import inspect
+import json
 import logging
+import secrets
 import time
 
+from app import config
+from app import orders as order_service
 from app.availability import branch_availability
 from app.search import search_documents
 from .cart import Cart, CartError, pkr
@@ -89,32 +93,72 @@ TOOL_SPECS = [
      "parameters": {"type": "object", "properties": {}}},
 ]
 
+# Real orders. Two steps on purpose: review_order shows the customer exactly what will be sent; place_order sends it, and the
+# code refuses unless the customer has replied since the review (see ToolBox.tool_place_order).
+ORDER_TOOL_SPECS = [
+    {"name": "review_order",
+     "description": "Step 1 of placing a REAL order from the current cart. Checks every detail (items, prices, live stock, "
+                    "customer details) and returns the summary to show the customer. Nothing is sent to the restaurant. "
+                    "First collect, one question at a time: order_type, the customer's name, a mobile number (pickup and "
+                    "delivery), the full address (delivery) or the table number (dine_in).",
+     "parameters": {"type": "object", "properties": {
+         "order_type": {"type": "string", "enum": ["pickup", "dine_in", "delivery"]},
+         "customer_name": {"type": "string"},
+         "phone": {"type": "string", "description": "Pakistani mobile number, e.g. 0300 1234567 (pickup and delivery)"},
+         "address": {"type": "string", "description": "Full delivery address: house/flat, street, block, area (delivery only)"},
+         "table_no": {"type": "integer", "description": "Table number (dine_in only)"},
+         "note": {"type": "string", "description": "A note for the whole order, e.g. 'ring the bell twice'"}},
+         "required": ["order_type", "customer_name"]}},
+    {"name": "place_order",
+     "description": "Step 2: send the order checked by review_order to the restaurant. Call it ONLY after the customer has "
+                    "seen the review summary and clearly said yes in a NEW message. Never call it in the same reply as "
+                    "review_order. Returns the order number.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "my_orders",
+     "description": "Live status of the orders placed in this chat (e.g. 'where is my order?', 'is it ready?').",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "cancel_order",
+     "description": "Cancel an order placed in this chat. Only possible while it is still waiting for the restaurant to "
+                    "accept it. Confirm with the customer first.",
+     "parameters": {"type": "object", "properties": {
+         "order_no": {"type": "string", "description": "e.g. ORD-2026-000012"}},
+         "required": ["order_no"]}},
+]
+ORDER_TOOL_NAMES = {s["name"] for s in ORDER_TOOL_SPECS}
+
 
 class ToolBox:
-    def __init__(self, db, embedder_factory=None, now_fn=now_pkt, catalog: Catalog | None = None):
+    def __init__(self, db, embedder_factory=None, now_fn=now_pkt, catalog: Catalog | None = None,
+                 session_id: str | None = None):
         self.db = db
         self.catalog = catalog or Catalog(db)
         self.cart = Cart(self.catalog, now_fn)
         self._embedder_factory = embedder_factory
         self.now_fn = now_fn
         self._semantic_off_until = 0.0          # circuit breaker: after a failure, skip embeddings for a while
+        self.session_id = session_id            # the chat this toolbox belongs to (set by the app)
+        self.turn = 0                           # customer messages so far; the agent adds 1 per message
+        self.review: dict | None = None         # the last order summary shown to the customer
+        self.orders: list = []                  # order numbers placed in this chat
 
     # ------------------------------------------------------------------ dispatch
     def specs(self) -> list:
-        return TOOL_SPECS
+        return TOOL_SPECS + ORDER_TOOL_SPECS if config.ORDERS_ENABLED else TOOL_SPECS
 
     def call(self, name: str, args: dict | None = None) -> dict:
         """Run one tool. Never raises: problems come back as {"error": ...} so the model can recover."""
         fn = getattr(self, f"tool_{name}", None)
+        if name in ORDER_TOOL_NAMES and not config.ORDERS_ENABLED:
+            fn = None
         if fn is None:
-            return {"error": f"Unknown tool '{name}'. Available: {', '.join(s['name'] for s in TOOL_SPECS)}"}
+            return {"error": f"Unknown tool '{name}'. Available: {', '.join(s['name'] for s in self.specs())}"}
         try:
             inspect.signature(fn).bind(**(args or {}))            # catches wrong / unexpected / missing arguments
         except TypeError as exc:
             return {"error": f"Invalid arguments for {name}: {exc}"}
         try:
             return fn(**(args or {}))
-        except CartError as exc:
+        except (CartError, order_service.OrderError) as exc:
             return {"error": str(exc)}
         except Exception as exc:                       # database down, bug, ...
             log.exception("tool %s failed", name)
@@ -319,3 +363,70 @@ class ToolBox:
     def tool_clear_cart(self) -> dict:
         self.cart.clear()
         return {"message": "Cart cleared.", "branch": self.cart.branch_name}
+
+    # ------------------------------------------------------------------ real orders (two steps)
+    def _cart_fingerprint(self) -> str:
+        return json.dumps(self.cart.to_state(), sort_keys=True)
+
+    def tool_review_order(self, order_type: str, customer_name: str, phone: str | None = None, address: str | None = None,
+                          table_no=None, note: str | None = None) -> dict:
+        if not self.cart.lines:
+            return {"error": "The cart is empty. Add dishes before reviewing an order."}
+        details = {"branch": self.cart.branch_id, "order_type": order_type, "customer_name": customer_name, "phone": phone,
+                   "address": address, "table_no": table_no, "note": note}
+        draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn, **details)
+        draft.pop("_needs", None)
+        self.review = {"token": secrets.token_urlsafe(12), "turn": self.turn, "cart": self._cart_fingerprint(),
+                       "details": details}
+        summary = {"order_type": order_service.ORDER_TYPE_LABELS[order_type], "branch": draft["branch_name"],
+                   "name": draft["customer"]["name"], "phone": order_service.mask_phone(draft["customer"]["phone"]),
+                   "items": [f"{ln['qty']} x {ln['item_name']}{order_service.size_suffix(ln['size'])} = PKR {ln['line_total_pkr']}"
+                             + (f", add-ons: {', '.join(a['name'] for a in ln['add_ons'])}" if ln["add_ons"] else "")
+                             + (f", note: {ln['notes']}" if ln["notes"] else "") for ln in draft["lines"]],
+                   "subtotal_pkr": draft["subtotal_pkr"], "total_pkr": draft["total_pkr"],
+                   "payment": draft["payment"]["method"], "charges_note": draft["charges_note"]}
+        for key in ("delivery_fee_pkr", "table_no", "note", "estimated_minutes"):
+            if draft.get(key) is not None:
+                summary[key] = draft[key]
+        if draft.get("delivery"):
+            summary["delivery_address"] = draft["delivery"]["address"]
+        if draft["warnings"]:
+            summary["warnings"] = draft["warnings"]
+        return {"review": summary, "status": "NOT SENT YET",
+                "next_step": "Show this summary to the customer and ask them to confirm. Call place_order only after they "
+                             "say yes in their next message. If they want changes, change the cart or details and review again."}
+
+    def tool_place_order(self) -> dict:
+        review = self.review
+        if review is None:
+            return {"error": "There is no reviewed order. Collect the details, call review_order and show the summary first."}
+        if self.turn <= review["turn"]:
+            return {"error": "The customer has not confirmed yet. Show the review summary and wait for their reply; call "
+                             "place_order only after they confirm in their next message."}
+        if self._cart_fingerprint() != review["cart"]:
+            self.review = None
+            return {"error": "The cart changed after the review. Call review_order again and show the new summary."}
+        order = order_service.create_order(
+            self.db, source="chat", session_id=self.session_id, client_key=f"chat:{review['token']}", by="customer (chat)",
+            items=self.cart.to_state()["lines"], now_fn=self.now_fn, **review["details"])
+        if order["order_no"] not in self.orders:
+            self.orders.append(order["order_no"])
+        self.review = None
+        self.cart.clear()
+        self.catalog.invalidate()                     # stock just changed; do not answer from a stale cache
+        accepted = order["status"] == order_service.CONFIRMED
+        return {"placed": True, "order": order_service.customer_view(order),
+                "message": ("Order placed and accepted by the restaurant." if accepted else
+                            "Order placed. It is waiting for the restaurant to accept it; the status will update here.")
+                           + " Give the customer the order number."}
+
+    def tool_my_orders(self) -> dict:
+        if not self.orders:
+            return {"orders": [], "message": "No orders have been placed in this chat."}
+        found = order_service.list_orders(self.db, order_nos=self.orders)
+        return {"orders": [order_service.customer_view(o) for o in found]}
+
+    def tool_cancel_order(self, order_no: str) -> dict:
+        order = order_service.cancel_by_customer(self.db, order_no, self.orders, now_fn=self.now_fn)
+        self.catalog.invalidate()
+        return {"cancelled": True, "order": order_service.customer_view(order)}

@@ -9,7 +9,8 @@ Rules enforced here:
   * the size (variant) must be approved for orders; add-ons must be selectable
   * live stock is checked for the WHOLE cart together (two dishes can compete for the same chicken)
   * the cart shows a subtotal only: taxes, delivery and discounts are not configured in the data
-  * the cart is a preview. Nothing is ever ordered.
+  * the cart itself is a preview. It becomes a real order only through app/orders.py (review, then confirm),
+    which rebuilds it through these same rules.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -242,6 +243,10 @@ class Cart:
                 notices.append("One saved cart item could not be restored.")
         return notices
 
+    def ingredient_totals(self) -> dict:
+        """{ingredient_id: Decimal quantity} the whole cart needs (used to reserve stock when an order is placed)."""
+        return self._needs(self.lines)
+
     # ------------------------------------------------------------------ views
     def subtotal(self) -> Decimal:
         return sum((ln.line_total for ln in self.lines), Decimal(0))
@@ -255,6 +260,6 @@ class Cart:
                        "notes": ln.notes} for ln in self.lines],
             "items_count": sum(ln.qty for ln in self.lines),
             "subtotal_pkr": pkr(self.subtotal()),
-            "order_status": "NOT PLACED - this is only a preview; no order has been sent to the restaurant",
+            "order_status": "NOT PLACED YET - this cart has not been sent to the restaurant (use review_order, then place_order)",
             "not_included": ["taxes", "delivery charges", "discounts and bank promotions"],
         }

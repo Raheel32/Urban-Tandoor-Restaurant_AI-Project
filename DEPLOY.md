@@ -32,6 +32,9 @@ Atlas → **Security → Database Access → Add New Database User**
 - Database User Privileges → **Specific Privileges** → add two privileges:
   1. role `read`, database `urban_tandoor`, collection left empty (read everything)
   2. role `readWrite`, database `urban_tandoor`, collection `chat_sessions`
+  3. **For real orders (ORDERS.md):** role `readWrite`, database `urban_tandoor`, one privilege each for the collections
+     `orders`, `counters` and `branch_stock` (placing an order reserves stock). Skip these and set
+     `ORDERS_ENABLED = "false"` if the online chat should only show cart previews.
 - **Add User**.
 
 Prefer no saved chats? Use a user with only the first privilege and set `CHAT_PERSIST_SESSIONS = "false"` in the secrets. The page
@@ -141,6 +144,12 @@ Privacy: customer messages are sent to Google's Gemini API to generate answers, 
 Tell users not to type personal information. The cart is a preview only.
 
 ---------------------------------------------------------------------------------------------------
+
+## 4a. The staff app (orders)
+Deploy `staff_app.py` as a **second** app from the same repository (Create app → same repo → Main file path
+`staff_app.py`). Give it its own Atlas user (`readWrite` on `orders`, `counters`, `branch_stock`, `stock_movements`; `read` on the
+rest) and **always set `STAFF_ACCESS_CODE`** in its Secrets: without it anyone with the link can accept or cancel orders.
+Details: **ORDERS.md** section 7.
 
 ## 4b. Dish pictures on the deployed app
 The deployed app only READS pictures from MongoDB (the limited `read` user is enough). Create them from your PC first
