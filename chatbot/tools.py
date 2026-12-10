@@ -16,6 +16,7 @@ import time
 
 from app import config
 from app import orders as order_service
+from app import reservations as booking_service
 from app.availability import branch_availability
 from app.search import search_documents
 from .cart import Cart, CartError, pkr
@@ -126,6 +127,40 @@ ORDER_TOOL_SPECS = [
 ]
 ORDER_TOOL_NAMES = {s["name"] for s in ORDER_TOOL_SPECS}
 
+# Table bookings: the same two-step pattern as orders (review_booking shows it; confirm_booking makes it after a "yes").
+_WHEN = {
+    "branch": {"type": "string", "description": "PECHS or Gulshan-e-Iqbal"},
+    "date": {"type": "string", "description": "YYYY-MM-DD, worked out from the current local time"},
+    "time": {"type": "string", "description": "24-hour HH:MM, e.g. 19:30"},
+    "party_size": {"type": "integer", "description": "number of guests"}}
+BOOKING_TOOL_SPECS = [
+    {"name": "check_tables",
+     "description": "Is a table free for this many guests at this date and time? If not, returns nearby free times. "
+                    "Nothing is booked.",
+     "parameters": {"type": "object", "properties": dict(_WHEN), "required": list(_WHEN)}},
+    {"name": "review_booking",
+     "description": "Step 1 of booking a table: checks everything (time, party size, free table, guest details) and returns "
+                    "the summary to show the guest. Nothing is booked. Needs the guest's name and mobile number.",
+     "parameters": {"type": "object", "properties": {
+         **_WHEN, "guest_name": {"type": "string"},
+         "phone": {"type": "string", "description": "Pakistani mobile number, e.g. 0300 1234567"},
+         "note": {"type": "string", "description": "e.g. 'birthday', 'high chair needed'"}},
+         "required": [*_WHEN, "guest_name", "phone"]}},
+    {"name": "confirm_booking",
+     "description": "Step 2: make the booking reviewed with review_booking. Call it ONLY after the guest has seen the summary "
+                    "and clearly said yes in a NEW message. Never in the same reply as review_booking.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "my_bookings",
+     "description": "The table bookings made in this chat, with their live status.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "cancel_booking",
+     "description": "Cancel a table booking made in this chat (only while it is still upcoming). Confirm with the guest first.",
+     "parameters": {"type": "object", "properties": {
+         "reservation_no": {"type": "string", "description": "e.g. RES-2026-000004"}},
+         "required": ["reservation_no"]}},
+]
+BOOKING_TOOL_NAMES = {s["name"] for s in BOOKING_TOOL_SPECS}
+
 
 class ToolBox:
     def __init__(self, db, embedder_factory=None, now_fn=now_pkt, catalog: Catalog | None = None,
@@ -140,15 +175,19 @@ class ToolBox:
         self.turn = 0                           # customer messages so far; the agent adds 1 per message
         self.review: dict | None = None         # the last order summary shown to the customer
         self.orders: list = []                  # order numbers placed in this chat
+        self.booking_review: dict | None = None # the last booking summary shown to the guest
+        self.bookings: list = []                # reservation numbers made in this chat
 
     # ------------------------------------------------------------------ dispatch
     def specs(self) -> list:
-        return TOOL_SPECS + ORDER_TOOL_SPECS if config.ORDERS_ENABLED else TOOL_SPECS
+        return (TOOL_SPECS + (ORDER_TOOL_SPECS if config.ORDERS_ENABLED else [])
+                + (BOOKING_TOOL_SPECS if config.RESERVATIONS_ENABLED else []))
 
     def call(self, name: str, args: dict | None = None) -> dict:
         """Run one tool. Never raises: problems come back as {"error": ...} so the model can recover."""
         fn = getattr(self, f"tool_{name}", None)
-        if name in ORDER_TOOL_NAMES and not config.ORDERS_ENABLED:
+        if (name in ORDER_TOOL_NAMES and not config.ORDERS_ENABLED) or \
+                (name in BOOKING_TOOL_NAMES and not config.RESERVATIONS_ENABLED):
             fn = None
         if fn is None:
             return {"error": f"Unknown tool '{name}'. Available: {', '.join(s['name'] for s in self.specs())}"}
@@ -158,6 +197,8 @@ class ToolBox:
             return {"error": f"Invalid arguments for {name}: {exc}"}
         try:
             return fn(**(args or {}))
+        except booking_service.ReservationError as exc:
+            return {"error": str(exc), **({"free_times": exc.alternatives} if exc.alternatives else {})}
         except (CartError, order_service.OrderError) as exc:
             return {"error": str(exc)}
         except Exception as exc:                       # database down, bug, ...
@@ -430,3 +471,53 @@ class ToolBox:
         order = order_service.cancel_by_customer(self.db, order_no, self.orders, now_fn=self.now_fn)
         self.catalog.invalidate()
         return {"cancelled": True, "order": order_service.customer_view(order)}
+
+    # ------------------------------------------------------------------ table bookings (two steps)
+    def tool_check_tables(self, branch: str, date: str, time: str, party_size: int) -> dict:
+        result = booking_service.availability(self.db, branch=branch, date=date, time=time, party_size=party_size,
+                                              now_fn=self.now_fn)
+        result.pop("tables", None)                    # which table is staff's business; the guest needs yes / no / when
+        return result
+
+    def tool_review_booking(self, branch: str, date: str, time: str, party_size: int, guest_name: str, phone: str,
+                            note: str | None = None) -> dict:
+        details = {"branch": branch, "date": date, "time": time, "party_size": party_size, "guest_name": guest_name,
+                   "phone": phone, "note": note}
+        draft = booking_service.prepare_booking(self.db, now_fn=self.now_fn, **details)
+        self.booking_review = {"token": secrets.token_urlsafe(12), "turn": self.turn, "details": details}
+        summary = {"branch": draft["branch_name"], "date": draft["date"], "time": draft["time"],
+                   "party_size": draft["party_size"], "stay_minutes": draft["stay_minutes"],
+                   "name": draft["guest"]["name"], "phone": order_service.mask_phone(draft["guest"]["phone"]),
+                   "late_rule": f"The table is held for {config.RES_GRACE_MINUTES} minutes after the booking time."}
+        if draft.get("note"):
+            summary["note"] = draft["note"]
+        return {"review": summary, "status": "NOT BOOKED YET",
+                "next_step": "Show this summary and ask the guest to confirm. Call confirm_booking only after they say yes "
+                             "in their next message."}
+
+    def tool_confirm_booking(self) -> dict:
+        review = self.booking_review
+        if review is None:
+            return {"error": "There is no reviewed booking. Collect the details, call review_booking and show the summary first."}
+        if self.turn <= review["turn"]:
+            return {"error": "The guest has not confirmed yet. Show the summary and wait for their reply; call "
+                             "confirm_booking only after they confirm in their next message."}
+        res = booking_service.create_reservation(
+            self.db, source="chat", by="guest (chat)", session_id=self.session_id, client_key=f"chat:{review['token']}",
+            now_fn=self.now_fn, **review["details"])
+        if res["reservation_no"] not in self.bookings:
+            self.bookings.append(res["reservation_no"])
+        self.booking_review = None
+        return {"booked": True, "booking": booking_service.customer_view(res),
+                "message": "Table booked. Give the guest the booking number and the time to arrive by."}
+
+    def tool_my_bookings(self) -> dict:
+        if not self.bookings:
+            return {"bookings": [], "message": "No table bookings have been made in this chat."}
+        booking_service.expire_no_shows(self.db, self.now_fn)
+        found = booking_service.list_reservations(self.db, reservation_nos=self.bookings)
+        return {"bookings": [booking_service.customer_view(r) for r in found]}
+
+    def tool_cancel_booking(self, reservation_no: str) -> dict:
+        res = booking_service.cancel_by_guest(self.db, reservation_no, self.bookings, now_fn=self.now_fn)
+        return {"cancelled": True, "booking": booking_service.customer_view(res)}

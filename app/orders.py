@@ -25,17 +25,17 @@ import re
 from datetime import datetime
 from decimal import Decimal
 
-from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from chatbot.cart import Cart, CartError, pkr
 from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
 from . import config
+from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
 
-ORDERS, COUNTERS = "orders", "counters"
+ORDERS = "orders"
 
 # ------------------------------------------------------------------ vocabulary
 ORDER_TYPE_LABELS = {"pickup": "Pickup", "dine_in": "Dine-in", "delivery": "Delivery"}
@@ -144,6 +144,15 @@ def _check_details(order_type: str, customer_name, phone, address, table_no, not
     return out
 
 
+def _check_table_in_use(db, branch: dict, table_no: int) -> None:
+    """Once the branch has real tables (app/reservations.py), the table must exist and be in use."""
+    if not db["tables"].find_one({"branch_id": branch["_id"]}, {"_id": 1}):
+        return                                            # no tables set up yet: the 1..N check above is enough
+    table = db["tables"].find_one({"branch_id": branch["_id"], "table_no": table_no})
+    if table is None or not table.get("active", True):
+        raise OrderError(f"Table {table_no} is not in use at {branch['branch_name']}. Please check the table number.")
+
+
 def _build_cart(db, branch: str, items: list, now_fn) -> tuple:
     """Rebuild the order through the normal cart rules (branch, orderable dish, approved size, add-ons, LIVE stock)."""
     if not items:
@@ -177,6 +186,8 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
     if (branch_doc.get("status") or "Active") != "Active":
         raise OrderError(f"{branch_doc['branch_name']} is not taking orders right now.")
     details = _check_details(order_type, customer_name, phone, address, table_no, note, branch_doc)
+    if order_type == "dine_in":
+        _check_table_in_use(db, branch_doc, details["table_no"])
 
     subtotal = cart.subtotal()
     fee, notes = None, [CHARGES_NOT_INCLUDED]
@@ -252,32 +263,10 @@ def _consume(db, order: dict, now: datetime) -> None:
 
 
 # ------------------------------------------------------------------ order numbers
-def _next_seq(db, year: int) -> int:
-    doc = db[COUNTERS].find_one_and_update({"_id": f"orders-{year}"}, {"$inc": {"seq": 1}},
-                                           upsert=True, return_document=ReturnDocument.AFTER)
-    return int(doc["seq"])
-
-
-def _repair_counter(db, year: int) -> None:
-    """The counter is behind the orders that exist (it was reset or deleted). Move it past the highest number in use."""
-    last = next(iter(db[ORDERS].find({"_id": {"$regex": f"^ORD-{year}-"}}, {"_id": 1}).sort("_id", -1).limit(1)), None)
-    highest = int(last["_id"].rsplit("-", 1)[1]) if last else 0
-    db[COUNTERS].update_one({"_id": f"orders-{year}"}, {"$max": {"seq": highest}}, upsert=True)
-    log.warning("Order counter for %s was behind (reset?). Moved it to %d.", year, highest)
-
-
 def _insert_with_number(db, doc: dict, year: int) -> dict:
-    for _ in range(5):
-        number = f"ORD-{year}-{_next_seq(db, year):06d}"
-        doc["_id"] = doc["order_no"] = number
-        try:
-            db[ORDERS].insert_one(doc)
-            return doc
-        except DuplicateKeyError:
-            if doc.get("client_key") and db[ORDERS].find_one({"client_key": doc["client_key"]}, {"_id": 1}):
-                raise                                         # the SAME order was placed twice at once: caller handles it
-            _repair_counter(db, year)
-    raise OrderError("Could not give the order a number. Please try again.", 503)
+    """ORD-2026-000001, ... (see app/numbering.py: atomic, and never reused even if the counter is reset)."""
+    return insert_numbered(db, ORDERS, doc, counter="orders", prefix="ORD", year=year, number_field="order_no",
+                           error_cls=lambda msg: OrderError(msg, 503))
 
 
 # ------------------------------------------------------------------ placing an order
@@ -311,6 +300,15 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     except Exception:
         _release(db, draft["branch_id"], reserved)
         raise
+    if doc["order_type"] == "dine_in":                      # attach it to the guests seated at that table, if any
+        from .reservations import link_order
+        try:
+            reservation_no = link_order(db, doc)
+            if reservation_no:
+                db[ORDERS].update_one({"_id": doc["_id"]}, {"$set": {"reservation_no": reservation_no}})
+                doc["reservation_no"] = reservation_no
+        except Exception:                                 # linking is a convenience; never fail the order for it
+            log.exception("Could not link order %s to a reservation", doc["order_no"])
     log.info("Order %s placed (%s, %s, PKR %s)", doc["order_no"], doc["order_type"], doc["branch_id"], doc["total_pkr"])
     return public(doc)
 

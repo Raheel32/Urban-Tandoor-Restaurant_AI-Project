@@ -35,6 +35,8 @@ Atlas → **Security → Database Access → Add New Database User**
   3. **For real orders (ORDERS.md):** role `readWrite`, database `urban_tandoor`, one privilege each for the collections
      `orders`, `counters` and `branch_stock` (placing an order reserves stock). Skip these and set
      `ORDERS_ENABLED = "false"` if the online chat should only show cart previews.
+  4. **For table bookings (RESERVATIONS.md):** also `readWrite` on `reservations` and `table_slots`. Or set
+     `RESERVATIONS_ENABLED = "false"`.
 - **Add User**.
 
 Prefer no saved chats? Use a user with only the first privilege and set `CHAT_PERSIST_SESSIONS = "false"` in the secrets. The page
@@ -148,7 +150,8 @@ Tell users not to type personal information. The cart is a preview only.
 ## 4a. The staff app (orders)
 Deploy `staff_app.py` as a **second** app from the same repository (Create app → same repo → Main file path
 `staff_app.py`). Give it its own Atlas user (`readWrite` on `orders`, `counters`, `branch_stock`, `stock_movements`; `read` on the
-rest) and **always set `STAFF_ACCESS_CODE`** in its Secrets: without it anyone with the link can accept or cancel orders.
+rest; for bookings also `tables`, `reservations`, `table_slots`) and **always set `STAFF_ACCESS_CODE`** in its Secrets: without
+it anyone with the link can accept or cancel orders. Open the staff app once after deploying: it creates the tables.
 Details: **ORDERS.md** section 7.
 
 ## 4b. Dish pictures on the deployed app

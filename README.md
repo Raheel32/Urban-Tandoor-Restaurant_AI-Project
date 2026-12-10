@@ -59,7 +59,10 @@ Open **http://127.0.0.1:8000/docs**. Every endpoint can be tried from the browse
 | `stock_movements` | 8 | |
 | `allergen_guide`, `service_rules` | 8, 7 | |
 | `orders` | – | real orders from the chat, the staff app or the API (see **ORDERS.md**) |
-| `counters` | – | the next order number per year (`ORD-2026-000001`) |
+| `counters` | – | the next order / booking number per year (`ORD-2026-000001`, `RES-2026-000001`) |
+| `tables` | 42 | created once from the branch data (PECHS 18, Gulshan 24); staff can edit them (see **RESERVATIONS.md**) |
+| `reservations` | – | table bookings and walk-ins |
+| `table_slots` | – | 15-minute locks that make double booking impossible |
 | `documents` | 199 | text + 768-number embedding for semantic search |
 | `ingest_runs` | – | one row per ingest: when, result, stats |
 
@@ -182,6 +185,8 @@ A customer chat assistant (Streamlit + Gemini, with a cart that becomes a real o
 **Orders (pickup, dine-in, delivery)** and the **staff app** (`streamlit run staff_app.py --server.port 8502`: accept, kitchen,
 pickup & delivery) are explained step by step in **ORDERS.md**. The `/orders` API uses the same rules.
 
+**Table bookings, walk-ins and the Floor / Reservations screens** are explained in **RESERVATIONS.md** (`/tables`, `/reservations`).
+
 ## 6. Project layout
 ```
 app/
@@ -198,12 +203,15 @@ app/
   routers/extras.py  /search  /availability  /admin/reindex  /health
   orders.py        ALL order rules: checking, pricing, stock reservation, numbers, statuses   -> see ORDERS.md
   routers/orders.py  /orders  (place, list, get, change status)
+  reservations.py  ALL booking rules: tables, availability, slot locks, no-shows, floor   -> see RESERVATIONS.md
+  routers/reservations.py  /tables  /reservations
+  numbering.py     ORD-/RES- numbers that never repeat
   main.py          FastAPI app
 data/json/         the two JSON files
 chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see CHATBOT.md
 streamlit_app.py   the customer chat page
-staff_app.py       the staff app: new orders, kitchen, pickup & delivery, today
-tests/             pytest -q  (238 tests, in-memory MongoDB, no internet needed)
+staff_app.py       the staff app: new orders, kitchen, pickup & delivery, floor, reservations, today
+tests/             pytest -q  (283 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
@@ -215,7 +223,8 @@ pytest -q
 They run against an in-memory MongoDB (mongomock) and the offline embedder, using your real JSON. They check ingestion,
 idempotency, bad-data rejection, every CRUD path, filters, the delete guard, live availability against the original
 snapshot values, search, background re-embedding, and orders (rules, stock reservation, numbering, statuses, the chat
-confirmation step, the customer page and the staff app).
+confirmation step, the customer page and the staff app), and table bookings (slot locks, joined tables, no-shows,
+walk-ins, the floor).
 
 ## 8. Troubleshooting
 | Symptom | Cause / fix |

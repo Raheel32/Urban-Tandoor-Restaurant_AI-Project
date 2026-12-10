@@ -34,11 +34,31 @@ def ensure_order_indexes(db) -> None:
     db["orders"].create_index("client_key", unique=True, sparse=True)      # the same confirmation can never make two orders
 
 
+def ensure_reservation_indexes(db) -> None:
+    """Tables, bookings and slot locks. (Slot locks need no extra unique index: their _id IS the table + time.)"""
+    db["tables"].create_index([("branch_id", ASCENDING), ("table_no", ASCENDING)], unique=True)
+    db["reservations"].create_index([("branch_id", ASCENDING), ("date", ASCENDING)])
+    db["reservations"].create_index([("status", ASCENDING), ("start", ASCENDING)])
+    db["reservations"].create_index([("guest.phone", ASCENDING)])
+    db["reservations"].create_index("client_key", unique=True, sparse=True)
+    db["table_slots"].create_index([("branch_id", ASCENDING), ("slot", ASCENDING)])
+    db["table_slots"].create_index([("reservation_no", ASCENDING)])
+    db["table_slots"].create_index([("hold", ASCENDING)])
+
+
+def ensure_service_setup(db) -> None:
+    """Everything live service needs: order + booking indexes, and the tables (created once from the branch data)."""
+    from .reservations import ensure_tables
+    ensure_order_indexes(db)
+    ensure_reservation_indexes(db)
+    ensure_tables(db)
+
+
 def ensure_indexes(db) -> None:
     for coll, keys in REGULAR_INDEXES:
         db[coll].create_index(keys)
     ensure_session_index(db)
-    ensure_order_indexes(db)
+    ensure_service_setup(db)
 
 
 def ensure_vector_index(db) -> str:

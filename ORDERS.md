@@ -123,7 +123,7 @@ Every change is added to the order's `status_history` with the time, who did it 
 * **Order numbers never repeat.** They come from an atomic counter (`counters` collection). If the counter is ever reset while old orders
   exist, the clash is detected and the counter jumps past the highest number in use.
 * **Customer details by order type:** name always; Pakistani mobile number for pickup and delivery; full address for delivery; a table
-  number that exists at that branch for dine-in. Phone numbers are stored as `+923XXXXXXXXX` and shown masked to the customer.
+  that exists and is in use at that branch for dine-in (Phase 2: a dine-in order is linked to the guests seated at that table). Phone numbers are stored as `+923XXXXXXXXX` and shown masked to the customer.
 * **A customer can only see and cancel orders from their own chat**, and cancel only while the order is `PENDING`.
 
 ---------------------------------------------------------------------------------------------------
@@ -177,7 +177,7 @@ whole database and `readWrite` on `chat_sessions`. Add the order settings from s
 * **Re-running `python -m app.ingest` resets `branch_stock`** to the numbers in the JSON file, which wipes live reservations and consumption.
   Once real orders exist, change stock through the API (`PATCH /branch-stock/...`) instead, and never use `--prune` (it would also delete
   the `ORDER_CONSUMPTION` rows in `stock_movements`).
-* **Not built yet** (next phases): tables and reservations (Phase 2); bills, payments, tips, discounts and Day Close (Phase 3);
+* **Not built yet** (next phases): bills, payments, tips, discounts and Day Close (Phase 3);
   staff logins, roles and reports (Phase 4). Today payment is "pay at the counter / table / on delivery" and is not recorded.
 * **Taxes are still not configured** (your RULE005); totals are subtotals plus the delivery fee when one is set.
 * **Orders contain personal data** (name, phone, address). Keep the Atlas password safe, set the staff access code online, and do not

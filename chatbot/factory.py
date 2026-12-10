@@ -3,7 +3,7 @@ import logging
 
 from app.db import get_db
 from app.embeddings import get_embedder
-from app.indexes import ensure_order_indexes
+from app.indexes import ensure_service_setup
 from app import config
 from .agent import ChatAgent
 from .llm import GeminiLLM
@@ -12,25 +12,25 @@ from .tools import ToolBox
 
 log = logging.getLogger(__name__)
 
-_order_indexes_done = False
+_setup_done = False
 
 
-def _ensure_order_indexes(db) -> None:
-    """Best effort, once per process: a user without index rights still works (the code checks duplicates itself)."""
-    global _order_indexes_done
-    if _order_indexes_done or not config.ORDERS_ENABLED:
+def _ensure_service_setup(db) -> None:
+    """Best effort, once per process: order and booking indexes, and the tables. A user without index rights still works."""
+    global _setup_done
+    if _setup_done or not (config.ORDERS_ENABLED or config.RESERVATIONS_ENABLED):
         return
     try:
-        ensure_order_indexes(db)
-        _order_indexes_done = True
+        ensure_service_setup(db)
+        _setup_done = True
     except Exception as exc:
-        log.info("Could not create the order indexes (%s); run the API or `python -m app.ingest` once.", str(exc)[:80])
+        log.info("Could not prepare orders/bookings (%s); run the API or `python -m app.ingest` once.", str(exc)[:80])
 
 
 def build_agent(db=None, llm=None, embedder_factory=None, summarize_overflow: bool = True) -> ChatAgent:
     db = db if db is not None else get_db()
     llm = llm or GeminiLLM()
-    _ensure_order_indexes(db)
+    _ensure_service_setup(db)
     toolbox = ToolBox(db, embedder_factory=embedder_factory or get_embedder)
     return ChatAgent(llm, toolbox, summarize_overflow=summarize_overflow)
 

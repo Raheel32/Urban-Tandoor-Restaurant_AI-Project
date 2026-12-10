@@ -95,8 +95,27 @@ ORDERS PLACED IN THIS CHAT: {orders}"""
 
 NO_ORDERING = "- Orders cannot be placed in this chat. To order, the customer should contact the restaurant."
 
+BOOKING_RULES = """\
+
+TABLE BOOKINGS (real bookings; the code enforces these steps too)
+- Work out the date (YYYY-MM-DD) and 24-hour time (HH:MM) from the current local time above; "tomorrow 8 pm" ->
+  tomorrow's date and 20:00. Say the day and date back to the guest so mistakes are caught.
+- Bookings start every {slot} minutes, at least {lead} minutes ahead, up to {days} days ahead, for up to {party} guests.
+  Bigger groups: ask them to call the restaurant.
+- Use check_tables for "is there a table at ...". If it is full, offer the free_times it returns.
+- To book: collect the branch, date, time, number of guests, the guest's name and mobile number (one question at a time),
+  call review_booking, show the summary, and ask "Shall I book this table?".
+- Call confirm_booking ONLY after the guest clearly says yes in their next message. Never in the same reply as review_booking.
+- After confirm_booking give the booking number and the time to arrive by. The table is held {grace} minutes; after that
+  the booking is released.
+- "My booking" -> my_bookings. A guest can cancel an upcoming booking made in this chat with cancel_booking.
+BOOKINGS MADE IN THIS CHAT: {bookings}"""
+
+NO_BOOKING = "- Tables cannot be booked in this chat. To book, the guest should call the restaurant."
+
 MAX_SUMMARY_CHARS = 600
 ORDER_NO_RE = re.compile(r"ORD-\d{4}-\d{6}")
+RES_NO_RE = re.compile(r"RES-\d{4}-\d{6}")
 
 FALLBACK_TEXT = "Sorry, I couldn't finish that. Could you rephrase or ask in a simpler way?"
 
@@ -139,10 +158,18 @@ class ChatAgent:
 
     def _ordering_block(self) -> str:
         if not config.ORDERS_ENABLED:
-            return NO_ORDERING
+            return NO_ORDERING + self._booking_block()
         labels = {"pickup": "pickup", "dine_in": "dine-in", "delivery": "delivery"}
-        return ORDERING_RULES.format(types=", ".join(labels.get(t, t) for t in config.ORDER_TYPES),
-                                     orders=", ".join(self.toolbox.orders) or "none")
+        rules = ORDERING_RULES.format(types=", ".join(labels.get(t, t) for t in config.ORDER_TYPES),
+                                      orders=", ".join(self.toolbox.orders) or "none")
+        return rules + self._booking_block()
+
+    def _booking_block(self) -> str:
+        if not config.RESERVATIONS_ENABLED:
+            return "\n" + NO_BOOKING
+        return BOOKING_RULES.format(slot=config.RES_SLOT_MINUTES, lead=config.RES_MIN_LEAD_MINUTES,
+                                    days=config.RES_MAX_DAYS_AHEAD, party=config.RES_MAX_PARTY,
+                                    grace=config.RES_GRACE_MINUTES, bookings=", ".join(self.toolbox.bookings) or "none")
 
     def _cart_block(self) -> str:
         c = self.cart.summary()
@@ -160,6 +187,8 @@ class ChatAgent:
         self.cart.branch_id = None
         self.toolbox.review = None
         self.toolbox.orders = []
+        self.toolbox.booking_review = None
+        self.toolbox.bookings = []
 
     # ------------------------------------------------------------------ saving / restoring a conversation
     def export_state(self) -> dict:
@@ -167,7 +196,8 @@ class ChatAgent:
         Order NUMBERS are saved so "where is my order?" works after a refresh; the orders themselves live in `orders`.
         A pending review is NOT saved: after a resume the customer is shown the summary again before anything is sent."""
         return {"transcript": self.transcript[-config.CHAT_TRANSCRIPT_MESSAGES:], "summary": self.summary,
-                "cart": self.cart.to_state(), "orders": list(self.toolbox.orders)}
+                "cart": self.cart.to_state(), "orders": list(self.toolbox.orders),
+                "bookings": list(self.toolbox.bookings)}
 
     def import_state(self, state: dict) -> list:
         """Replace this agent's conversation with a saved one. Returns notices (e.g. cart items that had to be dropped)."""
@@ -189,6 +219,8 @@ class ChatAgent:
             self._exchanges.append((user_text, answer_text))
         saved_orders = (state or {}).get("orders") if isinstance(state, dict) else None
         self.toolbox.orders = [o for o in (saved_orders or []) if isinstance(o, str) and ORDER_NO_RE.fullmatch(o)][-20:]
+        saved_bookings = (state or {}).get("bookings") if isinstance(state, dict) else None
+        self.toolbox.bookings = [b for b in (saved_bookings or []) if isinstance(b, str) and RES_NO_RE.fullmatch(b)][-20:]
         return self.cart.restore_state((state or {}).get("cart"))
 
     def _update_summary(self, dropped: list) -> None:

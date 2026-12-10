@@ -13,6 +13,7 @@ from .indexes import ensure_indexes
 from .routers.crud import all_crud_routers
 from .routers.extras import router as extras_router
 from .routers.orders import router as orders_router
+from .routers.reservations import router as reservations_router, tables_router
 
 log = logging.getLogger("api")
 
@@ -25,6 +26,7 @@ CRUD API for the **Urban Tandoor** restaurant data stored in MongoDB.
 * Changing menu items, deals, rules, allergens or ingredients automatically refreshes their embeddings in the background.
 * `/orders` places and manages real orders (pickup, dine-in, delivery). Prices and stock are always checked by the server;
   set `STAFF_API_KEY` in `.env` to require an `X-Staff-Key` header. See ORDERS.md.
+* `/tables` and `/reservations` manage tables, bookings, walk-ins and no-shows. See RESERVATIONS.md.
 """
 
 
@@ -45,6 +47,8 @@ for r in all_crud_routers():
     app.include_router(r)
 app.include_router(extras_router)
 app.include_router(orders_router)
+app.include_router(tables_router)
+app.include_router(reservations_router)
 
 
 @app.exception_handler(PyMongoError)
