@@ -19,6 +19,14 @@ class ImageStore:
         self._cache: OrderedDict = OrderedDict()
         self._cache_size = cache_size
 
+    def count(self) -> int | None:
+        """How many dishes have a picture (None if the database could not be asked). Used for the owner's hint."""
+        try:
+            return self.col.estimated_document_count()
+        except Exception as exc:
+            log.warning("Could not count pictures: %s", exc)
+            return None
+
     def get(self, menu_id: str) -> bytes | None:
         """The picture's bytes, or None. Never raises."""
         if menu_id in self._cache:
