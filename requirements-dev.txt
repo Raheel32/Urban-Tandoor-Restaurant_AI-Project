@@ -5,3 +5,5 @@ uvicorn[standard]>=0.30
 pytest>=8.0
 httpx>=0.27
 mongomock>=4.1
+cryptography>=42        # encrypted database backups (python -m app.backup, docs/BACKUP.md)
+pyyaml>=6.0             # tests check the GitHub workflow files
