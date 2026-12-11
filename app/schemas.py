@@ -217,6 +217,11 @@ class StockMovement(TopLevel):
     reference: str | None = None
     reason: str | None = None
     data_type: str | None = None
+    # written by the live app (app/inventory.py, app/orders.py); the JSON demo rows do not have them
+    unit_cost_pkr: float | None = None
+    value_pkr: float | None = None
+    by: str | None = None
+    approved_by: str | None = None
 
 
 # ----------------------------------------------------------------------------- registry

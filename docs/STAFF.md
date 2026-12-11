@@ -322,8 +322,9 @@ the permission again (`guard()`), *and* the API checks it on the server. Only th
 
 ## 9. Limits
 
-* **The CRUD endpoints** (`/menu-items`, `/branch-stock`, ...) from the start of the project are **not** behind logins
-  yet. Do not expose the API publicly without a key or a proxy in front of it.
+* Since Phase 5 the data endpoints (`/menu-items`, `/ingredients`, ...) are behind logins too: reading needs a staff
+  login, changing needs `catalog.edit`, and stock is read-only there (docs/INVENTORY.md). `/search`, `/availability` and
+  `/health` stay public.
 * There are six fixed roles. You can change what each one may do, but you cannot add a seventh.
 * The staff app keeps a login in the browser tab's session. Refreshing the page (F5) logs you out on purpose.
 * No "forgot PIN" email or SMS: a manager or the command line sets a new PIN.

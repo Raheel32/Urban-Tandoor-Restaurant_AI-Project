@@ -12,6 +12,11 @@ and to_csv(rows) turns any list of rows into a CSV file for Excel / Google Sheet
     approvals(...)      every discount and void with who did it and who approved it (+ totals per approver)
     days(...)           Day Close history: expected vs counted cash, over/short, to bank
     staff(...)          per person: payments taken, tips, discounts and voids approved, actions in the activity log
+    stock(...)          stock value now, per category: items, value, low and out-of-stock counts      (dates not used)
+    wastage(...)        wastage and corrections in the dates: per reason and per ingredient, with their value
+    purchases(...)      deliveries in the dates: per supplier, with value, and what is still on order
+    usage(...)          ingredients used by completed orders in the dates, with value (= food cost of sales)
+    food_cost(...)      per dish: ingredient cost from the recipe at today's stock prices vs. the selling price
 
 How money is counted (same rules as Day Close): a payment counts on the day it was TAKEN, a refund on the day it was
 GIVEN, tips are kept apart from sales, and net sales = payments - refunds.
@@ -20,6 +25,7 @@ import csv
 import io
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from chatbot.clock import now_pkt
 from .money import money, out
@@ -28,6 +34,8 @@ METHODS = ("cash", "card", "online")
 REPORTS = {
     "sales": "Sales by day", "items": "Best-selling items", "orders": "Orders by type", "reservations": "Bookings and covers",
     "approvals": "Discounts and voids", "days": "Day Close history", "staff": "Staff summary",
+    "stock": "Stock value", "wastage": "Wastage and corrections", "purchases": "Purchases", "usage": "Ingredient usage",
+    "food_cost": "Food cost per dish",
 }
 
 
@@ -275,8 +283,131 @@ def staff(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -
     return {"from": start, "to": end, "rows": rows, "totals": {"people": len(rows), **_total(rows, ("amount_taken", "tips_taken"))}}
 
 
+# ---------------------------------------------------------------- inventory (Phase 5, docs/INVENTORY.md)
+def _branches_of(db, branch_id) -> list:
+    return [branch_id] if branch_id else [b["_id"] for b in db["branches"].find({}, {"_id": 1})]
+
+
+def stock(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -> dict:
+    from .inventory import stock_view
+    start, end = period(date_from, date_to, now_fn)
+    groups: dict = defaultdict(lambda: {"items": 0, "value": money(0), "low": 0, "out": 0})
+    for b in _branches_of(db, branch_id):
+        for r in stock_view(db, b)["rows"]:
+            g = groups[r["category"] or "Other"]
+            g["items"] += 1
+            g["value"] += money(r["value"])
+            g["low"] += r["status"] == "REORDER"
+            g["out"] += r["status"] == "OUT"
+    rows = [{"category": c, "items": g["items"], "value": out(g["value"]), "low": g["low"], "out": g["out"]}
+            for c, g in sorted(groups.items(), key=lambda x: -x[1]["value"])]
+    totals = {"items": sum(r["items"] for r in rows), **_total(rows, ("value",)), "low": sum(r["low"] for r in rows),
+              "out": sum(r["out"] for r in rows)}
+    return {"from": start, "to": end, "rows": rows, "totals": totals}
+
+
+def _movements(db, branch_id, start, end, types) -> list:
+    return list(db["stock_movements"].find(_branch({"movement_type": {"$in": list(types)},
+                                                    "movement_date": {"$gte": start, "$lte": end}}, branch_id)))
+
+
+def _names(db) -> dict:
+    return {i["_id"]: (i["ingredient_name"], i.get("unit")) for i in db["ingredients"].find({}, {"ingredient_name": 1, "unit": 1})}
+
+
+def _move_value(m: dict, costs: dict) -> Decimal:
+    if m.get("value_pkr") is not None:
+        return money(m["value_pkr"])
+    return money(costs.get((m["branch_id"], m["ingredient_id"]), 0)) * Decimal(str(m.get("qty_signed") or 0))
+
+
+def _costs(db) -> dict:
+    return {(r["branch_id"], r["ingredient_id"]): r.get("unit_cost_pkr") or 0
+            for r in db["branch_stock"].find({}, {"branch_id": 1, "ingredient_id": 1, "unit_cost_pkr": 1})}
+
+
+def wastage(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -> dict:
+    start, end = period(date_from, date_to, now_fn)
+    names, costs = _names(db), _costs(db)
+    moves = _movements(db, branch_id, start, end, ("WASTAGE", "ADJUSTMENT", "COUNT_ADJUSTMENT"))
+    rows = [{"date": m["movement_date"], "type": {"WASTAGE": "Wastage", "ADJUSTMENT": "Correction",
+                                                   "COUNT_ADJUSTMENT": "Stock count"}[m["movement_type"]],
+             "ingredient": names.get(m["ingredient_id"], (m["ingredient_id"], None))[0], "qty": m.get("qty_signed"),
+             "unit": m.get("unit"), "value": out(_move_value(m, costs)), "reason": (m.get("reason") or "").split(":")[0],
+             "by": m.get("by"), "approved_by": m.get("approved_by") or ""} for m in moves]
+    rows.sort(key=lambda r: (r["date"], r["value"]))
+    reasons: dict = defaultdict(lambda: money(0))
+    for r in rows:
+        if r["type"] == "Wastage":
+            reasons[r["reason"]] += money(r["value"])
+    waste = [r for r in rows if r["type"] == "Wastage"]
+    totals = {"wastage_value": out(-sum((money(r["value"]) for r in waste), money(0))), "wastage_entries": len(waste),
+              "corrections_value": out(sum((money(r["value"]) for r in rows if r["type"] != "Wastage"), money(0)))}
+    return {"from": start, "to": end, "rows": rows, "totals": totals,
+            "by_reason": [{"reason": k, "value": out(-v)} for k, v in sorted(reasons.items(), key=lambda x: x[1])]}
+
+
+def purchases(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -> dict:
+    start, end = period(date_from, date_to, now_fn)
+    found = list(db["deliveries"].find(_branch({"business_date": {"$gte": start, "$lte": end}}, branch_id)).sort("_id", 1))
+    rows = [{"date": d["business_date"], "delivery_no": d["delivery_no"], "supplier": d.get("supplier_name") or "-",
+             "po_no": d.get("po_no") or "", "items": len(d["lines"]), "value": d["total_value"],
+             "received_by": d.get("received_by")} for d in found]
+    per: dict = defaultdict(lambda: {"deliveries": 0, "value": money(0)})
+    for r in rows:
+        per[r["supplier"]]["deliveries"] += 1
+        per[r["supplier"]]["value"] += money(r["value"])
+    open_pos = list(db["purchase_orders"].find(_branch({"status": {"$in": ["APPROVED", "SENT", "PARTIAL"]}}, branch_id)))
+    totals = {"deliveries": len(rows), **_total(rows, ("value",)), "open_orders": len(open_pos),
+              "open_orders_value": out(sum((money(ln["unit_cost"]) * max(Decimal(str(ln["qty"])) - Decimal(str(ln.get("received_qty") or 0)),
+                                                                      Decimal(0))
+                                            for p in open_pos for ln in p["lines"]), money(0)))}
+    return {"from": start, "to": end, "rows": rows, "totals": totals,
+            "by_supplier": [{"supplier": k, "deliveries": v["deliveries"], "value": out(v["value"])}
+                            for k, v in sorted(per.items(), key=lambda x: -x[1]["value"])]}
+
+
+def usage(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -> dict:
+    start, end = period(date_from, date_to, now_fn)
+    names, costs = _names(db), _costs(db)
+    per: dict = defaultdict(lambda: {"qty": Decimal(0), "value": money(0)})
+    for m in _movements(db, branch_id, start, end, ("ORDER_CONSUMPTION",)):
+        per[m["ingredient_id"]]["qty"] += -Decimal(str(m.get("qty_signed") or 0))
+        per[m["ingredient_id"]]["value"] += -_move_value(m, costs)
+    rows = [{"ingredient": names.get(i, (i, None))[0], "unit": names.get(i, (i, None))[1],
+             "qty_used": float(round(v["qty"], 3)), "value": out(v["value"])}
+            for i, v in sorted(per.items(), key=lambda x: -x[1]["value"])]
+    cost_of_sales = sum((money(r["value"]) for r in rows), money(0))
+    net_sales = money(sales(db, branch_id=branch_id, date_from=start, date_to=end, now_fn=now_fn)["totals"]["net_sales"])
+    totals = {"ingredients": len(rows), "cost_of_sales": out(cost_of_sales), "net_sales": out(net_sales),
+              "food_cost_percent": out(cost_of_sales * 100 / net_sales) if net_sales else 0}
+    return {"from": start, "to": end, "rows": rows, "totals": totals}
+
+
+def food_cost(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -> dict:
+    """Recipe cost (today's stock prices at the branch, or the ingredient list price) vs. the selling price."""
+    start, end = period(date_from, date_to, now_fn)
+    list_price = {i["_id"]: i.get("unit_cost_pkr") or 0 for i in db["ingredients"].find({}, {"unit_cost_pkr": 1})}
+    branch_cost = {k[1]: v for k, v in _costs(db).items() if not branch_id or k[0] == branch_id}
+    rows = []
+    for item in db["menu_items"].find({"recipe.0": {"$exists": True}}).sort("_id"):
+        offer = next((b for b in item.get("branches", []) if b["branch_id"] == branch_id), None) if branch_id else None
+        price = money((offer or {}).get("price_pkr") or item.get("base_price_pkr") or 0)
+        cost = sum((money(Decimal(str(ln["qty_per_portion"])) * money(branch_cost.get(ln["ingredient_id"],
+                                                                                         list_price.get(ln["ingredient_id"], 0))))
+                    for ln in item["recipe"]), money(0))
+        rows.append({"dish": item["item_name"], "price": out(price), "ingredient_cost": out(cost),
+                     "margin": out(price - cost), "food_cost_percent": out(cost * 100 / price) if price else 0})
+    rows.sort(key=lambda r: -r["food_cost_percent"])
+    priced = [r for r in rows if r["price"]]
+    totals = {"dishes": len(rows), "average_food_cost_percent":
+              out(sum((money(r["food_cost_percent"]) for r in priced), money(0)) / len(priced)) if priced else 0,
+              "above_35_percent": sum(r["food_cost_percent"] > 35 for r in rows)}
+    return {"from": start, "to": end, "rows": rows, "totals": totals}
+
+
 RUN = {"sales": sales, "items": items, "orders": orders, "reservations": reservations, "approvals": approvals, "days": days,
-       "staff": staff}
+       "staff": staff, "stock": stock, "wastage": wastage, "purchases": purchases, "usage": usage, "food_cost": food_cost}
 
 
 def run(db, name: str, **filters) -> dict:

@@ -454,7 +454,7 @@ def test_cashier_needs_a_manager_pin_for_a_discount_on_screen(monkeypatch, db, t
 def test_kitchen_sees_only_kitchen_screens(monkeypatch, db, team):
     order(db)
     at = open_staff_app(monkeypatch, db, username="imran", role="kitchen")
-    assert at.sidebar.radio(key="view").options == ["Kitchen", "Today"]
+    assert at.sidebar.radio(key="view").options == ["Kitchen", "Today", "Stock", "Purchasing", "Stock count"]
     assert at.title[0].value == "Kitchen · PECHS" and not at.button(key="logout").disabled
     assert not [b for b in at.button if b.key and b.key.endswith("_CONFIRMED")]          # no Accept buttons for the kitchen
 

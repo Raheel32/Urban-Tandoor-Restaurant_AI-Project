@@ -55,15 +55,29 @@ PERMISSIONS = {
     "reports.view": "See reports",
     "activity.view": "See the activity log",
     "staff.manage": "Add staff, reset PINs, change roles and permissions",
+    # Phase 5: inventory and purchasing (docs/INVENTORY.md)
+    "inventory.view": "See stock levels, deliveries and purchase orders",
+    "inventory.receive": "Receive supplier deliveries into stock",
+    "inventory.waste": "Record wastage and stock corrections",
+    "inventory.count": "Count stock (stock-take)",
+    "inventory.approve": "Approve big wastage/corrections and stock-count results",
+    "purchasing.manage": "Make, send, close and cancel purchase orders",
+    "purchasing.approve": "Approve purchase orders",
+    "catalog.edit": "Change menu, deals, ingredients, suppliers and branches through the data API",
 }
 ALL = tuple(PERMISSIONS)
+# Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added
+# later is given to a role ONCE, by its default, the first time the app starts after the upgrade; after that an admin's
+# choice is never overwritten.
+PHASE4_PERMISSIONS = tuple(ALL[:ALL.index("staff.manage") + 1])
 ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
     "manager": ("Manager", tuple(p for p in ALL if p != "staff.manage")),
     "cashier": ("Cashier", ("orders.view", "orders.handover", "bills.manage", "day.manage")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),
     "waiter": ("Waiter", ("orders.view", "orders.accept", "orders.handover", "floor.manage", "bills.manage")),
-    "kitchen": ("Kitchen", ("orders.view", "kitchen.update", "orders.cancel")),
+    "kitchen": ("Kitchen", ("orders.view", "kitchen.update", "orders.cancel", "inventory.view", "inventory.receive",
+                            "inventory.waste", "inventory.count")),
 }
 USERNAME_RE = re.compile(r"^[a-z][a-z0-9._-]{2,29}$")
 
@@ -112,10 +126,17 @@ def check_new_pin(pin, username: str = "") -> str:
 
 # ---------------------------------------------------------------- roles
 def ensure_roles(db) -> None:
-    """Create the six built-in roles if they are missing. Never overwrites permissions an admin has changed."""
+    """Create the six built-in roles if they are missing, and hand out NEW permissions (added by a later phase) by their
+    defaults. Never takes away or re-adds anything an admin has changed: each role remembers which permissions it knows."""
     for role, (label, perms) in ROLE_DEFAULTS.items():
-        db[ROLES].update_one({"_id": role}, {"$setOnInsert": {"label": label, "permissions": list(perms), "builtin": True}},
-                             upsert=True)
+        db[ROLES].update_one({"_id": role}, {"$setOnInsert": {"label": label, "permissions": list(perms), "builtin": True,
+                                                              "known": list(ALL)}}, upsert=True)
+        doc = db[ROLES].find_one({"_id": role})
+        known = set(doc.get("known") or PHASE4_PERMISSIONS)
+        new = [p for p in ALL if p not in known]
+        if new:
+            given = [p for p in new if p in perms]
+            db[ROLES].update_one({"_id": role}, {"$addToSet": {"permissions": {"$each": given}, "known": {"$each": new}}})
 
 
 def list_roles(db) -> list:
@@ -143,7 +164,7 @@ def set_role_permissions(db, role: str, permissions, *, by: str = "admin", now_f
     ensure_roles(db)
     before = role_permissions(db, role)
     perms = [p for p in ALL if p in permissions]
-    db[ROLES].update_one({"_id": role}, {"$set": {"permissions": perms, "updated_at": iso(now_fn())}})
+    db[ROLES].update_one({"_id": role}, {"$set": {"permissions": perms, "known": list(ALL), "updated_at": iso(now_fn())}})
     added, removed = sorted(set(perms) - set(before)), sorted(set(before) - set(perms))
     activity.log(db, "staff.role_changed", by=by, ref=role,
                  detail=", ".join([*(f"+{p}" for p in added), *(f"-{p}" for p in removed)]) or "no change", now=now_fn())

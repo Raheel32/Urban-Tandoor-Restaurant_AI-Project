@@ -16,6 +16,9 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
     Day Close   : Start Day (opening cash), cash in/out, blind count, Close Day, past days
     Reports     : sales, best sellers, orders, bookings, discounts/voids, Day Close history, staff (CSV download)
     Activity    : who did what, when
+    Stock       : stock levels, dishes affected, wastage, corrections, history          (docs/INVENTORY.md)
+    Purchasing  : what to order, purchase orders (approve, send, receive), deliveries
+    Stock count : blind stock-take; a manager reviews and approves
     Staff       : add people, reset PINs, roles and permissions (admins)
 
 Everyone logs in with their own username + PIN (app/staff.py); the screens and buttons you see depend on your role. On the
@@ -45,6 +48,7 @@ from app import reservations as rsv                     # noqa: E402
 from app import activity                                # noqa: E402
 from app import reports as rpt                          # noqa: E402
 from app import staff as stf                            # noqa: E402
+from app import inventory as inv                        # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
 from chatbot import health                              # noqa: E402
@@ -56,9 +60,12 @@ REJECT_REASONS = ["Item not available", "Kitchen too busy", "Could not reach the
                   "Duplicate order", "Other"]
 VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Pickup & delivery": "orders.handover",
          "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
-         "Today": "orders.view", "Reports": "reports.view", "Activity": "activity.view", "Staff": "staff.manage"}  # screen: permission
+         "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
+         "Stock count": "inventory.count", "Reports": "reports.view", "Activity": "activity.view",
+         "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
-                   "Bills and payments": "bill.", "Day Close": "day.", "Logins and staff": "staff."}
+                   "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
+                   "Logins and staff": "staff."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -802,6 +809,375 @@ def view_day(db, branch_id, now) -> None:
                        "Note": d.get("note") or ""} for d in history], hide_index=True)
 
 
+# ---------------------------------------------------------------- inventory: stock, purchasing, stock count (docs/INVENTORY.md)
+def _ing_label(rows: list):
+    names = {r["ingredient_id"]: f"{r['name']} ({r['available']} {r['unit'] or ''} free)" for r in rows}
+    return lambda i: names.get(i, i)
+
+
+def _optional_approval(key: str, permission: str):
+    """Big wastage/corrections only: the logged-in manager, or a manager's username + PIN if typed, else nothing."""
+    ss = st.session_state
+    if allowed(permission) or ss.get(f"{key}_mgr"):
+        return _approval(key, permission)
+    ss.pop(f"{key}_pin", None)
+    return None
+
+
+def inv_waste(branch_id: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.waste")
+        m = inv.record_wastage(ss.db, branch=branch_id, ingredient_id=ss.get("iw_ing"), quantity=ss.get("iw_qty"),
+                               reason=ss.get("iw_reason"), detail=ss.get("iw_detail"), by=_staff(),
+                               approved_by=_optional_approval("iw", "inventory.approve"))
+        flash("success", f"Wastage recorded ({m['movement_id']}): {m['qty_signed']} {m['unit'] or ''}, PKR {-m['value_pkr']:,}.")
+        for key in ("iw_qty", "iw_detail"):
+            ss.pop(key, None)
+    except (inv.InventoryError, stf.StaffError, ApprovalError) as exc:
+        flash("error", str(exc))
+
+
+def inv_adjust(branch_id: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.waste")
+        change = ss.get("ia_qty") or 0
+        if ss.get("ia_dir") == "Remove":
+            change = -change
+        m = inv.adjust_stock(ss.db, branch=branch_id, ingredient_id=ss.get("ia_ing"), change=change,
+                             reason=ss.get("ia_reason"), detail=ss.get("ia_detail"), by=_staff(),
+                             approved_by=_optional_approval("ia", "inventory.approve"))
+        flash("success", f"Stock corrected ({m['movement_id']}): {m['qty_signed']:+} {m['unit'] or ''}.")
+        for key in ("ia_qty", "ia_detail"):
+            ss.pop(key, None)
+    except (inv.InventoryError, stf.StaffError, ApprovalError) as exc:
+        flash("error", str(exc))
+
+
+def view_stock(db, branch_id, now) -> None:
+    data = inv.stock_view(db, branch_id)
+    t = data["totals"]
+    a, b, c, d = st.columns(4)
+    a.metric("Ingredients", t["items"])
+    b.metric("Stock value (PKR)", f"{t['value']:,}")
+    c.metric("Low: reorder", t["reorder"])
+    d.metric("Out", t["out"])
+    dishes = inv.affected_dishes(db, branch_id)
+    if dishes:
+        with st.container(border=True):
+            st.markdown("**Dishes affected by stock** (the chatbot and the order screens see the same numbers)")
+            st.dataframe([{"Dish": x["dish"], "Portions left": x["portions_left"], "Status": x["status"],
+                           "Because of": x["because_of"]} for x in dishes], hide_index=True)
+    x, y, z = st.columns([2, 2, 3])
+    cat = x.selectbox("Category", ["All"] + data["categories"], key="st_cat")
+    status = y.selectbox("Status", ["All", "Low: reorder", "Out"], key="st_status")
+    search = z.text_input("Search", key="st_search", placeholder="e.g. chicken").strip()
+    view = inv.stock_view(db, branch_id, category=None if cat == "All" else cat,
+                          status={"All": None, "Low: reorder": inv.REORDER, "Out": inv.OUT}[status], search=search or None)
+    badge = {inv.OK: "🟢 OK", inv.REORDER: "🟡 Low", inv.OUT: "🔴 Out"}
+    st.dataframe([{"Ingredient": r["name"], "Category": r["category"], "On hand": r["on_hand"], "Held for orders": r["reserved"],
+                   "Available": r["available"], "Unit": r["unit"], "Reorder at": r["reorder_level"],
+                   "Status": badge[r["status"]], "Value (PKR)": r["value"], "Supplier": r["supplier"]} for r in view["rows"]],
+                 hide_index=True)
+    rows = data["rows"]
+    ids = [r["ingredient_id"] for r in sorted(rows, key=lambda r: r["name"])]
+    if allowed("inventory.waste"):
+        with st.expander("🗑️ Record wastage"):
+            p, q = st.columns([3, 1])
+            p.selectbox("Ingredient", ids, format_func=_ing_label(rows), key="iw_ing")
+            q.number_input("Quantity", min_value=0.0, step=0.1, key="iw_qty")
+            p2, q2 = st.columns([2, 3])
+            p2.selectbox("Reason", inv.WASTE_REASONS, key="iw_reason")
+            q2.text_input("What happened (needed for 'Other')", key="iw_detail")
+            _approval_hint("iw")
+            st.button("Record wastage", key="iw_go", on_click=inv_waste, args=(branch_id,), type="primary")
+        with st.expander("✏️ Correct stock (with a reason)"):
+            p, q, r_ = st.columns([3, 1, 1])
+            p.selectbox("Ingredient", ids, format_func=_ing_label(rows), key="ia_ing")
+            q.radio("Add / remove", ["Add", "Remove"], key="ia_dir")
+            r_.number_input("Quantity", min_value=0.0, step=0.1, key="ia_qty")
+            p2, q2 = st.columns([2, 3])
+            p2.selectbox("Reason", inv.ADJUST_REASONS, key="ia_reason")
+            q2.text_input("Details", key="ia_detail")
+            _approval_hint("ia")
+            st.button("Save correction", key="ia_go", on_click=inv_adjust, args=(branch_id,))
+    with st.expander("📜 History of one ingredient"):
+        pick = st.selectbox("Ingredient", ids, format_func=_ing_label(rows), key="ih_ing")
+        moves = inv.list_movements(db, branch_id, ingredient_id=pick, limit=100)
+        if moves:
+            st.dataframe([{"Date": m["movement_date"], "Type": m["movement_type"].replace("_", " ").title(),
+                           "Change": m.get("qty_signed"), "Unit": m.get("unit"), "Number": m.get("reference") or m["movement_id"],
+                           "Reason": m.get("reason"), "By": m.get("by") or "", "Approved by": m.get("approved_by") or ""}
+                          for m in moves], hide_index=True)
+        else:
+            st.caption("No movements yet.")
+
+
+def _approval_hint(key: str) -> None:
+    if allowed("inventory.approve"):
+        st.caption(f"Above PKR {config.INV_APPROVAL_PKR:,.0f}: ✅ approved by you ({_staff()}).")
+        return
+    st.caption(f"Above PKR {config.INV_APPROVAL_PKR:,.0f} a manager must approve: they type their username and PIN here.")
+    a, b = st.columns(2)
+    a.text_input("Manager username", key=f"{key}_mgr")
+    b.text_input("Manager PIN", type="password", key=f"{key}_pin")
+
+
+# ---- purchasing
+def po_auto(branch_id: str) -> None:
+    ss = st.session_state
+    try:
+        guard("purchasing.manage")
+        made = inv.create_pos_from_suggestions(ss.db, branch=branch_id, by=_staff())
+        flash("success", f"Draft purchase orders made: {', '.join(p['po_no'] for p in made)}. Check and approve them below.")
+    except (inv.InventoryError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def po_save(po_no: str) -> None:
+    ss = st.session_state
+    try:
+        guard("purchasing.manage")
+        po = inv.get_po(ss.db, po_no)
+        lines = [{"ingredient_id": ln["ingredient_id"], "qty": ss.get(f"{po_no}_q_{ln['ingredient_id']}"),
+                  "unit_cost": ss.get(f"{po_no}_c_{ln['ingredient_id']}")} for ln in po["lines"]]
+        lines = [ln for ln in lines if (ln["qty"] or 0) > 0]
+        inv.update_po_lines(ss.db, po_no, lines=lines, by=_staff())
+        flash("success", f"{po_no} saved.")
+    except (inv.InventoryError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def po_step(po_no: str, step: str) -> None:
+    ss = st.session_state
+    try:
+        if step == "approve":
+            guard("purchasing.manage")
+            inv.approve_po(ss.db, po_no, approved_by=_approval(f"{po_no}_ap", "purchasing.approve"), by=_staff())
+            flash("success", f"{po_no} approved. Send it to the supplier (copy the text) and mark it as sent.")
+        elif step == "send":
+            guard("purchasing.manage")
+            inv.send_po(ss.db, po_no, by=_staff())
+            flash("success", f"{po_no} marked as sent.")
+        elif step == "close":
+            guard("purchasing.manage")
+            p = inv.close_po(ss.db, po_no, reason=ss.get(f"{po_no}_why"), by=_staff())
+            flash("success", f"{po_no}: {p['status_text'].lower()}.")
+    except (inv.InventoryError, stf.StaffError, ApprovalError) as exc:
+        flash("error", str(exc))
+
+
+def po_receive(po_no: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.receive")
+        po = inv.get_po(ss.db, po_no)
+        lines = [{"ingredient_id": ln["ingredient_id"], "qty": ss.get(f"{po_no}_r_{ln['ingredient_id']}") or 0,
+                  "unit_cost": ss.get(f"{po_no}_rc_{ln['ingredient_id']}")} for ln in po["lines"]]
+        got = inv.receive_po(ss.db, po_no, lines=lines, note=ss.get(f"{po_no}_rnote"), by=_staff())
+        flash("success", f"Delivery {got['delivery']['delivery_no']} booked (PKR {got['delivery']['total_value']:,}). "
+                         f"{po_no} is now {got['po']['status_text'].lower()}.")
+        for ln in po["lines"]:
+            ss.pop(f"{po_no}_r_{ln['ingredient_id']}", None)
+    except (inv.InventoryError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def delivery_free(branch_id: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.receive")
+        lines = [{"ingredient_id": i, "qty": ss.get(f"dv_q_{i}") or 0, "unit_cost": ss.get(f"dv_c_{i}")}
+                 for i in ss.get("dv_ings") or []]
+        d = inv.receive_delivery(ss.db, branch=branch_id, lines=[ln for ln in lines if ln["qty"] > 0],
+                                 supplier_id=ss.get("dv_sup") or None, note=ss.get("dv_note"), by=_staff())
+        flash("success", f"Delivery {d['delivery_no']} booked: {len(d['lines'])} item(s), PKR {d['total_value']:,}.")
+        ss.pop("dv_ings", None)
+    except (inv.InventoryError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def po_card(po: dict) -> None:
+    no = po["po_no"]
+    with st.expander(f"{no} · {po['supplier_name']} · PKR {po['total']:,} · {po['status_text']}",
+                     expanded=po["status"] in (inv.DRAFT, inv.APPROVED)):
+        editing = po["status"] == inv.DRAFT and allowed("purchasing.manage")
+        if editing:
+            st.caption("Draft: change quantities or prices, set a quantity to 0 to remove a line, then save.")
+            for ln in po["lines"]:
+                a, b, c = st.columns([3, 1, 1])
+                a.markdown(f"{ln['name']} ({ln['unit'] or ''})")
+                b.number_input("Qty", min_value=0.0, value=float(ln["qty"]), step=1.0, key=f"{no}_q_{ln['ingredient_id']}",
+                               label_visibility="collapsed")
+                c.number_input("PKR each", min_value=0.0, value=float(ln["unit_cost"]), step=10.0,
+                               key=f"{no}_c_{ln['ingredient_id']}", label_visibility="collapsed")
+            st.button("Save draft", key=f"{no}_save", on_click=po_save, args=(no,))
+            approval_fields(f"{no}_ap", "purchasing.approve")
+            st.button("Approve", key=f"{no}_approve", on_click=po_step, args=(no, "approve"), type="primary")
+        else:
+            st.dataframe([{"Ingredient": ln["name"], "Ordered": ln["qty"], "Received": ln.get("received_qty", 0),
+                           "Unit": ln["unit"], "PKR each": ln["unit_cost"], "Value": ln["value"]} for ln in po["lines"]],
+                         hide_index=True)
+        if po["status"] in (inv.APPROVED, inv.SENT, inv.PARTIAL):
+            st.code(inv.po_text(po), language=None)
+            if po["status"] == inv.APPROVED and allowed("purchasing.manage"):
+                st.button("Mark as sent to supplier", key=f"{no}_send", on_click=po_step, args=(no, "send"))
+            if allowed("inventory.receive") and po["outstanding"]:
+                st.markdown("**Receive what arrived**")
+                cost = {ln["ingredient_id"]: ln["unit_cost"] for ln in po["lines"]}
+                for ln in po["outstanding"]:
+                    a, b, c = st.columns([3, 1, 1])
+                    a.markdown(f"{ln['name']}: {ln['qty']} {ln['unit'] or ''} still to come")
+                    b.number_input("Arrived", min_value=0.0, value=float(ln["qty"]), step=1.0, key=f"{no}_r_{ln['ingredient_id']}")
+                    c.number_input("PKR each", min_value=0.0, value=float(cost[ln["ingredient_id"]]), step=10.0,
+                                   key=f"{no}_rc_{ln['ingredient_id']}")
+                st.text_input("Note (invoice number, damaged items ...)", key=f"{no}_rnote")
+                st.button("Book delivery", key=f"{no}_recv", on_click=po_receive, args=(no,), type="primary")
+        if allowed("purchasing.manage") and po["status"] in inv.PO_OPEN:
+            word = "Close (rest is not coming)" if po["status"] == inv.PARTIAL else "Cancel order"
+            a, b = st.columns([3, 1])
+            a.text_input("Reason", key=f"{no}_why", placeholder="e.g. supplier out of stock")
+            b.button(word, key=f"{no}_close", on_click=po_step, args=(no, "close"))
+
+
+def view_purchasing(db, branch_id, now) -> None:
+    if allowed("purchasing.manage"):
+        groups = inv.suggestions(db, branch_id)
+        st.subheader(f"To order ({sum(len(g['lines']) for g in groups)})")
+        if groups:
+            for g in groups:
+                st.markdown(f"**{g['supplier']}**: about PKR {g['total']:,}")
+                st.dataframe([{"Ingredient": ln["name"], "Available": ln["available"], "Target": ln["target_stock"],
+                               "Already on order": ln["on_order"], "Buy": ln["qty"], "Unit": ln["unit"],
+                               "PKR each": ln["unit_cost"]} for ln in g["lines"]], hide_index=True)
+            st.button("Make draft purchase orders from these", key="po_auto", on_click=po_auto, args=(branch_id,),
+                      type="primary")
+        else:
+            st.caption("Nothing is below its reorder level (or it is already on order).")
+    pos = inv.list_pos(db, branch_id, statuses=inv.PO_OPEN)
+    st.subheader(f"Open purchase orders ({len(pos)})")
+    for po in pos:
+        po_card(po)
+    if not pos:
+        st.caption("No open purchase orders.")
+    if allowed("inventory.receive"):
+        with st.expander("📦 Delivery without a purchase order"):
+            sups = {s["_id"]: s["supplier_name"] for s in db["suppliers"].find().sort("supplier_name")}
+            st.selectbox("Supplier", [""] + list(sups), format_func=lambda s: sups.get(s, "(not known)"), key="dv_sup")
+            rows = inv.stock_view(db, branch_id)["rows"]
+            names = {r["ingredient_id"]: f"{r['name']} ({r['unit'] or ''})" for r in rows}
+            costs = {r["ingredient_id"]: r["unit_cost"] for r in rows}
+            picked = st.multiselect("What arrived", sorted(names, key=names.get), format_func=names.get, key="dv_ings")
+            for i in picked:
+                a, b, c = st.columns([3, 1, 1])
+                a.markdown(names[i])
+                b.number_input("Qty", min_value=0.0, step=1.0, key=f"dv_q_{i}")
+                c.number_input("PKR each", min_value=0.0, value=float(costs[i]), step=10.0, key=f"dv_c_{i}")
+            st.text_input("Note (invoice number ...)", key="dv_note")
+            st.button("Book delivery", key="dv_go", on_click=delivery_free, args=(branch_id,))
+    recent = inv.list_deliveries(db, branch_id, limit=15)
+    if recent:
+        st.subheader("Recent deliveries")
+        st.dataframe([{"Delivery": d["delivery_no"], "Date": d["business_date"], "Supplier": d.get("supplier_name") or "-",
+                       "Order": d.get("po_no") or "", "Items": len(d["lines"]), "PKR": d["total_value"],
+                       "Received by": d["received_by"]} for d in recent], hide_index=True)
+
+
+# ---- stock count
+def count_start(branch_id: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.count")
+        c = inv.start_count(ss.db, branch=branch_id, category=None if ss.get("sc_cat") in (None, "All") else ss["sc_cat"],
+                            by=_staff())
+        flash("success", f"{c['count_no']} started: count {len(c['lines'])} item(s). You will not see the expected amounts.")
+    except (inv.InventoryError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def count_save(count_no: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.count")
+        count = inv.get_count(ss.db, count_no)
+        entered = {ln["ingredient_id"]: ss.get(f"{count_no}_{ln['ingredient_id']}") for ln in count["lines"]
+                   if ss.get(f"{count_no}_{ln['ingredient_id']}") is not None}
+        c = inv.enter_counts(ss.db, count_no, entered, by=_staff())
+        flash("success", f"Saved. {c['counted_lines']} of {len(c['lines'])} item(s) counted.")
+    except (inv.InventoryError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def count_finish(count_no: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.count")
+        c = inv.finish_count(ss.db, count_no, approved_by=_approval(f"{count_no}_ap", "inventory.approve"), by=_staff())
+        flash("success", f"{count_no} approved: stock updated, net PKR {c['net_value']:,}.")
+    except (inv.InventoryError, stf.StaffError, ApprovalError) as exc:
+        flash("error", str(exc))
+
+
+def count_cancel(count_no: str) -> None:
+    ss = st.session_state
+    try:
+        guard("inventory.count")
+        inv.cancel_count(ss.db, count_no, by=_staff())
+        flash("info", f"{count_no} cancelled. Stock was not changed.")
+    except (inv.InventoryError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def view_count(db, branch_id, now) -> None:
+    current = inv.open_count(db, branch_id)
+    if current is None:
+        cats = inv.stock_view(db, branch_id)["categories"]
+        st.info("Count what is really on the shelves. You will NOT see what the system expects (a blind count, like the "
+                "Day Close cash count); a manager compares and approves.")
+        a, b = st.columns([2, 1])
+        a.selectbox("What to count", ["All"] + cats, key="sc_cat")
+        b.button("Start count", key="sc_start", on_click=count_start, args=(branch_id,), type="primary")
+    else:
+        no = current["count_no"]
+        st.markdown(f"**{no}** · {current['category'] or 'all items'} · started by {current['started_by']} at "
+                    f"{current['started_at'][11:16]} · {current['counted_lines']} of {len(current['lines'])} counted")
+        cats = sorted({ln["category"] or "Other" for ln in current["lines"]})
+        shelf = st.radio("Shelf / category", cats, horizontal=True, key=f"{no}_shelf")
+        for ln in current["lines"]:
+            if (ln["category"] or "Other") != shelf:
+                continue
+            a, b = st.columns([3, 2])
+            a.markdown(f"{ln['name']} ({ln['unit'] or ''})" + (f"  ✓ {ln['counted']}" if ln.get("counted") is not None else ""))
+            b.number_input("Counted", min_value=0.0, value=None, step=0.1, key=f"{no}_{ln['ingredient_id']}",
+                           label_visibility="collapsed", placeholder="count")
+        st.button("Save counts", key=f"{no}_save", on_click=count_save, args=(no,), type="primary")
+        if allowed("inventory.approve"):
+            review = inv.review_count(db, no)
+            st.subheader("Manager review")
+            a, b, c = st.columns(3)
+            a.metric("Counted", review["counted"])
+            b.metric("Differences", review["differences"])
+            c.metric("Net value (PKR)", f"{review['net_value']:,}")
+            if review["rows"]:
+                st.dataframe([{"Ingredient": r["name"], "Expected": r["expected"], "Counted": r["counted"],
+                               "Difference": r["difference"], "Unit": r["unit"], "Value (PKR)": r["value"]}
+                              for r in review["rows"]], hide_index=True)
+            st.caption("Approving sets each counted item to the counted amount. Items nobody counted stay as they are.")
+            approval_fields(f"{no}_ap", "inventory.approve")
+            x, y = st.columns(2)
+            x.button("Approve and update stock", key=f"{no}_finish", on_click=count_finish, args=(no,), type="primary")
+            y.button("Cancel count", key=f"{no}_cancel", on_click=count_cancel, args=(no,))
+        else:
+            st.caption("When everything is counted, ask a manager to log in and approve on this screen.")
+    past = [c for c in inv.list_counts(db, branch_id, limit=10) if c["status"] != inv.COUNT_OPEN]
+    if past:
+        st.subheader("Past counts")
+        st.dataframe([{"Count": c["count_no"], "Date": c["business_date"], "What": c.get("category") or "All",
+                       "Status": c["status"].title(), "Approved by": c.get("approved_by") or "",
+                       "Net value (PKR)": c.get("net_value", "")} for c in past], hide_index=True)
+
+
 # ---------------------------------------------------------------- reports
 def _metric_row(totals: dict, labels: dict) -> None:
     shown = [(label, totals[key]) for key, label in labels.items() if key in totals]
@@ -821,6 +1197,12 @@ REPORT_METRICS = {
     "days": {"days": "Days closed", "net_sales": "Net sales", "over_short": "Over/short (sum)", "to_bank": "To bank",
              "days_not_balanced": "Days not balanced"},
     "staff": {"people": "People", "amount_taken": "Amount taken", "tips_taken": "Tips"},
+    "stock": {"items": "Ingredients", "value": "Stock value", "low": "Low", "out": "Out"},
+    "wastage": {"wastage_value": "Wastage (PKR)", "wastage_entries": "Wastage entries", "corrections_value": "Corrections (PKR)"},
+    "purchases": {"deliveries": "Deliveries", "value": "Bought (PKR)", "open_orders": "Open orders",
+                  "open_orders_value": "Still to arrive (PKR)"},
+    "usage": {"cost_of_sales": "Ingredients used (PKR)", "net_sales": "Net sales", "food_cost_percent": "Food cost %"},
+    "food_cost": {"dishes": "Dishes", "average_food_cost_percent": "Average food cost %", "above_35_percent": "Above 35%"},
 }
 
 
@@ -842,13 +1224,14 @@ def view_reports(db, branch_id, now) -> None:
     if name == "sales" and any(r["net_sales"] or r["refunds"] for r in rows):
         st.bar_chart({r["date"][5:]: r["net_sales"] for r in rows}, y_label="Net sales (PKR)", height=220)
     if rows:
-        st.dataframe(rows, hide_index=True, use_container_width=True)
+        st.dataframe(rows, hide_index=True)
         st.download_button("Download CSV", rpt.to_csv(rows), file_name=f"{name}_{result['from']}_{result['to']}.csv",
                            mime="text/csv", key="rep_csv")
     else:
         st.info("Nothing in these dates.")
     for extra, title in (("reasons", "Why orders were rejected or cancelled"), ("sources", "Where they came from"),
-                         ("by_approver", "Per approver")):
+                         ("by_approver", "Per approver"), ("by_reason", "Wastage by reason"),
+                         ("by_supplier", "Per supplier")):
         if result.get(extra):
             st.subheader(title)
             st.dataframe(result[extra], hide_index=True)
@@ -860,7 +1243,13 @@ def view_reports(db, branch_id, now) -> None:
                                 "Guests seated counts walk-ins too.",
                 "approvals": "Every discount and void with who did it and who approved it.",
                 "days": "Over/short = counted - expected cash at Close Day.",
-                "staff": "Payments taken and approvals from the bills; actions from the activity log."}[name])
+                "staff": "Payments taken and approvals from the bills; actions from the activity log.",
+                "stock": "Stock right now (the dates are not used). Value = on hand x current unit cost.",
+                "wastage": "Wastage, corrections and stock-count differences in the dates. Minus = stock lost.",
+                "purchases": "Deliveries booked in the dates, and what open purchase orders still have to bring.",
+                "usage": "Ingredients used by completed orders. Food cost % = ingredients used / net sales.",
+                "food_cost": "Recipe cost at today's stock prices vs. the selling price. The dates are not used. "
+                             "Restaurants usually aim for about 28-35%."}[name])
 
 
 def view_activity(db, branch_id, now) -> None:
@@ -879,7 +1268,7 @@ def view_activity(db, branch_id, now) -> None:
     st.caption(f"{len(rows)} entries · this branch plus logins and staff changes")
     if rows:
         st.dataframe([{"Time": r["at"][11:19], "Who": r["by"], "What": r["what"], "Number": r.get("ref") or "",
-                       "Details": r.get("detail") or ""} for r in rows], hide_index=True, use_container_width=True)
+                       "Details": r.get("detail") or ""} for r in rows], hide_index=True)
     else:
         st.info("Nothing logged for this choice.")
 
@@ -943,7 +1332,7 @@ def view_staff(db, branch_id, now) -> None:
                    "Active": "Yes" if u["active"] else "No",
                    "Last login": (u.get("last_login_at") or "")[:16].replace("T", " "),
                    "Locked until": (u["locked_until"][11:16] if u.get("locked_until") and u["locked_until"] > now.isoformat()
-                                    else "")} for u in users], hide_index=True, use_container_width=True)
+                                    else "")} for u in users], hide_index=True)
     roles = list(stf.ROLE_DEFAULTS)
     with st.expander("➕ Add a person"):
         a, b, c = st.columns(3)
@@ -971,7 +1360,7 @@ def view_staff(db, branch_id, now) -> None:
     st.subheader("Roles and permissions")
     role_list = stf.list_roles(db)
     st.dataframe([{"Permission": text, **{r["label"]: "✓" if p in r["permissions"] else "" for r in role_list}}
-                  for p, text in stf.PERMISSIONS.items()], hide_index=True, use_container_width=True)
+                  for p, text in stf.PERMISSIONS.items()], hide_index=True)
     with st.expander("Change what a role may do"):
         role = st.selectbox("Role", [r for r in roles if r != "admin"], key="role_pick")
         st.multiselect("Permissions", list(stf.PERMISSIONS), default=stf.role_permissions(db, role),
@@ -1008,6 +1397,7 @@ def render(db, branch_id, view) -> None:
 
 VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
+                       "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
@@ -1026,7 +1416,7 @@ with st.sidebar:
         st.stop()
     branch_name = st.selectbox("Branch", list(names), key="branch")
     st.session_state.branch_id = names[branch_name]
-    my_views = [v for v, perm in VIEWS.items() if allowed(perm)]
+    my_views = [v for v, perm in VIEWS.items() if any(allowed(p) for p in ((perm,) if isinstance(perm, str) else perm))]
     if not my_views:
         st.warning("Your role has no screens yet. Ask an admin.")
         st.stop()

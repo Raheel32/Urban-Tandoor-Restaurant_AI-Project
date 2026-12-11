@@ -33,6 +33,7 @@ from chatbot.clock import now_pkt
 from . import activity
 from . import config
 from .common import iso
+from .inventory import refresh_row
 from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
@@ -250,14 +251,17 @@ def _consume(db, order: dict, now: datetime) -> None:
     units = {i["_id"]: i.get("unit") for i in db["ingredients"].find(
         {"_id": {"$in": [r["ingredient_id"] for r in order.get("reserved_stock", [])]}}, {"unit": 1})}
     for r in order.get("reserved_stock", []):
-        db["branch_stock"].update_one({"_id": _stock_id(order["branch_id"], r["ingredient_id"])},
-                                      {"$inc": {"reserved": -r["qty"], "consumed": r["qty"], "on_hand": -r["qty"]}})
+        sid = _stock_id(order["branch_id"], r["ingredient_id"])
+        db["branch_stock"].update_one({"_id": sid}, {"$inc": {"reserved": -r["qty"], "consumed": r["qty"], "on_hand": -r["qty"]}})
+        cost = float((db["branch_stock"].find_one({"_id": sid}, {"unit_cost_pkr": 1}) or {}).get("unit_cost_pkr") or 0)
         movement_id = f"{order['order_no']}:{r['ingredient_id']}"
         db["stock_movements"].replace_one({"_id": movement_id}, {
             "_id": movement_id, "movement_id": movement_id, "movement_date": now.date().isoformat(),
             "branch_id": order["branch_id"], "ingredient_id": r["ingredient_id"], "movement_type": "ORDER_CONSUMPTION",
             "qty_signed": -r["qty"], "unit": units.get(r["ingredient_id"]), "reference": order["order_no"],
-            "reason": "Order completed", "data_type": "LIVE", "created_at": iso(now), "updated_at": iso(now)}, upsert=True)
+            "reason": "Order completed", "data_type": "LIVE", "unit_cost_pkr": cost, "value_pkr": round(-r["qty"] * cost, 2),
+            "created_at": iso(now), "updated_at": iso(now)}, upsert=True)
+        refresh_row(db, sid)                                   # keep status / value / suggested-buy in step (inventory.py)
 
 
 # ------------------------------------------------------------------ order numbers

@@ -7,6 +7,7 @@ from ..availability import branch_availability
 from ..db import get_db
 from ..embeddings import get_embedder, sync_documents
 from ..search import search_documents
+from .auth import need
 
 router = APIRouter()
 
@@ -53,7 +54,7 @@ def availability(branch_id: str, menu_id: str | None = None, db: Database = Depe
 
 
 @router.post("/admin/reindex", tags=["Admin"], summary="Re-embed changed documents now (force=true re-embeds all)")
-def reindex(force: bool = False, db: Database = Depends(get_db)):
+def reindex(force: bool = False, db: Database = Depends(get_db), _: dict = Depends(need("catalog.edit"))):
     return sync_documents(db, get_embedder(), force=force)
 
 
