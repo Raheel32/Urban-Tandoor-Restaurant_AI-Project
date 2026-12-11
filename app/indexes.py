@@ -58,7 +58,7 @@ def ensure_billing_indexes(db) -> None:
 
 
 def ensure_staff_indexes(db) -> None:
-    """Staff accounts, API login tokens (deleted by MongoDB when they expire) and the activity log. See STAFF.md."""
+    """Staff accounts, API login tokens (deleted by MongoDB when they expire) and the activity log. See docs/STAFF.md."""
     from .staff import ensure_roles
     db["staff_users"].create_index([("name_key", ASCENDING), ("active", ASCENDING)])
     db["staff_sessions"].create_index("expires_at", expireAfterSeconds=0)

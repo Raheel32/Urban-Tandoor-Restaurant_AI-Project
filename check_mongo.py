@@ -82,7 +82,7 @@ def main() -> int:
         client["urban_tandoor"]["chat_sessions"].count_documents({})
         print("Can read urban_tandoor.chat_sessions (needed for saved chats).")
     except OperationFailure:
-        print("Cannot access urban_tandoor.chat_sessions. Saved chats need 'readWrite' on that collection (see DEPLOY.md).")
+        print("Cannot access urban_tandoor.chat_sessions. Saved chats need 'readWrite' on that collection (see docs/DEPLOY.md).")
 
     if input("\nPrint the correctly encoded MONGODB_URI line for your .env? (y/N): ").strip().lower() == "y":
         print("\nPaste this line into .env (it contains your password; do not share it):\n")

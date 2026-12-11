@@ -11,9 +11,11 @@ if it fails we only note it in the server log.
 Logs are append-only from the app's point of view: there is no screen or endpoint that edits or deletes them.
 """
 import logging
+import re
 from datetime import datetime
 
 from chatbot.clock import now_pkt
+from .common import clean
 
 ACTIVITY = "activity_log"
 
@@ -29,16 +31,11 @@ ACTION_TEXT = {
 }
 
 
-def _clean(text, limit: int) -> str | None:
-    value = " ".join(str(text if text is not None else "").split())[:limit]
-    return value or None
-
-
 def log(db, action: str, *, by=None, branch_id=None, ref=None, detail=None, now: datetime | None = None) -> None:
     try:
         db[ACTIVITY].insert_one({"at": (now or now_pkt()).isoformat(timespec="seconds"), "action": action,
-                                 "by": _clean(by, 60) or "system", "branch_id": branch_id, "ref": _clean(ref, 60),
-                                 "detail": _clean(detail, 300)})
+                                 "by": clean(by, 60) or "system", "branch_id": branch_id, "ref": clean(ref, 60) or None,
+                                 "detail": clean(detail, 300) or None})
     except Exception:                                  # never fail the real change because the log could not be written
         logging.getLogger(__name__).exception("Could not write activity %s %s", action, ref)
 
@@ -65,5 +62,4 @@ def search(db, *, branch_id=None, action=None, by=None, ref=None, date_from=None
 
 
 def _escape(text) -> str:
-    import re
     return re.escape(str(text).strip()[:60])

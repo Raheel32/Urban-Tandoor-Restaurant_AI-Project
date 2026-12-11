@@ -6,7 +6,7 @@
     GET  /orders/{order_no}              one order, with its status history
     POST /orders/{order_no}/status       move it along: {"status": "CONFIRMED", "by": "Sana", "reason": "..."}
 
-Who may call it (see app/routers/auth.py and STAFF.md): a logged-in staff member (Authorization: Bearer <token>) whose role
+Who may call it (see app/routers/auth.py and docs/STAFF.md): a logged-in staff member (Authorization: Bearer <token>) whose role
 has the right permission, or the back office with  X-Staff-Key: <STAFF_API_KEY>. Until the first staff account exists the
 API is open (or needs only X-Staff-Key when STAFF_API_KEY is set), as in Phase 1.
 

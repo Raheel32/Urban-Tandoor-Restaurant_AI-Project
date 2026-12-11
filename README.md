@@ -1,6 +1,22 @@
-# Urban Tandoor – MongoDB + Embeddings + FastAPI
+# Urban Tandoor – AI restaurant system (MongoDB + Gemini + FastAPI + Streamlit)
 
-Loads the two JSON files (menu catalog + two-branch inventory) into **MongoDB Atlas** as embedded
+![Urban Tandoor](assets/urban-tandoor-ai-dining-experience.png)
+
+A customer **AI chat assistant** that answers menu questions, takes orders and books tables, a **staff app** for the
+kitchen, floor, bills and Day Close (with logins, roles and reports), and a **FastAPI** backend, all on **MongoDB Atlas**.
+
+| Guide | What it covers |
+|---|---|
+| this README | setup, the data, the API, MongoDB concepts |
+| [docs/CHATBOT.md](docs/CHATBOT.md) | the customer chat assistant |
+| [docs/ORDERS.md](docs/ORDERS.md) | orders: pickup, dine-in, delivery, kitchen |
+| [docs/RESERVATIONS.md](docs/RESERVATIONS.md) | tables, bookings, walk-ins, the floor |
+| [docs/BILLING.md](docs/BILLING.md) | bills, discounts, tips, split payments, voids, Day Close |
+| [docs/STAFF.md](docs/STAFF.md) | staff logins, roles, approvals, activity log, reports |
+| [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
+
+The data pipeline at the heart of it loads the two JSON files (menu catalog + two-branch inventory) into **MongoDB Atlas** as embedded
 documents, creates **Gemini embeddings** for semantic search, and exposes **CRUD for every collection**
 through **FastAPI**.
 
@@ -58,12 +74,12 @@ Open **http://127.0.0.1:8000/docs**. Every endpoint can be tried from the browse
 | `branch_stock` | 120 | `_id` = `BRANCH_ID:INGREDIENT_ID` |
 | `stock_movements` | 8 | |
 | `allergen_guide`, `service_rules` | 8, 7 | |
-| `orders` | – | real orders from the chat, the staff app or the API (see **ORDERS.md**) |
+| `orders` | – | real orders from the chat, the staff app or the API (see **docs/ORDERS.md**) |
 | `counters` | – | the next order / booking number per year (`ORD-2026-000001`, `RES-2026-000001`) |
-| `tables` | 42 | created once from the branch data (PECHS 18, Gulshan 24); staff can edit them (see **RESERVATIONS.md**) |
+| `tables` | 42 | created once from the branch data (PECHS 18, Gulshan 24); staff can edit them (see **docs/RESERVATIONS.md**) |
 | `reservations` | – | table bookings and walk-ins |
 | `table_slots` | – | 15-minute locks that make double booking impossible |
-| `bills` | – | bills with discounts, payments, tips, refunds (see **BILLING.md**) |
+| `bills` | – | bills with discounts, payments, tips, refunds (see **docs/BILLING.md**) |
 | `day_sessions`, `day_locks`, `cash_moves` | – | Start Day / Close Day per branch, the one-open-day lock, cash in and out |
 | `documents` | 199 | text + 768-number embedding for semantic search |
 | `ingest_runs` | – | one row per ingest: when, result, stats |
@@ -181,18 +197,18 @@ ingest again, the file's version wins for documents that exist in the file.
 ---------------------------------------------------------------------------------------------------
 
 ## 5b. Chatbot, orders and the staff app
-A customer chat assistant (Streamlit + Gemini, with a cart that becomes a real order) is built on top of this data. See **CHATBOT.md**:
-`streamlit run streamlit_app.py`. Chats have session IDs and are saved for 24 hours (CHATBOT.md section 5b). To put it online (Streamlit Community Cloud), see **DEPLOY.md**.
+A customer chat assistant (Streamlit + Gemini, with a cart that becomes a real order) is built on top of this data. See **docs/CHATBOT.md**:
+`streamlit run streamlit_app.py`. Chats have session IDs and are saved for 24 hours (docs/CHATBOT.md section 5b). To put it online (Streamlit Community Cloud), see **docs/DEPLOY.md**.
 
 **Orders (pickup, dine-in, delivery)** and the **staff app** (`streamlit run staff_app.py --server.port 8502`: accept, kitchen,
-pickup & delivery) are explained step by step in **ORDERS.md**. The `/orders` API uses the same rules.
+pickup & delivery) are explained step by step in **docs/ORDERS.md**. The `/orders` API uses the same rules.
 
-**Table bookings, walk-ins and the Floor / Reservations screens** are explained in **RESERVATIONS.md** (`/tables`, `/reservations`).
+**Table bookings, walk-ins and the Floor / Reservations screens** are explained in **docs/RESERVATIONS.md** (`/tables`, `/reservations`).
 
-**Bills, discounts, tips, split payments, voids, receipts and Day Close** are explained in **BILLING.md** (`/bills`, `/days`).
+**Bills, discounts, tips, split payments, voids, receipts and Day Close** are explained in **docs/BILLING.md** (`/bills`, `/days`).
 
 **Staff logins (username + PIN), roles and permissions, manager approvals, the activity log and reports** are explained in
-**STAFF.md** (`/auth`, `/staff`, `/activity`, `/reports`). The first time you open the staff app it asks you to create the admin.
+**docs/STAFF.md** (`/auth`, `/staff`, `/activity`, `/reports`). The first time you open the staff app it asks you to create the admin.
 
 ## 6. Project layout
 ```
@@ -208,23 +224,27 @@ app/
   indexes.py       regular indexes + Atlas vector index
   routers/crud.py  one factory = CRUD for all 10 collections     <- add a CrudConfig to add a collection
   routers/extras.py  /search  /availability  /admin/reindex  /health
-  orders.py        ALL order rules: checking, pricing, stock reservation, numbers, statuses   -> see ORDERS.md
+  orders.py        ALL order rules: checking, pricing, stock reservation, numbers, statuses   -> see docs/ORDERS.md
   routers/orders.py  /orders  (place, list, get, change status)
-  reservations.py  ALL booking rules: tables, availability, slot locks, no-shows, floor   -> see RESERVATIONS.md
+  reservations.py  ALL booking rules: tables, availability, slot locks, no-shows, floor   -> see docs/RESERVATIONS.md
   routers/reservations.py  /tables  /reservations
   numbering.py     ORD-/RES-/BILL-/DAY- numbers that never repeat
-  bills.py         ALL bill rules: discounts, payments, tips, split, void, receipt   -> see BILLING.md
+  bills.py         ALL bill rules: discounts, payments, tips, split, void, receipt   -> see docs/BILLING.md
   days.py          Start Day, cash in/out, blind Close Day
   money.py         Decimal money, exact splits, approvals
   routers/billing.py  /bills  /days
-  staff.py         staff accounts, PIN hashing, lockout, roles/permissions, approvals, API tokens   -> see STAFF.md
+  staff.py         staff accounts, PIN hashing, lockout, roles/permissions, approvals, API tokens   -> see docs/STAFF.md
   activity.py      the activity log (who did what, when)
   reports.py       sales, items, orders, bookings, discounts/voids, Day Close, staff (+ CSV)
   routers/auth.py  login dependencies; /auth  /staff  /activity
   routers/reports.py  /reports
   main.py          FastAPI app
+  common.py        tiny shared helpers (timestamps, text cleaning, branch lookup)
 data/json/         the two JSON files
-chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see CHATBOT.md
+chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see docs/CHATBOT.md
+docs/              the step-by-step guides
+assets/            pictures used by the README and guides
+check_mongo.py     python check_mongo.py : test your Atlas login (hidden password) and get a correctly encoded URI
 streamlit_app.py   the customer chat page
 staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
                    reports, activity, staff
@@ -241,13 +261,17 @@ They run against an in-memory MongoDB (mongomock) and the offline embedder, usin
 idempotency, bad-data rejection, every CRUD path, filters, the delete guard, live availability against the original
 snapshot values, search, background re-embedding, and orders (rules, stock reservation, numbering, statuses, the chat
 confirmation step, the customer page and the staff app), and table bookings (slot locks, joined tables, no-shows,
-walk-ins, the floor), and billing (discounts, payments, splits, voids, Day Close).
+walk-ins, the floor), billing (discounts, payments, splits, voids, Day Close) and staff logins (PINs, lockout, roles,
+approvals, the activity log, reports and the API permissions).
+
+They never read the business settings in your `.env` (grace period, stay times, tax, ...): `tests/conftest.py` fixes them
+at their defaults, so the tests give the same result on every PC.
 
 ## 8. Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
 | `ServerSelectionTimeoutError` / `/health` fails | Your IP is not allowed in Atlas *Network Access*, or the URI is wrong |
-| `bad auth` / `Authentication failed` | Wrong user or password; URL-encode special characters in the password |
+| `bad auth` / `Authentication failed` | Wrong user or password; URL-encode special characters in the password (`python check_mongo.py` does it for you) |
 | `The DNS query name does not exist` / SRV error | Copy the `mongodb+srv://` string again; check VPN/DNS; make sure `dnspython` is installed |
 | `GEMINI_API_KEY is not set` | Fill `.env`, or use `EMBEDDING_PROVIDER=fake` while testing |
 | `/search` says `"engine": "python"` | Normal while the Atlas index builds (about a minute) or if it could not be created automatically |
@@ -264,4 +288,4 @@ walk-ins, the floor), and billing (discounts, payments, splits, voids, Day Close
 
 ## Persona and dish pictures
 The chat assistant speaks as a formal, concise concierge and shows a picture of each dish it mentions. Pictures are stored in MongoDB
-(`menu_images`). Create them with `python -m app.images ...` - full guide, costs and options in **IMAGES.md**.
+(`menu_images`). Create them with `python -m app.images ...` - full guide, costs and options in **docs/IMAGES.md**.

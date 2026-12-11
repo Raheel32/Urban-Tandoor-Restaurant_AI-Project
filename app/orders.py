@@ -9,7 +9,7 @@ disagree about what an order is allowed to be.
                                            order number        ├─reject──► REJECTED            └─► OUT_FOR_DELIVERY ─► COMPLETED
                                                                └─cancel──► CANCELLED                (delivery only)
 
-Design decisions (see ORDERS.md for the long version):
+Design decisions (see docs/ORDERS.md for the long version):
   * Prices, sizes, add-ons and stock are checked again HERE, through the same Cart rules the chatbot uses. Nothing the caller
     sends is trusted except ids and quantities.
   * Stock is RESERVED when the order is placed (service rule RULE007), released if it is rejected or cancelled, and
@@ -32,6 +32,7 @@ from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
 from . import activity
 from . import config
+from .common import iso
 from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
@@ -71,10 +72,6 @@ class OrderError(Exception):
 
 
 # ------------------------------------------------------------------ small helpers
-def _iso(dt: datetime) -> str:
-    return dt.isoformat(timespec="seconds")
-
-
 def normalize_phone(raw) -> str | None:
     """'0300-1234567' / '+92 300 1234567' -> '+923001234567'. None if it is not a Pakistani mobile number."""
     digits = re.sub(r"[\s\-()]", "", str(raw or ""))
@@ -260,7 +257,7 @@ def _consume(db, order: dict, now: datetime) -> None:
             "_id": movement_id, "movement_id": movement_id, "movement_date": now.date().isoformat(),
             "branch_id": order["branch_id"], "ingredient_id": r["ingredient_id"], "movement_type": "ORDER_CONSUMPTION",
             "qty_signed": -r["qty"], "unit": units.get(r["ingredient_id"]), "reference": order["order_no"],
-            "reason": "Order completed", "data_type": "LIVE", "created_at": _iso(now), "updated_at": _iso(now)}, upsert=True)
+            "reason": "Order completed", "data_type": "LIVE", "created_at": iso(now), "updated_at": iso(now)}, upsert=True)
 
 
 # ------------------------------------------------------------------ order numbers
@@ -282,14 +279,14 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     needs = draft.pop("_needs")
     reserved = _reserve(db, draft["branch_id"], needs)
     now = now_fn()
-    history = [{"status": PENDING, "at": _iso(now), "by": by, "note": f"placed via {source}"}]
+    history = [{"status": PENDING, "at": iso(now), "by": by, "note": f"placed via {source}"}]
     status = PENDING
     if config.ORDER_AUTO_ACCEPT:
         status = CONFIRMED
-        history.append({"status": CONFIRMED, "at": _iso(now), "by": "system", "note": "accepted automatically (ORDER_AUTO_ACCEPT)"})
+        history.append({"status": CONFIRMED, "at": iso(now), "by": "system", "note": "accepted automatically (ORDER_AUTO_ACCEPT)"})
     doc = {**draft, "status": status, "status_history": history, "reserved_stock": reserved, "stock_state": "reserved",
            "source": source, "session_id": session_id, "client_key": client_key,
-           "business_date": now.date().isoformat(), "created_at": _iso(now), "updated_at": _iso(now)}
+           "business_date": now.date().isoformat(), "created_at": iso(now), "updated_at": iso(now)}
     for key in ("session_id", "client_key"):              # leave these OUT when empty: the unique index skips missing keys
         if doc[key] is None:
             del doc[key]
@@ -336,12 +333,12 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
         raise OrderError(f"Please give a reason to mark the order {new_status.lower()}.")
 
     now = now_fn()
-    to_set = {"status": new_status, "updated_at": _iso(now)}
+    to_set = {"status": new_status, "updated_at": iso(now)}
     if new_status in (REJECTED, CANCELLED):
         to_set["stock_state"] = "released"
     if new_status == COMPLETED:
         to_set["stock_state"] = "consumed"
-    entry = {"status": new_status, "at": _iso(now), "by": " ".join(str(by or "staff").split())[:60]}
+    entry = {"status": new_status, "at": iso(now), "by": " ".join(str(by or "staff").split())[:60]}
     if reason:
         entry["note"] = reason
     result = db[ORDERS].update_one({"_id": order_no, "status": current},          # only if nobody changed it meanwhile

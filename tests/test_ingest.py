@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from app.ingest import ingest, upsert_collection
+from app.ingest import ingest
 from app.transform import build_collections
 
 

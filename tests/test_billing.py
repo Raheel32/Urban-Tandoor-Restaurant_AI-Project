@@ -1,5 +1,5 @@
 """Bills, payments, discounts, splits, voids (app/bills.py), Day Close (app/days.py), the /bills and /days API and the staff screens."""
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 import pytest
