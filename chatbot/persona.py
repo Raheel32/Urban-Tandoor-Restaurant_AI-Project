@@ -36,7 +36,7 @@ def greeting() -> str:
             f"deals and opening hours, {ordering}. English or Roman Urdu is welcome.")
 
 
-EXAMPLES = ["What is the price of chicken biryani?", "Chicken biryani mein kya kya hota hai?",
+EXAMPLES = ["Show me the menu", "What is the price of chicken biryani?", "Chicken biryani mein kya kya hota hai?",
             "Show me vegetarian dishes under 500", "What deals do you have?",
             "Add 2 chicken biryani to my cart", "I'd like to order for delivery", "Where is my order?",
             "Book a table for 4 tomorrow at 8 pm"]

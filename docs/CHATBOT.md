@@ -66,9 +66,10 @@ When your data improves (recipes linked, deals approved, allergens verified), re
 
 ## 4. Files
 ```
-streamlit_app.py       the chat page: chat, branch picker, live cart, "What I looked up" expander
+streamlit_app.py       the chat page: chat, picture cards (menu, order summary, receipt), branch picker, live cart
+chatbot/cards.py       which card goes under an answer, the menu per branch, checking saved cards
 chatbot/agent.py       system prompt + bounded tool loop + history trimming
-chatbot/tools.py       the 19 tools (+ their descriptions for the model)
+chatbot/tools.py       the 20 tools (+ their descriptions for the model), including show_menu
 chatbot/cart.py        cart + every ordering rule
 chatbot/catalog.py     cached data access + Roman-Urdu-friendly matching
 chatbot/sessions.py    session IDs + the saved-chat store (24 h expiry)
@@ -128,6 +129,26 @@ grounding, allergen, pricing and cart rules come first in the prompt and always 
 as cards under it. A dish is shown only if it was looked up in that turn AND its name is in the answer (`chatbot/gallery.py`), so the
 model cannot attach a wrong picture. Pictures live in the `menu_images` collection and are read-only for the chat app. How to create
 them: see **IMAGES.md**.
+
+## 5d. The menu and order pictures (picture cards)
+Three bigger cards appear under an answer when a tool did the matching thing in that turn (`chatbot/cards.py`):
+
+| Card | When | What the customer sees |
+|---|---|---|
+| **Menu** | the customer asks for the menu or a category ("show me the menu", "BBQ dikhao"): the model calls `show_menu` | category buttons; the dishes that can be ordered as picture cards with the branch's price, 🌱 Veg, "Only a few left", and an **＋ Add** button; dishes not orderable yet in a short "Coming soon" list |
+| **Order summary** | `review_order` succeeded | every dish with its picture, quantity and price, the total, "not sent yet: reply to confirm" |
+| **Receipt** | `place_order` returned an order number | order number, **live status** (read again each time, so it changes to Accepted, Ready ...), every dish with its picture, the total |
+
+How it works, in plain words:
+* **The tools decide, not the model.** A receipt only appears if `place_order` really returned an order number. Like the small
+  pictures, the model cannot add or fake a card.
+* **The model gets a short summary.** `show_menu` tells the model only the 8 categories with counts and lowest prices; the
+  page draws the 118 dishes. That keeps the answer short and the AI cost low.
+* **＋ Add needs no AI call.** It uses the same `add_to_cart` rules as the assistant (branch chosen, live stock), shows a
+  small "Added" message and updates the cart. Without a branch the buttons are off and the card asks for one.
+* **Cards are saved with the chat**, so the receipt and summary are still there after a refresh or a resumed session.
+  Only the newest menu is interactive; older menus shrink to one line, so a long chat stays fast.
+* A card problem never loses the answer: the text is shown and the error is only logged.
 
 ## 6. Concepts worth knowing
 * **Agent loop:** model → tool → result → model, repeated until it answers. We bound it (6 rounds) and run it ourselves so each step is visible
