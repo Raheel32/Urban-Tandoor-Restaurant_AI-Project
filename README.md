@@ -3,7 +3,7 @@
 ![Urban Tandoor](assets/urban-tandoor-ai-dining-experience.png)
 
 A customer **AI chat assistant** that answers menu questions, takes orders and books tables, a **staff app** for the
-kitchen, floor, bills and Day Close (with logins, roles and reports), and a **FastAPI** backend, all on **MongoDB Atlas**.
+kitchen, floor, bills, Day Close and stock (with logins, roles and reports), and a **FastAPI** backend, all on **MongoDB Atlas**.
 
 | Guide | What it covers |
 |---|---|
@@ -13,6 +13,7 @@ kitchen, floor, bills and Day Close (with logins, roles and reports), and a **Fa
 | [docs/RESERVATIONS.md](docs/RESERVATIONS.md) | tables, bookings, walk-ins, the floor |
 | [docs/BILLING.md](docs/BILLING.md) | bills, discounts, tips, split payments, voids, Day Close |
 | [docs/STAFF.md](docs/STAFF.md) | staff logins, roles, approvals, activity log, reports |
+| [docs/INVENTORY.md](docs/INVENTORY.md) | stock, wastage, deliveries, purchase orders, stock counts, food cost |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
 
@@ -144,10 +145,14 @@ Replace the JSON files in `data/json/` (names can change; files are recognised b
 | Option | Meaning |
 |---|---|
 | `--dry-run` | validate only |
-| `--prune` | also delete documents that are no longer in the files (**also deletes documents you created through the API**) |
+| `--prune` | also delete documents that are no longer in the files (**also deletes documents you created through the API**; never stock) |
 | `--force` | re-embed everything |
 | `--embed-only` | skip loading; only rebuild embeddings / vector index |
 | `--json-dir PATH` | read the files from another folder |
+| `--reset-stock` | throw away live stock levels and movements and load the JSON numbers again (asks you to type RESET) |
+
+**Stock is seed-only** (docs/INVENTORY.md section 1.7): once the app receives deliveries and counts stock, re-loading
+never changes stock levels or movement history. It only adds rows for new ingredients.
 
 Caution: the JSON files are the source of truth *for ingestion*. If you edited a document through the API and then
 ingest again, the file's version wins for documents that exist in the file.
@@ -238,6 +243,8 @@ app/
   reports.py       sales, items, orders, bookings, discounts/voids, Day Close, staff (+ CSV)
   routers/auth.py  login dependencies; /auth  /staff  /activity
   routers/reports.py  /reports
+  inventory.py     ALL stock rules: wastage, corrections, deliveries, purchase orders, blind counts   -> see docs/INVENTORY.md
+  routers/inventory.py  /inventory  /stock-counts  /purchase-orders
   main.py          FastAPI app
   common.py        tiny shared helpers (timestamps, text cleaning, branch lookup)
 data/json/         the two JSON files
@@ -248,7 +255,7 @@ check_mongo.py     python check_mongo.py : test your Atlas login (hidden passwor
 streamlit_app.py   the customer chat page
 staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
                    reports, activity, staff
-tests/             pytest -q  (356 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (383 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
@@ -262,7 +269,8 @@ idempotency, bad-data rejection, every CRUD path, filters, the delete guard, liv
 snapshot values, search, background re-embedding, and orders (rules, stock reservation, numbering, statuses, the chat
 confirmation step, the customer page and the staff app), and table bookings (slot locks, joined tables, no-shows,
 walk-ins, the floor), billing (discounts, payments, splits, voids, Day Close) and staff logins (PINs, lockout, roles,
-approvals, the activity log, reports and the API permissions).
+approvals, the activity log, reports and the API permissions) and inventory (wastage, deliveries, average cost,
+purchase orders, blind stock counts, seed-only re-loads, the inventory reports and screens).
 
 They never read the business settings in your `.env` (grace period, stay times, tax, ...): `tests/conftest.py` fixes them
 at their defaults, so the tests give the same result on every PC.

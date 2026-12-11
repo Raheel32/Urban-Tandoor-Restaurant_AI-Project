@@ -69,14 +69,24 @@ def ensure_staff_indexes(db) -> None:
     ensure_roles(db)
 
 
+def ensure_inventory_indexes(db) -> None:
+    """Stock history per branch/ingredient, deliveries, purchase orders and counts. See docs/INVENTORY.md."""
+    db["stock_movements"].create_index([("branch_id", ASCENDING), ("ingredient_id", ASCENDING), ("movement_date", ASCENDING)])
+    db["stock_movements"].create_index([("movement_type", ASCENDING), ("movement_date", ASCENDING)])
+    db["deliveries"].create_index([("branch_id", ASCENDING), ("business_date", ASCENDING)])
+    db["purchase_orders"].create_index([("branch_id", ASCENDING), ("status", ASCENDING)])
+    db["stock_counts"].create_index([("branch_id", ASCENDING), ("status", ASCENDING)])
+
+
 def ensure_service_setup(db) -> None:
-    """Everything live service needs: order, booking, billing and staff indexes, the roles, and the tables (created once
-    from branch data)."""
+    """Everything live service needs: order, booking, billing, staff and inventory indexes, the roles, and the tables
+    (created once from branch data)."""
     from .reservations import ensure_tables
     ensure_order_indexes(db)
     ensure_reservation_indexes(db)
     ensure_billing_indexes(db)
     ensure_staff_indexes(db)
+    ensure_inventory_indexes(db)
     ensure_tables(db)
 
 

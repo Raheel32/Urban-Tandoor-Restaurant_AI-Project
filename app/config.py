@@ -89,3 +89,6 @@ STAFF_LOCK_MINUTES = int(os.getenv("STAFF_LOCK_MINUTES", "15"))
 STAFF_TOKEN_HOURS = float(os.getenv("STAFF_TOKEN_HOURS", "8"))              # API login token lifetime (one shift)
 STAFF_PIN_ROUNDS = int(os.getenv("STAFF_PIN_ROUNDS", "200000"))             # PBKDF2 rounds: slower = harder to guess
 STAFF_IDLE_MINUTES = int(os.getenv("STAFF_IDLE_MINUTES", "30"))             # staff app logs out after this long unused (0 = never)
+
+# ---- inventory and purchasing (see docs/INVENTORY.md) ----
+INV_APPROVAL_PKR = float(os.getenv("INV_APPROVAL_PKR", "2000"))   # wastage / corrections worth more than this need a manager

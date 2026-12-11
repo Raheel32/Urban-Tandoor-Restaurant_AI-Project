@@ -8,6 +8,11 @@ Generic CRUD router. One function builds the same 6 endpoints for every collecti
   PATCH  /prefix/{id}       change only the fields you send (null removes a field)
   DELETE /prefix/{id}       delete            (204)
 
+Who may call it (Phase 5): reading needs any staff login, changing needs the permission `catalog.edit` (admin and
+manager by default). `branch_stock` and `stock_movements` are READ-ONLY here: stock changes only through /inventory,
+/stock-counts and /purchase-orders, so every change follows the rules and leaves a movement behind (docs/INVENTORY.md).
+Until the first staff account exists everything stays open, as before.
+
 NOTE: no `from __future__ import annotations` in this file on purpose - FastAPI needs real type objects
 for the request/response models that are created inside the factory function.
 """
@@ -25,6 +30,7 @@ from .. import config
 from ..db import get_db
 from ..embeddings import reindex_in_background
 from ..schemas import COLLECTIONS, make_patch_model
+from .auth import current_staff, need
 
 
 @dataclass(frozen=True)
@@ -36,6 +42,7 @@ class CrudConfig:
     search_field: str | None = None                  # field searched by ?q= (case-insensitive "contains")
     reindex: bool = False                            # does a change here affect the embedded documents?
     used_by: tuple = ()                              # ((collection, field path), ...) that reference this id
+    read_only: bool = False                          # True: only GET (the data has its own service with rules)
 
 
 CONFIGS = [
@@ -56,10 +63,10 @@ CONFIGS = [
                used_by=(("menu_items", "branches.branch_id"), ("branch_stock", "branch_id"),
                         ("stock_movements", "branch_id"))),
     CrudConfig("branch_stock", "/branch-stock", "Branch stock",
-               {"branch_id": "branch_id", "ingredient_id": "ingredient_id", "stock_status": "stock_status"}),
+               {"branch_id": "branch_id", "ingredient_id": "ingredient_id", "stock_status": "stock_status"}, read_only=True),
     CrudConfig("stock_movements", "/stock-movements", "Stock movements",
                {"branch_id": "branch_id", "ingredient_id": "ingredient_id", "movement_type": "movement_type",
-                "movement_date": "movement_date"}),
+                "movement_date": "movement_date"}, read_only=True),
     CrudConfig("allergen_guide", "/allergens", "Allergens", {}, "display_name", True),
     CrudConfig("service_rules", "/service-rules", "Service rules", {}, "rule_name", True),
 ]
@@ -78,7 +85,8 @@ def build_crud_router(cfg: CrudConfig) -> APIRouter:
     Model = coll_def.model
     Patch = make_patch_model(coll_def)
     name = cfg.collection
-    router = APIRouter(prefix=cfg.prefix, tags=[cfg.tag])
+    router = APIRouter(prefix=cfg.prefix, tags=[cfg.tag], dependencies=[Depends(current_staff)])
+    editor = Depends(need("catalog.edit"))
     id_hint = ("Composite id: " + ":".join(coll_def.keys)) if len(coll_def.keys) > 1 else coll_def.keys[0]
 
     def _after_write(background: BackgroundTasks, db: Database):
@@ -91,7 +99,7 @@ def build_crud_router(cfg: CrudConfig) -> APIRouter:
     # ------------------------------------------------------------------ CREATE
     @router.post("", response_model=Model, response_model_exclude_none=True, status_code=201,
                  name=f"create_{name}", summary=f"Create ({id_hint})")
-    def create(item: Model, background: BackgroundTasks, db: Database = Depends(get_db)):
+    def create(item: Model, background: BackgroundTasks, db: Database = Depends(get_db), _: dict = editor):
         doc = item.model_dump(exclude_none=True)
         doc["_id"] = coll_def.make_id(doc)
         doc["created_at"] = doc["updated_at"] = _now()
@@ -130,7 +138,7 @@ def build_crud_router(cfg: CrudConfig) -> APIRouter:
     # ------------------------------------------------------------------ REPLACE
     @router.put("/{item_id}", response_model=Model, response_model_exclude_none=True, name=f"replace_{name}",
                 summary="Replace the whole document")
-    def replace(item_id: str, item: Model, background: BackgroundTasks, db: Database = Depends(get_db)):
+    def replace(item_id: str, item: Model, background: BackgroundTasks, db: Database = Depends(get_db), _: dict = editor):
         doc = item.model_dump(exclude_none=True)
         if coll_def.make_id(doc) != item_id:
             raise HTTPException(400, f"The id in the body ({coll_def.make_id(doc)}) does not match the URL ({item_id})")
@@ -148,7 +156,7 @@ def build_crud_router(cfg: CrudConfig) -> APIRouter:
     # ------------------------------------------------------------------ PARTIAL UPDATE
     @router.patch("/{item_id}", response_model=Model, response_model_exclude_none=True, name=f"update_{name}",
                   summary="Change only the fields you send (null removes a field; lists are replaced whole)")
-    def update(item_id: str, changes: Patch, background: BackgroundTasks, db: Database = Depends(get_db)):
+    def update(item_id: str, changes: Patch, background: BackgroundTasks, db: Database = Depends(get_db), _: dict = editor):
         data = changes.model_dump(exclude_unset=True)
         if not data:
             raise HTTPException(400, "Send at least one field to change")
@@ -176,7 +184,7 @@ def build_crud_router(cfg: CrudConfig) -> APIRouter:
 
     # ------------------------------------------------------------------ DELETE
     @router.delete("/{item_id}", status_code=204, name=f"delete_{name}", summary="Delete")
-    def delete(item_id: str, background: BackgroundTasks, db: Database = Depends(get_db)):
+    def delete(item_id: str, background: BackgroundTasks, db: Database = Depends(get_db), _: dict = editor):
         # MongoDB has no foreign keys, so we protect references ourselves.
         for other, path in cfg.used_by:
             if db[other].find_one({path: item_id}, {"_id": 1}):
@@ -186,6 +194,8 @@ def build_crud_router(cfg: CrudConfig) -> APIRouter:
         _after_write(background, db)
         return Response(status_code=204)
 
+    if cfg.read_only:                                   # keep only the GET endpoints
+        router.routes[:] = [r for r in router.routes if set(getattr(r, "methods", ())) <= {"GET", "HEAD"}]
     return router
 
 

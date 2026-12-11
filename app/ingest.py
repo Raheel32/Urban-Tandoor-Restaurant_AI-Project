@@ -4,8 +4,12 @@ INGEST command:  python -m app.ingest [options]
   JSON files -> transform to documents -> validate -> upsert into MongoDB -> indexes -> embeddings
 
 Idempotent: running it twice changes nothing the second time (documents are compared before writing).
-The JSON files are the source of truth for ingestion: documents edited through the API are overwritten
-by the file's version if they differ (use --embed-only to skip loading).
+The JSON files are the source of truth for the MENU side (items, prices, recipes, deals, ingredients, suppliers ...):
+documents edited through the API are overwritten by the file's version if they differ (use --embed-only to skip loading).
+
+STOCK is different (Phase 5, docs/INVENTORY.md). Once the app receives deliveries, records wastage and counts stock, the
+database is the truth and the JSON is only an old snapshot. So `branch_stock` and `stock_movements` are SEED-ONLY:
+new rows are added, existing rows are never changed or pruned. `--reset-stock` deliberately puts the JSON numbers back.
 """
 import argparse
 import json
@@ -22,6 +26,7 @@ from .transform import build_collections
 
 log = logging.getLogger("ingest")
 SIGNATURES = {"menu": "Menu_Items", "inventory": "Branch_Stock"}
+SEED_ONLY = ("branch_stock", "stock_movements")          # live data: add missing rows, never overwrite (see above)
 
 
 def load_workbooks(folder: Path):
@@ -46,8 +51,8 @@ def load_workbooks(folder: Path):
     return found["menu"][1], found["inventory"][1]
 
 
-def upsert_collection(coll, docs: list, prune: bool) -> dict:
-    """Insert new documents, replace changed ones, leave identical ones alone."""
+def upsert_collection(coll, docs: list, prune: bool, seed_only: bool = False) -> dict:
+    """Insert new documents, replace changed ones, leave identical ones alone. seed_only: insert new ones only."""
     ids = [d["_id"] for d in docs]
     existing = {d["_id"]: d for d in coll.find({"_id": {"$in": ids}})}
     new_docs, changed_docs = [], []
@@ -55,20 +60,20 @@ def upsert_collection(coll, docs: list, prune: bool) -> dict:
         old = existing.get(d["_id"])
         if old is None:
             new_docs.append(d)
-        elif old != d:
+        elif old != d and not seed_only:
             changed_docs.append(d)
     if new_docs:
         coll.insert_many(new_docs, ordered=False)          # one round trip for all new documents
     for d in changed_docs:                                  # changed documents are few; replace one by one
         coll.replace_one({"_id": d["_id"]}, d)
     inserted, updated = len(new_docs), len(changed_docs)
-    pruned = coll.delete_many({"_id": {"$nin": ids}}).deleted_count if prune else 0
+    pruned = coll.delete_many({"_id": {"$nin": ids}}).deleted_count if prune and not seed_only else 0
     return {"docs": len(docs), "inserted": inserted, "updated": updated,
             "unchanged": len(docs) - inserted - updated, "pruned": pruned}
 
 
 def ingest(db, menu: dict, inventory: dict, *, prune=False, dry_run=False, skip_embeddings=False,
-           force=False, vector_index=True) -> dict:
+           force=False, vector_index=True, reset_stock=False) -> dict:
     collections, errors = build_collections(menu, inventory)
     if errors:
         for e in errors[:25]:
@@ -83,7 +88,10 @@ def ingest(db, menu: dict, inventory: dict, *, prune=False, dry_run=False, skip_
     stats: dict = {"collections": {}}
     try:
         for name, docs in collections.items():
-            r = upsert_collection(db[name], docs, prune)
+            seed_only = name in SEED_ONLY and not reset_stock
+            if name in SEED_ONLY and reset_stock:
+                db[name].delete_many({})                  # start stock over from the JSON (asked for explicitly)
+            r = upsert_collection(db[name], docs, prune, seed_only=seed_only)
             stats["collections"][name] = r
             log.info("  %-16s docs=%-4d inserted=%-4d updated=%-4d unchanged=%-4d%s", name, r["docs"], r["inserted"],
                      r["updated"], r["unchanged"], f" pruned={r['pruned']}" if prune else "")
@@ -112,6 +120,8 @@ def main(argv=None) -> int:
     p.add_argument("--skip-embeddings", action="store_true")
     p.add_argument("--force", action="store_true", help="re-embed every document")
     p.add_argument("--embed-only", action="store_true", help="skip loading; only (re)build embeddings")
+    p.add_argument("--reset-stock", action="store_true",
+                   help="DANGER: throw away live stock levels and movements and load the JSON numbers again")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(message)s", datefmt="%H:%M:%S")
     try:
@@ -122,7 +132,11 @@ def main(argv=None) -> int:
                 print("Atlas vector index:", ensure_vector_index(db))
             return 0
         menu, inventory = load_workbooks(Path(a.json_dir))
-        ingest(db, menu, inventory, prune=a.prune, dry_run=a.dry_run, skip_embeddings=a.skip_embeddings, force=a.force)
+        if a.reset_stock and not a.dry_run and input("This deletes every live stock level and stock movement. Type RESET: ") != "RESET":
+            log.error("Stopped: nothing was changed.")
+            return 1
+        ingest(db, menu, inventory, prune=a.prune, dry_run=a.dry_run, skip_embeddings=a.skip_embeddings, force=a.force,
+               reset_stock=a.reset_stock)
         log.info("Done.")
         return 0
     except Exception as exc:

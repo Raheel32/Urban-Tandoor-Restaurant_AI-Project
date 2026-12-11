@@ -28,6 +28,11 @@ ACTION_TEXT = {
     "staff.login": "Logged in", "staff.logout": "Logged out", "staff.login_failed": "Login failed",
     "staff.approval_failed": "Approval PIN wrong", "staff.user_created": "Staff added", "staff.user_changed": "Staff changed",
     "staff.pin_reset": "PIN reset", "staff.pin_changed": "PIN changed", "staff.role_changed": "Role permissions changed",
+    "inventory.received": "Delivery received", "inventory.wastage": "Wastage", "inventory.adjusted": "Stock corrected",
+    "inventory.count_started": "Stock count started", "inventory.count_finished": "Stock count approved",
+    "inventory.count_cancelled": "Stock count cancelled", "po.created": "Purchase order made",
+    "po.approved": "Purchase order approved", "po.sent": "Purchase order sent", "po.received": "Purchase order delivery",
+    "po.closed": "Purchase order closed", "po.cancelled": "Purchase order cancelled",
 }
 
 

@@ -65,18 +65,15 @@ def test_every_collection_lists_all_documents(client, prefix, count):
     assert r.status_code == 200 and len(r.json()) == count
 
 
-def test_branch_stock_composite_id(client):
+def test_branch_stock_composite_id_and_read_only(client):
     r = client.get("/branch-stock/UTG-KHI-001:ING001")
     assert r.status_code == 200 and r.json()["ingredient_id"] == "ING001"
-    r = client.patch("/branch-stock/UTG-KHI-001:ING001", json={"available": 12.5, "stock_status": "REORDER"})
-    assert r.json()["available"] == 12.5
     low = client.get("/branch-stock?stock_status=REORDER&branch_id=UTG-KHI-001").json()
-    assert any(s["ingredient_id"] == "ING001" for s in low)
-    # create a new stock row
-    body = {"branch_id": "UTG-KHI-001", "ingredient_id": "ING002", "available": 1}
-    assert client.post("/branch-stock", json=body).status_code == 409        # already exists
-    assert client.put("/branch-stock/UTG-KHI-001:ING001", json={"branch_id": "UTG-KHI-001", "ingredient_id": "ING001",
-                                                                "available": 5}).status_code == 200
+    assert low and all(s["stock_status"] == "REORDER" for s in low)
+    # stock changes only through /inventory (with rules and a movement), never by editing the row
+    assert client.patch("/branch-stock/UTG-KHI-001:ING001", json={"available": 12.5}).status_code == 405
+    assert client.post("/branch-stock", json={"branch_id": "UTG-KHI-001", "ingredient_id": "ING002"}).status_code == 405
+    assert client.delete("/stock-movements/MOV0001").status_code == 405
 
 
 def test_cannot_delete_something_that_is_still_referenced(client):
@@ -103,7 +100,10 @@ def test_availability_reacts_to_stock_changes(client):
     row = next(r for r in client.get("/availability/UTG-KHI-001").json() if r.get("live_max_portions"))
     item = client.get(f"/menu-items/{row['menu_id']}").json()
     ing = item["recipe"][0]["ingredient_id"]
-    client.patch(f"/branch-stock/UTG-KHI-001:{ing}", json={"available": 0})
+    free = client.get(f"/inventory/UTG-KHI-001?search={ing}").json()["rows"][0]["available"]
+    r = client.post("/inventory/UTG-KHI-001/adjustments", json={"ingredient_id": ing, "change": -free, "reason": "Stock missing",
+                                                                 "approved_by": "Test Manager"})
+    assert r.status_code == 201, r.text
     after = client.get(f"/availability/UTG-KHI-001?menu_id={row['menu_id']}").json()[0]
     assert after["live_max_portions"] == 0 and after["availability"] in ("OUT_OF_STOCK", "DISABLED")
 

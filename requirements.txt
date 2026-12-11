@@ -1,6 +1,6 @@
 # Runtime dependencies of the Streamlit chat app. Streamlit Community Cloud installs THIS file,
 # so it is deliberately small (fast, reliable deploys). For the API, ingest job and tests use requirements-dev.txt.
-streamlit>=1.40
+streamlit>=1.43            # tables fill the width by default from 1.43
 pymongo>=4.10
 dnspython>=2.6          # needed for mongodb+srv:// connection strings (Atlas)
 numpy>=1.26
