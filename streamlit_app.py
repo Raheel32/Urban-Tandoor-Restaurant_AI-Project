@@ -28,7 +28,7 @@ except Exception:                                   # no secrets configured (nor
 from app import config as app_config                # noqa: E402  (must come after the secrets are loaded)
 from app import orders as order_service             # noqa: E402
 from app import reservations as booking_service     # noqa: E402
-from chatbot import factory, gallery, health, memory, persona   # noqa: E402
+from chatbot import cards, factory, gallery, health, memory, persona   # noqa: E402
 from chatbot.imagestore import ImageStore            # noqa: E402
 from chatbot.cart import CartError                  # noqa: E402
 from chatbot.sessions import clean_session_id, new_session_id   # noqa: E402
@@ -59,7 +59,8 @@ def banner(kind: str, text: str) -> None:
 
 def messages_from_agent(agent) -> list:
     shown = [{"role": "assistant", "content": GREETING, "tools": []}]
-    shown += [{"role": m["role"], "content": m["content"], "tools": []} for m in agent.transcript]
+    shown += [{"role": m["role"], "content": m["content"], "tools": [], **({"card": m["card"]} if m.get("card") else {})}
+              for m in agent.transcript]
     return shown
 
 
@@ -89,6 +90,114 @@ def adopt(start) -> None:
         banner("info", "Welcome back! Your chat and cart were restored.")
     for note in start.notices:
         banner("warning", note)
+
+
+# ---------------------------------------------------------------- picture cards under answers (chatbot/cards.py)
+def add_from_menu(menu_id: str, name: str) -> None:
+    """The menu card's Add button: same rules as when the assistant adds a dish (stock, branch), no AI call needed."""
+    ss = st.session_state
+    result = ss.agent.toolbox.call("add_to_cart", {"menu_id": menu_id, "quantity": 1})
+    if result.get("error"):
+        banner("warning", result["error"])
+    else:
+        st.toast(f"Added 1 × {name} · subtotal PKR {result['cart']['subtotal_pkr']:,}", icon="🛒")
+        save_session()
+
+
+def picture(menu_id: str | None, container, caption: str | None = None) -> None:
+    data = st.session_state.images.get(menu_id) if (SHOW_IMAGES and menu_id) else None
+    if data:
+        container.image(data, caption=caption, **WIDE)
+
+
+def render_menu(card: dict, key: str, live: bool) -> None:
+    """Category buttons, then that category's dishes as cards. Only the newest menu in the chat is interactive (and loads
+    pictures); older ones collapse to one line, so a long chat stays fast."""
+    if not live:
+        st.caption("📖 Menu shown here. Ask for the menu again to open it.")
+        return
+    agent = st.session_state.agent
+    sections = cards.menu_sections(agent.toolbox.catalog, agent.toolbox.db, agent.cart.branch_id)
+    if not sections:
+        return
+    names = [s["category"] for s in sections]
+    if not agent.cart.branch_id:
+        st.info("Choose your branch in the sidebar to see its prices and use the Add buttons.")
+    chosen = st.pills("Category", names, default=card.get("category") if card.get("category") in names else names[0],
+                      key=f"{key}_cat", label_visibility="collapsed") or names[0]
+    section = next(s for s in sections if s["category"] == chosen)
+    if section["description"]:
+        st.caption(section["description"])
+    shown = [d for d in section["items"] if d["status"] not in ("DISABLED", "NOT_HERE")]
+    later = [d for d in section["items"] if d["status"] in ("DISABLED", "NOT_HERE")]
+    if not shown:
+        st.caption("Nothing in this category can be ordered here yet.")
+    for start in range(0, len(shown), 3):
+        cols = st.columns(3)
+        for col, dish in zip(cols, shown[start:start + 3]):
+            with col.container(border=True):
+                picture(dish["menu_id"], st)
+                tags = " · ".join(t for t in ("🌱 Veg" if dish["veg"] else None, dish["note"]) if t)
+                st.markdown(f"**{dish['name']}**  \nPKR {dish['price_pkr']:,.0f}" + (f"  \n{tags}" if tags else ""))
+                if dish["description"]:
+                    st.caption(dish["description"])
+                st.button("＋ Add", key=f"{key}_add_{dish['menu_id']}", on_click=add_from_menu,
+                          args=(dish["menu_id"], dish["name"]), disabled=not dish["can_add"], **WIDE)
+    if later:                                           # on the menu, not orderable here yet: a short list, no pictures
+        with st.expander(f"Coming soon ({len(later)})"):
+            st.markdown("  \n".join(f"{d['name']} · PKR {d['price_pkr']:,.0f}" + (" · 🌱" if d["veg"] else "")
+                                    + (f" · {d['note']}" if d["status"] == "NOT_HERE" else "") for d in later))
+
+
+def render_lines(lines: list) -> None:
+    for ln in lines:
+        pic, text, price = st.columns([1, 4, 2])
+        picture(ln.get("menu_id"), pic)
+        extras = f" + {', '.join(ln['add_ons'])}" if ln.get("add_ons") else ""
+        size = ln.get("size") or ""
+        size = "" if size.lower().startswith("regular") else f" · {size}"
+        text.markdown(f"**{ln['qty']} × {ln['item']}**{size}{extras}")
+        price.markdown(f"PKR {ln['line_total_pkr']:,.0f}")
+
+
+def render_review(card: dict) -> None:
+    with st.container(border=True):
+        st.markdown(f"**📝 Please check your order** · {card.get('order_type') or ''} · {card.get('branch') or ''}")
+        render_lines(card["lines"])
+        if card.get("delivery_fee_pkr") is not None:
+            st.caption(f"Delivery: PKR {card['delivery_fee_pkr']:,.0f}")
+        if card.get("total_pkr") is not None:
+            st.markdown(f"**Total: PKR {card['total_pkr']:,.0f}**  ·  not sent yet: reply to confirm")
+
+
+ORDER_BADGE = {"PENDING": "🟡", "CONFIRMED": "🟢", "READY": "✅", "OUT_FOR_DELIVERY": "🛵", "COMPLETED": "✅",
+               "REJECTED": "🔴", "CANCELLED": "⚪"}
+
+
+def render_order(card: dict) -> None:
+    """The receipt reads the order fresh each time, so its status stays current (Accepted, Ready ...)."""
+    agent = st.session_state.agent
+    try:
+        order = order_service.get_order(agent.toolbox.db, card["order_no"])
+    except Exception:
+        st.caption(f"Order {card['order_no']}")
+        return
+    view = order_service.customer_view(order)
+    with st.container(border=True):
+        st.markdown(f"**🧾 Order {view['order_no']}** · {view['type']} · {view['branch']}  \n"
+                    f"{ORDER_BADGE.get(view['status'], '')} {view['status_text']}")
+        render_lines(cards.order_lines(order))
+        if view.get("delivery_fee_pkr") is not None:
+            st.caption(f"Delivery: PKR {view['delivery_fee_pkr']:,.0f}")
+        st.markdown(f"**Total: PKR {view['total_pkr']:,.0f}**" + ("  ·  Paid" if view.get("paid") else ""))
+
+
+def render_card(card: dict, key: str, live_menu: bool) -> None:
+    try:
+        {"menu": lambda: render_menu(card, key, live_menu), "review": lambda: render_review(card),
+         "order": lambda: render_order(card)}[card["kind"]]()
+    except Exception:                                  # a card problem must never break the chat
+        log.exception("card failed: %s", card.get("kind"))
 
 
 # ---------------------------------------------------------------- optional access gate
@@ -210,13 +319,13 @@ if prompt:
     with st.spinner("Checking the menu…"):
         reply = agent.chat(prompt)
     pics = []
-    if SHOW_IMAGES and not reply.error:
+    if SHOW_IMAGES and not reply.error and not reply.card:        # a card already shows the dishes' pictures
         try:
             pics = gallery.pick_dishes(reply.tool_log, reply.text, has_picture=lambda m: st.session_state.images.get(m) is not None)
         except Exception:                                  # a picture problem must never lose the answer
             log.exception("picture selection failed")
     st.session_state.messages.append({"role": "assistant", "content": reply.text, "tools": reply.tool_log,
-                                      "seconds": reply.seconds, "pics": pics})
+                                      "seconds": reply.seconds, "pics": pics, **({"card": reply.card} if reply.card else {})})
     save_session()
 
 # ---------------------------------------------------------------- sidebar: branch, cart, session, helpers
@@ -312,9 +421,13 @@ st.caption("Demo data. Pictures are illustrative. Allergen and dietary informati
 for kind, text in st.session_state.pop("banners", []):
     getattr(st, kind)(text)
 st.session_state.banners = []
-for message in st.session_state.messages:
+last_menu = max((i for i, m in enumerate(st.session_state.messages) if (m.get("card") or {}).get("kind") == "menu"),
+                default=None)
+for index, message in enumerate(st.session_state.messages):
     with st.chat_message(message["role"], avatar=persona.AVATAR if message["role"] == "assistant" else persona.USER_AVATAR):
         st.markdown(message["content"])
+        if message.get("card"):
+            render_card(message["card"], f"card{index}", live_menu=index == last_menu)
         if message.get("pics"):
             cols = st.columns(max(len(message["pics"]), 3))
             for col, pic in zip(cols, message["pics"]):

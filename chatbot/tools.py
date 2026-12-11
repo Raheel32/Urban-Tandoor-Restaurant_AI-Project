@@ -19,6 +19,7 @@ from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
 from app.search import search_documents
+from . import cards
 from .cart import Cart, CartError, pkr
 from .catalog import Catalog, is_vegetarian_hint, keyword_score
 from .clock import now_pkt
@@ -56,6 +57,12 @@ TOOL_SPECS = [
          "menu_id": {"type": "string"},
          "branch": {"type": "string", "description": "Optional branch name or id; omit to check all branches"}},
          "required": ["menu_id"]}},
+    {"name": "show_menu",
+     "description": "Show the customer the MENU as picture cards with prices and Add buttons (the app draws them under your "
+                    "answer). Use when they ask for the menu, what you serve, the categories, or to see a whole category "
+                    "('show me your BBQ'). Do NOT use it to find one particular dish (use search_menu).",
+     "parameters": {"type": "object", "properties": {
+         "category": {"type": "string", "description": "Optional category to open first, e.g. BBQ, Pizza, Desserts"}}}},
     {"name": "get_deals",
      "description": "List combo / family deals with contents, deal price and what the same items cost separately. "
                     "All deals are currently DRAFTS (not confirmed) and cannot be added to the cart.",
@@ -365,6 +372,21 @@ class ToolBox:
             deals.append(entry)
         return {"deals": deals, "important": "All deals are DRAFT / not yet confirmed offers and cannot be ordered through "
                                              "this chat. Present them as planned deals and suggest asking the restaurant."}
+
+    def tool_show_menu(self, category: str | None = None) -> dict:
+        sections = cards.menu_sections(self.catalog, self.db, self.cart.branch_id)
+        chosen = cards.find_category(sections, category)
+        if category and chosen is None:
+            return {"error": f"There is no '{category}' category.",
+                    "categories": [s["category"] for s in sections]}
+        out = {"shown": True, "branch": self.cart.branch_name, "category": chosen, "categories": cards.menu_overview(sections),
+               "note": "The menu is now shown under your answer as picture cards with prices. Reply in one or two "
+                       "sentences (do not list the dishes): say they can tap a category and press Add, or tell you what "
+                       "they like."}
+        if not self.cart.branch_id:
+            out["branch_note"] = ("No branch chosen yet: prices shown are the standard prices and Add buttons are off. "
+                                  "Ask which branch they want.")
+        return out
 
     def tool_get_restaurant_info(self) -> dict:
         return {

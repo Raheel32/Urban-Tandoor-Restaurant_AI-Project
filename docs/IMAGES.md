@@ -66,7 +66,8 @@ Look at the preview before you show anyone: AI can draw the wrong dish or odd ga
 * A picture card appears under an answer only if the dish was **looked up in that turn and its name is in the answer**
   (`chatbot/gallery.py`). At most three. The model cannot attach a picture itself.
 * No picture stored, `SHOW_IMAGES=false`, or a database hiccup: the answer is shown normally without a card.
-* Pictures are shown for new answers; older messages restored from a saved session show text only.
+* The **menu card**, the **order summary** and the **receipt** show a picture for every dish (CHATBOT.md section 5d). These
+  cards are saved with the chat, so their pictures come back after a refresh; the small pictures under ordinary answers do not.
 
 ## 5. The persona
 `chatbot/persona.py`: a professional concierge - formal, precise, concise (one to three sentences), no emojis or exclamation

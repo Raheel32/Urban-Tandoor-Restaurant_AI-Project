@@ -254,7 +254,7 @@ class Cart:
     def summary(self) -> dict:
         return {
             "branch": self.branch_name,
-            "lines": [{"line_id": ln.line_id, "item": ln.item_name, "size": ln.variant_name,
+            "lines": [{"line_id": ln.line_id, "menu_id": ln.menu_id, "item": ln.item_name, "size": ln.variant_name,
                        "add_ons": [a["name"] for a in ln.addons], "qty": ln.qty,
                        "unit_price_pkr": pkr(ln.unit_total), "line_total_pkr": pkr(ln.line_total),
                        "notes": ln.notes} for ln in self.lines],
