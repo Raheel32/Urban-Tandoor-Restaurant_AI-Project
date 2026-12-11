@@ -18,6 +18,7 @@ from .routers.billing import bills_router, days_router
 from .routers.auth import activity_router, auth_router, staff_router
 from .routers.reports import router as reports_router
 from .routers.inventory import counts_router, po_router, router as inventory_router
+from .routers.assistant import router as assistant_router
 
 log = logging.getLogger("api")
 
@@ -38,6 +39,8 @@ CRUD API for the **Urban Tandoor** restaurant data stored in MongoDB.
   See docs/STAFF.md.
 * `/inventory` (stock, wastage, corrections, deliveries), `/stock-counts` (blind stock-take) and `/purchase-orders`
   (suggested orders, approve, send, receive). See docs/INVENTORY.md.
+* `/assistant/ask` answers managers' questions in plain English or Roman Urdu from the reports, stock and Day Close data
+  their role may see, and can prepare DRAFT purchase orders. See docs/ASSISTANT.md.
 """
 
 
@@ -69,6 +72,7 @@ app.include_router(reports_router)
 app.include_router(inventory_router)
 app.include_router(counts_router)
 app.include_router(po_router)
+app.include_router(assistant_router)
 
 
 @app.exception_handler(PyMongoError)

@@ -7,7 +7,9 @@ and to_csv(rows) turns any list of rows into a CSV file for Excel / Google Sheet
 
     sales(...)          per day: bills paid, cash / card / online, refunds, net sales, tips, discounts   (from bills)
     items(...)          best sellers: quantity, revenue, number of orders                               (from orders)
-    orders(...)         per order type: count, completed, rejected, cancelled, average value, prep time  (+ reasons, sources)
+    slow_items(...)     the dishes you can order that sold the LEAST (or nothing) in the dates, with when they last sold
+    orders(...)         per order type: count, completed, rejected, cancelled, average value, kitchen and delivery times
+    busy(...)           busiest hours of the day and days of the week: orders, sales and guests seated
     reservations(...)   per day: bookings, walk-ins, covers, no-shows, cancellations, no-show rate
     approvals(...)      every discount and void with who did it and who approved it (+ totals per approver)
     days(...)           Day Close history: expected vs counted cash, over/short, to bank
@@ -31,8 +33,10 @@ from chatbot.clock import now_pkt
 from .money import money, out
 
 METHODS = ("cash", "card", "online")
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 REPORTS = {
-    "sales": "Sales by day", "items": "Best-selling items", "orders": "Orders by type", "reservations": "Bookings and covers",
+    "sales": "Sales by day", "items": "Best-selling items", "slow_items": "Slow sellers", "orders": "Orders by type",
+    "busy": "Busiest hours and days", "reservations": "Bookings and covers",
     "approvals": "Discounts and voids", "days": "Day Close history", "staff": "Staff summary",
     "stock": "Stock value", "wastage": "Wastage and corrections", "purchases": "Purchases", "usage": "Ingredient usage",
     "food_cost": "Food cost per dish",
@@ -144,6 +148,36 @@ def items(db, *, branch_id=None, date_from=None, date_to=None, limit: int = 25, 
                        "different_items": len(found)}}
 
 
+def slow_items(db, *, branch_id=None, date_from=None, date_to=None, limit: int = 25, now_fn=now_pkt) -> dict:
+    """Dishes customers CAN order (active, switched on for the branch) that sold the least in the dates; zero sales first.
+    `last_sold` looks back further than the dates (up to a year) so you can tell "new and slow" from "nobody wants it"."""
+    start, end = period(date_from, date_to, now_fn)
+    sold: dict = defaultdict(lambda: {"qty": 0, "revenue": money(0)})
+    for o in _sold_orders(db, branch_id, start, end):
+        for ln in o["lines"]:
+            sold[ln.get("menu_id")]["qty"] += ln["qty"]
+            sold[ln.get("menu_id")]["revenue"] += money(ln.get("line_total_pkr", 0))
+    year_ago = (date.fromisoformat(end) - timedelta(days=365)).isoformat()
+    last: dict = {}
+    for o in _sold_orders(db, branch_id, year_ago, end):
+        for ln in o["lines"]:
+            last[ln.get("menu_id")] = max(last.get(ln.get("menu_id"), ""), o["business_date"])
+    rows = []
+    for item in db["menu_items"].find({"catalog_status": "Active"}).sort("_id"):
+        offers = [b for b in item.get("branches", []) if b.get("enabled_for_order") == "Yes"
+                  and (not branch_id or b["branch_id"] == branch_id)]
+        if not offers:
+            continue
+        s_ = sold.get(item["_id"], {"qty": 0, "revenue": money(0)})
+        rows.append({"dish": item["item_name"], "category": item.get("category") or "", "price": out(money(
+                     offers[0].get("price_pkr") or item.get("base_price_pkr") or 0)), "qty": s_["qty"],
+                     "revenue": out(s_["revenue"]), "last_sold": last.get(item["_id"]) or "not in the last year"})
+    rows.sort(key=lambda r: (r["qty"], r["revenue"], r["dish"]))
+    return {"from": start, "to": end, "rows": rows[:max(1, int(limit))],
+            "totals": {"dishes_on_menu": len(rows), "not_sold": sum(r["qty"] == 0 for r in rows),
+                       "sold_1_to_2": sum(0 < r["qty"] <= 2 for r in rows)}}
+
+
 def _minutes_between(history: list, first: str, then: str) -> float | None:
     a = next((h["at"] for h in history if h["status"] == first), None)
     b = next((h["at"] for h in history if h["status"] == then and a and h["at"] >= a), None)
@@ -161,6 +195,8 @@ def orders(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) 
         done = [o for o in group if o["status"] == "COMPLETED"]
         prep = [m for o in group if (m := _minutes_between(o.get("status_history", []), "CONFIRMED", "READY")) is not None]
         accept = [m for o in group if (m := _minutes_between(o.get("status_history", []), "PENDING", "CONFIRMED")) is not None]
+        road = [m for o in group if (m := _minutes_between(o.get("status_history", []), "OUT_FOR_DELIVERY", "COMPLETED"))
+                is not None]
         rows.append({"order_type": label, "orders": len(group), "completed": len(done),
                      "rejected": sum(o["status"] == "REJECTED" for o in group),
                      "cancelled": sum(o["status"] == "CANCELLED" for o in group),
@@ -168,7 +204,9 @@ def orders(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) 
                      "completed_sales": out(sum((money(o["total_pkr"]) for o in done), money(0))),
                      "average_order": out(sum((money(o["total_pkr"]) for o in done), money(0)) / len(done)) if done else 0,
                      "avg_accept_minutes": round(sum(accept) / len(accept), 1) if accept else None,
-                     "avg_prep_minutes": round(sum(prep) / len(prep), 1) if prep else None})
+                     "avg_prep_minutes": round(sum(prep) / len(prep), 1) if prep else None,
+                     "avg_delivery_minutes": round(sum(road) / len(road), 1) if road else None,
+                     "slowest_prep_minutes": round(max(prep), 1) if prep else None})
     reasons: dict = defaultdict(int)
     for o in found:
         if o["status"] in ("REJECTED", "CANCELLED"):
@@ -182,6 +220,46 @@ def orders(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) 
     return {"from": start, "to": end, "rows": rows, "totals": totals,
             "reasons": [{"status": s, "reason": r, "orders": n} for (s, r), n in sorted(reasons.items(), key=lambda x: -x[1])],
             "sources": [{"source": s, "orders": n} for s, n in sorted(sources.items(), key=lambda x: -x[1])]}
+
+
+def busy(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -> dict:
+    """When is the restaurant busiest? Orders PLACED per hour (by the time the customer placed them; rejected and cancelled
+    ones count too: that is demand), their completed sales, and guests seated per hour; then the same per weekday with an
+    average per day (a range with two Fridays divides Friday by two)."""
+    start, end = period(date_from, date_to, now_fn)
+    found = list(db["orders"].find(_branch({"business_date": {"$gte": start, "$lte": end}}, branch_id),
+                                   {"created_at": 1, "business_date": 1, "status": 1, "total_pkr": 1}))
+    guests = list(db["reservations"].find(_branch({"date": {"$gte": start, "$lte": end},
+                                                   "status": {"$in": ["SEATED", "COMPLETED"]}}, branch_id),
+                                          {"start": 1, "date": 1, "party_size": 1}))
+    hours: dict = defaultdict(lambda: {"orders": 0, "sales": money(0), "guests_seated": 0})
+    week: dict = defaultdict(lambda: {"orders": 0, "sales": money(0), "guests_seated": 0})
+    for o in found:
+        row_h, row_d = hours[int(o["created_at"][11:13])], week[date.fromisoformat(o["business_date"]).weekday()]
+        for row in (row_h, row_d):
+            row["orders"] += 1
+            if o["status"] == "COMPLETED":
+                row["sales"] += money(o.get("total_pkr", 0))
+    for r in guests:
+        hours[int(str(r["start"])[11:13])]["guests_seated"] += r["party_size"]
+        week[date.fromisoformat(r["date"]).weekday()]["guests_seated"] += r["party_size"]
+    rows = []
+    if hours:
+        for h in range(min(hours), max(hours) + 1):
+            v = hours.get(h, {"orders": 0, "sales": money(0), "guests_seated": 0})
+            rows.append({"hour": f"{h:02d}:00-{(h + 1) % 24:02d}:00", "orders": v["orders"], "sales": out(v["sales"]),
+                         "guests_seated": v["guests_seated"]})
+    count = defaultdict(int)
+    for d in _days(start, end):
+        count[date.fromisoformat(d).weekday()] += 1
+    by_weekday = [{"day": WEEKDAYS[w], "days_in_range": count[w], "orders": week[w]["orders"], "sales": out(week[w]["sales"]),
+                   "guests_seated": week[w]["guests_seated"], "orders_per_day": round(week[w]["orders"] / count[w], 1),
+                   "sales_per_day": out(week[w]["sales"] / count[w])} for w in range(7) if count[w]]
+    top_hour = max(rows, key=lambda r: (r["orders"] + r["guests_seated"], r["sales"])) if rows else None
+    top_day = max(by_weekday, key=lambda r: (r["orders_per_day"], r["sales_per_day"])) if found else None
+    totals = {"orders": len(found), "guests_seated": sum(r["party_size"] for r in guests),
+              "busiest_hour": top_hour["hour"] if top_hour else None, "busiest_day": top_day["day"] if top_day else None}
+    return {"from": start, "to": end, "rows": rows, "totals": totals, "by_weekday": by_weekday}
 
 
 # ---------------------------------------------------------------- reservations
@@ -406,8 +484,9 @@ def food_cost(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pk
     return {"from": start, "to": end, "rows": rows, "totals": totals}
 
 
-RUN = {"sales": sales, "items": items, "orders": orders, "reservations": reservations, "approvals": approvals, "days": days,
-       "staff": staff, "stock": stock, "wastage": wastage, "purchases": purchases, "usage": usage, "food_cost": food_cost}
+RUN = {"sales": sales, "items": items, "slow_items": slow_items, "orders": orders, "busy": busy, "reservations": reservations,
+       "approvals": approvals, "days": days, "staff": staff, "stock": stock, "wastage": wastage, "purchases": purchases,
+       "usage": usage, "food_cost": food_cost}
 
 
 def run(db, name: str, **filters) -> dict:
