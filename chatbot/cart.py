@@ -15,7 +15,7 @@ Rules enforced here:
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from app.availability import branch_stock, ingredient_needs, max_portions
+from app.availability import branch_stock, ingredient_needs
 from .clock import in_service_window, now_pkt
 
 MAX_QTY_PER_LINE = 20

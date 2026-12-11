@@ -20,6 +20,7 @@ import secrets
 from chatbot.clock import now_pkt
 from . import activity
 from . import config
+from .common import clean, iso
 from . import days as day_service
 from . import staff as staff_service
 from .money import ApprovalError, clean_reason, money, out, split_equal
@@ -38,14 +39,6 @@ class BillError(Exception):
     def __init__(self, message: str, status: int = 422):
         super().__init__(message)
         self.status = status
-
-
-def _iso(dt) -> str:
-    return dt.isoformat(timespec="seconds")
-
-
-def _clean(text, limit=60) -> str:
-    return " ".join(str(text or "").split())[:limit]
 
 
 # ------------------------------------------------------------------ amounts
@@ -132,9 +125,9 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
            "delivery_fee_note": ("Delivery charge not set up: agree it with the customer." if any(f is None for f in fees) else None),
            "tax_percent": config.TAX_PERCENT, "tax_label": config.TAX_LABEL if config.TAX_PERCENT is not None else None,
            "discount": None, "payments": [], "refunds": [], "status": UNPAID, "version": 1,
-           "status_history": [{"status": UNPAID, "at": _iso(now), "by": _clean(by) or "staff"}],
-           "business_date": now.date().isoformat(), "created_by": _clean(by) or "staff",
-           "created_at": _iso(now), "updated_at": _iso(now)}
+           "status_history": [{"status": UNPAID, "at": iso(now), "by": clean(by) or "staff"}],
+           "business_date": now.date().isoformat(), "created_by": clean(by) or "staff",
+           "created_at": iso(now), "updated_at": iso(now)}
     try:
         insert_numbered(db, BILLS, doc, counter="bills", prefix="BILL", year=now.year, number_field="bill_no",
                         error_cls=lambda msg: BillError(msg, 503))
@@ -182,7 +175,7 @@ def split(db, bill_no: str, parts: int) -> list:
 
 # ------------------------------------------------------------------ changing a bill (always conditional on the version)
 def _save(db, bill: dict, changes: dict, entry: dict | None, now) -> dict:
-    update = {"$set": {**changes, "updated_at": _iso(now)}, "$inc": {"version": 1}}
+    update = {"$set": {**changes, "updated_at": iso(now)}, "$inc": {"version": 1}}
     if entry:
         update["$push"] = {"status_history": entry}
     result = db[BILLS].update_one({"_id": bill["_id"], "version": bill["version"]}, update)
@@ -200,7 +193,7 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
     kind = str(kind or "").lower()
     now = now_fn()
     if kind == "none":
-        saved = _save(db, bill, {"discount": None}, {"status": UNPAID, "at": _iso(now), "by": _clean(by),
+        saved = _save(db, bill, {"discount": None}, {"status": UNPAID, "at": iso(now), "by": clean(by),
                                                      "note": "discount removed"}, now)
         activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], detail="removed", now=now)
         return _with_amounts(saved)
@@ -226,9 +219,9 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
             raise BillError(f"Discounts above {config.MAX_DISCOUNT_PERCENT:g}% of the food total are not allowed.")
         amount = v
     discount = {"type": kind, "value": out(v), "amount": out(amount), "reason": why, "approved_by": approver,
-                "approved_by_user": getattr(approved_by, "username", None), "by": _clean(by) or "staff", "at": _iso(now)}
+                "approved_by_user": getattr(approved_by, "username", None), "by": clean(by) or "staff", "at": iso(now)}
     saved = _save(db, bill, {"discount": discount},
-                  {"status": UNPAID, "at": _iso(now), "by": _clean(by), "note": f"discount {out(amount)} ({why}), approved by {approver}"},
+                  {"status": UNPAID, "at": iso(now), "by": clean(by), "note": f"discount {out(amount)} ({why}), approved by {approver}"},
                   now)
     activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
                  detail=f"PKR {out(amount):,} ({why}), approved by {approver}")
@@ -271,13 +264,13 @@ def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, receive
     n = len(bill.get("payments", [])) + 1
     payment = {"payment_id": f"{bill['_id']}-P{n}", "method": method, "amount": out(pay), "tip": out(tip_amount),
                "received": out(given) if given is not None else None, "change": out(change),
-               "reference": _clean(reference, 80) or None, "day_no": day["day_no"], "by": _clean(by) or "staff", "at": _iso(now)}
+               "reference": clean(reference, 80) or None, "day_no": day["day_no"], "by": clean(by) or "staff", "at": iso(now)}
     new_balance = a["balance"] - pay
     status = PAID if new_balance == 0 else PARTIALLY_PAID
     changes = {"payments": bill.get("payments", []) + [payment], "status": status}
     if status == PAID:
-        changes.update(paid_at=_iso(now), paid_day_no=day["day_no"])
-    saved = _save(db, bill, changes, {"status": status, "at": _iso(now), "by": _clean(by),
+        changes.update(paid_at=iso(now), paid_day_no=day["day_no"])
+    saved = _save(db, bill, changes, {"status": status, "at": iso(now), "by": clean(by),
                                       "note": f"{METHODS[method]} {out(pay)}" + (f" + tip {out(tip_amount)}" if tip_amount else "")},
                   now)
     if status == PAID:
@@ -309,11 +302,11 @@ def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, 
     day = day_service.require_open_day(db, bill["branch_id"]) if to_refund else day_service.current_day(db, bill["branch_id"])
     refunds = bill.get("refunds", []) + [
         {"payment_id": p["payment_id"], "method": p["method"], "amount": p["amount"], "tip": p.get("tip", 0),
-         "day_no": day["day_no"], "by": _clean(by) or "staff", "at": _iso(now)} for p in to_refund]
+         "day_no": day["day_no"], "by": clean(by) or "staff", "at": iso(now)} for p in to_refund]
     void = {"reason": why, "approved_by": approver, "approved_by_user": getattr(approved_by, "username", None),
-            "by": _clean(by) or "staff", "at": _iso(now), "day_no": day["day_no"] if day else None}
+            "by": clean(by) or "staff", "at": iso(now), "day_no": day["day_no"] if day else None}
     saved = _save(db, bill, {"status": VOID, "void": void, "refunds": refunds},
-                  {"status": VOID, "at": _iso(now), "by": _clean(by), "note": f"{why} (approved by {approver})"}, now)
+                  {"status": VOID, "at": iso(now), "by": clean(by), "note": f"{why} (approved by {approver})"}, now)
     db[ORDERS].update_many({"bill_no": saved["_id"]}, {"$unset": {"bill_no": "", "payment.bill_no": "", "payment.paid_with": ""},
                                                        "$set": {"payment.status": "unpaid"}})
     refunded_total = sum((money(r["amount"]) + money(r.get("tip", 0)) for r in refunds[len(bill.get("refunds", [])):]), money(0))

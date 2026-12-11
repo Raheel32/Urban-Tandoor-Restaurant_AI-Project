@@ -52,7 +52,7 @@ def _optional_money(name: str) -> float | None:
     return float(raw) if raw else None
 
 
-# ---- orders (see ORDERS.md) ----
+# ---- orders (see docs/ORDERS.md) ----
 ORDERS_ENABLED = os.getenv("ORDERS_ENABLED", "true").lower() in ("1", "true", "yes")       # can the chatbot place orders?
 ORDER_TYPES = tuple(t.strip() for t in os.getenv("ORDER_TYPES", "pickup,dine_in,delivery").split(",") if t.strip())
 ORDER_AUTO_ACCEPT = os.getenv("ORDER_AUTO_ACCEPT", "false").lower() in ("1", "true", "yes")  # false = staff must accept first
@@ -61,7 +61,7 @@ MIN_DELIVERY_ORDER_PKR = _optional_money("MIN_DELIVERY_ORDER_PKR")  # empty = no
 STAFF_ACCESS_CODE = os.getenv("STAFF_ACCESS_CODE", "")              # code for the staff app (empty = open: local use only)
 STAFF_API_KEY = os.getenv("STAFF_API_KEY", "")                      # X-Staff-Key header for /orders (empty = open: local use only)
 
-# ---- tables and reservations (see RESERVATIONS.md) ----
+# ---- tables and reservations (see docs/RESERVATIONS.md) ----
 RESERVATIONS_ENABLED = os.getenv("RESERVATIONS_ENABLED", "true").lower() in ("1", "true", "yes")  # can the chatbot book?
 RES_SLOT_MINUTES = int(os.getenv("RES_SLOT_MINUTES", "30"))                # bookings start every 30 min (19:00, 19:30)
 RES_STAY_MINUTES = tuple(int(x) for x in os.getenv("RES_STAY_MINUTES", "60,90,120").split(","))  # party <=2, 3-4, 5+
@@ -73,7 +73,7 @@ RES_MAX_PARTY = int(os.getenv("RES_MAX_PARTY", "12"))                      # big
 RES_NO_SHOW_LIMIT = int(os.getenv("RES_NO_SHOW_LIMIT", "2"))               # no-shows in 90 days before chat booking stops
 RES_RESERVED_SOON_MINUTES = int(os.getenv("RES_RESERVED_SOON_MINUTES", "60"))  # floor shows a table "reserved" this early
 
-# ---- bills and Day Close (see BILLING.md) ----
+# ---- bills and Day Close (see docs/BILLING.md) ----
 TAX_PERCENT = _optional_money("TAX_PERCENT")             # empty = tax not configured (your RULE005); e.g. 16 = 16% on the bill
 TAX_LABEL = os.getenv("TAX_LABEL", "Sales tax")
 MANAGER_CODE = os.getenv("MANAGER_CODE", "")             # only before staff logins exist: discounts, voids, cash out need it
@@ -82,7 +82,7 @@ MAX_DISCOUNT_PERCENT = float(os.getenv("MAX_DISCOUNT_PERCENT", "50"))  # bigger 
 CASH_TOLERANCE_PKR = float(os.getenv("CASH_TOLERANCE_PKR", "0"))      # over/short beyond this needs a note at Day Close
 DEFAULT_FLOAT_PKR = float(os.getenv("DEFAULT_FLOAT_PKR", "5000"))     # suggested opening cash in the drawer
 
-# ---- staff logins, roles, activity log (see STAFF.md) ----
+# ---- staff logins, roles, activity log (see docs/STAFF.md) ----
 STAFF_MIN_PIN_LENGTH = int(os.getenv("STAFF_MIN_PIN_LENGTH", "4"))
 STAFF_MAX_FAILED_LOGINS = int(os.getenv("STAFF_MAX_FAILED_LOGINS", "5"))    # wrong PINs in a row before the account locks
 STAFF_LOCK_MINUTES = int(os.getenv("STAFF_LOCK_MINUTES", "15"))

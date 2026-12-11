@@ -28,13 +28,13 @@ CRUD API for the **Urban Tandoor** restaurant data stored in MongoDB.
 * `GET /search` finds dishes by meaning; `GET /availability/{branch_id}` gives live portions from stock.
 * Changing menu items, deals, rules, allergens or ingredients automatically refreshes their embeddings in the background.
 * `/orders` places and manages real orders (pickup, dine-in, delivery). Prices and stock are always checked by the server;
-  set `STAFF_API_KEY` in `.env` to require an `X-Staff-Key` header. See ORDERS.md.
-* `/tables` and `/reservations` manage tables, bookings, walk-ins and no-shows. See RESERVATIONS.md.
-* `/bills` (discounts, tips, split payments, voids, receipts) and `/days` (Start Day, cash in/out, blind Close Day). See BILLING.md.
+  set `STAFF_API_KEY` in `.env` to require an `X-Staff-Key` header. See docs/ORDERS.md.
+* `/tables` and `/reservations` manage tables, bookings, walk-ins and no-shows. See docs/RESERVATIONS.md.
+* `/bills` (discounts, tips, split payments, voids, receipts) and `/days` (Start Day, cash in/out, blind Close Day). See docs/BILLING.md.
 * `/auth/login` gives staff a token (`Authorization: Bearer <token>`); every staff endpoint checks the role's permissions.
   `/staff` manages accounts and roles, `/activity` shows who did what, `/reports` gives sales, items, orders, bookings,
   discounts/voids, Day Close and staff numbers (JSON or CSV). Until the first staff account exists the API stays open.
-  See STAFF.md.
+  See docs/STAFF.md.
 """
 
 

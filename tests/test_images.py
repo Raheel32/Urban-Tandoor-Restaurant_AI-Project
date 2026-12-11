@@ -98,7 +98,6 @@ def test_store_reads_back_bytes_and_survives_errors(db, monkeypatch):
     store = ImageStore(db)
     data = store.get("MENU001")
     assert Image.open(io.BytesIO(data)).format == "WEBP" and store.get("MENU999") is None
-    assert store.available_ids() == {"MENU001"}
 
     store2 = ImageStore(db)
     monkeypatch.setattr(store2.col, "find_one", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))

@@ -1,5 +1,21 @@
+# secrets and local settings
 .env
-.venv/
-__pycache__/
-.pytest_cache/
 .streamlit/secrets.toml
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# logs
+*.log

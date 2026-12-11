@@ -19,7 +19,7 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
     Staff       : add people, reset PINs, roles and permissions (admins)
 
 Everyone logs in with their own username + PIN (app/staff.py); the screens and buttons you see depend on your role. On the
-very first run there are no accounts yet, so the app asks you to create the first admin. See STAFF.md.
+very first run there are no accounts yet, so the app asks you to create the first admin. See docs/STAFF.md.
 """
 import hmac
 import os
@@ -161,6 +161,7 @@ def sign_in(db) -> dict:
     if user:
         ss.last_active = time.time()
         ss.me, ss.staff_name = user, user["name"]
+        ss.my_perms = stf.permissions(db, user)     # read ONCE per screen refresh; allowed() below just looks it up
         return user
     st.title("🧑‍🍳 Urban Tandoor · Staff login")
     show_flashes()
@@ -173,8 +174,10 @@ def sign_in(db) -> dict:
 
 
 def allowed(permission: str) -> bool:
+    """For showing or hiding screens and buttons. Uses the permissions read once at the top of this refresh (one database
+    read instead of one per button). guard() below still checks the database again when a button is pressed."""
     ss = st.session_state
-    return stf.can(ss.db, ss.get("me"), permission, ss.get("branch_id"))
+    return permission in ss.get("my_perms", ()) and stf.can_use_branch(ss.get("me"), ss.get("branch_id"))
 
 
 def guard(permission: str) -> None:
@@ -191,7 +194,7 @@ def connect():
             st.error(check.owner)                       # staff see the precise cause
             st.stop()
         try:
-            ensure_service_setup(db)                    # indexes + tables; idempotent (see RESERVATIONS.md section 7)
+            ensure_service_setup(db)                    # indexes + tables; idempotent (see docs/RESERVATIONS.md section 7)
         except Exception:
             pass
         st.session_state.db = db

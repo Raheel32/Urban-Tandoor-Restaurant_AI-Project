@@ -408,7 +408,6 @@ def test_streamlit_secrets_are_copied_into_the_environment(monkeypatch, db):
     at.secrets["APP_ACCESS_CODE"] = "from-secrets"
     at.run()
     assert len(at.text_input) == 1 and len(at.chat_input) == 0           # the gate appeared: the secret was honoured
-    import os
     monkeypatch.setenv("APP_ACCESS_CODE", "from-environment")            # a real env var takes priority over a secret
     at2 = _app(monkeypatch, db, ScriptedLLM([]))
     at2.secrets["APP_ACCESS_CODE"] = "from-secrets"

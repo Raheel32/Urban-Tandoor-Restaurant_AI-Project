@@ -26,6 +26,7 @@ from pymongo.database import Database
 
 from .. import activity
 from .. import config
+from ..common import find_branch
 from .. import staff as staff_svc
 from ..db import get_db
 from ..money import ApprovalError
@@ -51,10 +52,6 @@ def current_staff(authorization: str | None = Header(None, description="Bearer <
         return staff_svc.OPEN
     raise HTTPException(401, "Log in first: POST /auth/login, then send  Authorization: Bearer <token>",
                         headers={"WWW-Authenticate": "Bearer"})
-
-
-# Kept so older imports keep working: a router that only needs "someone allowed in".
-require_staff_key = current_staff
 
 
 def need(permission: str):
@@ -98,11 +95,8 @@ def branch_filter(user: dict, branch_id: str | None) -> str | None:
 
 def branch_id_of(db, text) -> str | None:
     """'PECHS' or 'UTG-KHI-001' -> the branch id (None if unknown: the service gives the proper error)."""
-    wanted = " ".join(str(text or "").split()).lower()
-    for b in db["branches"].find({}, {"branch_name": 1}):
-        if wanted in (b["_id"].lower(), b["branch_name"].lower()):
-            return b["_id"]
-    return None
+    branch = find_branch(db, text)
+    return branch["_id"] if branch else None
 
 
 def actor(user: dict, typed: str | None = None) -> str:

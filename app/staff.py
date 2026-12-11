@@ -30,6 +30,7 @@ from datetime import datetime, timedelta
 from chatbot.clock import now_pkt
 from . import activity
 from . import config
+from .common import clean, iso
 from .money import ApprovalError, check_approval
 
 log = logging.getLogger(__name__)
@@ -79,14 +80,6 @@ class Approval:
     name: str
     username: str | None
     permission: str
-
-
-def _iso(dt: datetime) -> str:
-    return dt.isoformat(timespec="seconds")
-
-
-def _clean(text, limit: int = 60) -> str:
-    return " ".join(str(text or "").split())[:limit]
 
 
 # ---------------------------------------------------------------- PIN hashing
@@ -150,7 +143,7 @@ def set_role_permissions(db, role: str, permissions, *, by: str = "admin", now_f
     ensure_roles(db)
     before = role_permissions(db, role)
     perms = [p for p in ALL if p in permissions]
-    db[ROLES].update_one({"_id": role}, {"$set": {"permissions": perms, "updated_at": _iso(now_fn())}})
+    db[ROLES].update_one({"_id": role}, {"$set": {"permissions": perms, "updated_at": iso(now_fn())}})
     added, removed = sorted(set(perms) - set(before)), sorted(set(before) - set(perms))
     activity.log(db, "staff.role_changed", by=by, ref=role,
                  detail=", ".join([*(f"+{p}" for p in added), *(f"-{p}" for p in removed)]) or "no change", now=now_fn())
@@ -188,14 +181,14 @@ def _check_branches(db, branch_ids) -> list:
 
 
 def _check_name(db, name: str, username: str | None = None) -> str:
-    clean = _clean(name, 40)
-    if len(clean) < 2:
+    tidy = clean(name, 40)
+    if len(tidy) < 2:
         raise StaffError("Enter the person's name (at least 2 letters).")
-    other = db[USERS].find_one({"name_key": clean.lower(), "active": True, **({"_id": {"$ne": username}} if username else {})})
+    other = db[USERS].find_one({"name_key": tidy.lower(), "active": True, **({"_id": {"$ne": username}} if username else {})})
     if other:
-        raise StaffError(f"Another active account is already called '{clean}'. Add a surname or initial so the history "
+        raise StaffError(f"Another active account is already called '{tidy}'. Add a surname or initial so the history "
                          "shows who did what.", 409)
-    return clean
+    return tidy
 
 
 def create_user(db, *, username, name, role, pin, branch_ids=None, by: str = "admin", now_fn=now_pkt) -> dict:
@@ -208,8 +201,8 @@ def create_user(db, *, username, name, role, pin, branch_ids=None, by: str = "ad
     now = now_fn()
     doc = {"_id": username, "name": clean_name, "name_key": clean_name.lower(), "role": role,
            "branch_ids": _check_branches(db, branch_ids), "active": True, "failed": 0, "locked_until": None,
-           **hash_pin(check_new_pin(pin, username)), "created_at": _iso(now), "created_by": _clean(by) or "admin",
-           "updated_at": _iso(now), "last_login_at": None}
+           **hash_pin(check_new_pin(pin, username)), "created_at": iso(now), "created_by": clean(by) or "admin",
+           "updated_at": iso(now), "last_login_at": None}
     ensure_roles(db)
     try:
         db[USERS].insert_one(doc)
@@ -241,7 +234,7 @@ def update_user(db, username: str, *, name=None, role=None, branch_ids=None, act
     if user is None:
         raise StaffError(f"No staff account '{username}'.", 404)
     changes: dict = {}
-    if name is not None and _clean(name, 40) != user["name"]:
+    if name is not None and clean(name, 40) != user["name"]:
         changes["name"] = _check_name(db, name, user["_id"])
         changes["name_key"] = changes["name"].lower()
     if role is not None and role != user["role"]:
@@ -261,7 +254,7 @@ def update_user(db, username: str, *, name=None, role=None, branch_ids=None, act
     if not changes:
         return public(user)
     now = now_fn()
-    changes["updated_at"] = _iso(now)
+    changes["updated_at"] = iso(now)
     db[USERS].update_one({"_id": user["_id"]}, {"$set": changes})
     if changes.get("active") is False or "role" in changes:
         db[SESSIONS].delete_many({"username": user["_id"]})     # signed out everywhere: the new rights apply at once
@@ -279,7 +272,7 @@ def set_pin(db, username: str, new_pin, *, by: str = "admin", old_pin=None, now_
         raise StaffError("Your current PIN is not right.", 403)
     now = now_fn()
     db[USERS].update_one({"_id": user["_id"]}, {"$set": {**hash_pin(check_new_pin(new_pin, user["_id"])), "failed": 0,
-                                                         "locked_until": None, "updated_at": _iso(now)}})
+                                                         "locked_until": None, "updated_at": iso(now)}})
     db[SESSIONS].delete_many({"username": user["_id"]})
     activity.log(db, "staff.pin_changed" if old_pin is not None else "staff.pin_reset", by=by, ref=user["_id"], now=now)
 
@@ -294,7 +287,7 @@ def verify(db, username, pin, *, purpose: str = "login", now_fn=now_pkt) -> dict
         _pin_matches({"pin_hash": "00", "pin_salt": "00", "pin_rounds": config.STAFF_PIN_ROUNDS}, pin or "x")  # same time
         activity.log(db, f"staff.{purpose}_failed", by=username or "?", ref=username or None, detail="unknown or inactive", now=now)
         raise StaffError("Wrong username or PIN.", 401)
-    if user.get("locked_until") and user["locked_until"] > _iso(now):
+    if user.get("locked_until") and user["locked_until"] > iso(now):
         raise StaffError(f"Too many wrong PINs. {user['name']}'s account is locked until "
                          f"{datetime.fromisoformat(user['locked_until']):%H:%M}.", 423)
     if not _pin_matches(user, pin):
@@ -302,7 +295,7 @@ def verify(db, username, pin, *, purpose: str = "login", now_fn=now_pkt) -> dict
         update: dict = {"failed": failed}
         locked = failed >= config.STAFF_MAX_FAILED_LOGINS
         if locked:
-            update.update(failed=0, locked_until=_iso(now + timedelta(minutes=config.STAFF_LOCK_MINUTES)))
+            update.update(failed=0, locked_until=iso(now + timedelta(minutes=config.STAFF_LOCK_MINUTES)))
         db[USERS].update_one({"_id": username}, {"$set": update})
         activity.log(db, f"staff.{purpose}_failed", by=username, ref=username,
                      detail="account locked" if locked else f"wrong PIN ({failed})", now=now)
@@ -311,7 +304,7 @@ def verify(db, username, pin, *, purpose: str = "login", now_fn=now_pkt) -> dict
         raise StaffError("Wrong username or PIN.", 401)
     update = {"failed": 0, "locked_until": None}
     if purpose == "login":
-        update["last_login_at"] = _iso(now)
+        update["last_login_at"] = iso(now)
     db[USERS].update_one({"_id": username}, {"$set": update})
     return public({**user, **update})
 
@@ -337,14 +330,14 @@ def issue_token(db, user: dict, *, now_fn=now_pkt) -> dict:
     token = secrets.token_urlsafe(32)
     now = now_fn()
     expires = now + timedelta(hours=config.STAFF_TOKEN_HOURS)
-    db[SESSIONS].insert_one({"_id": _token_id(token), "username": user["username"], "created_at": _iso(now),
-                             "expires": _iso(expires), "expires_at": expires.replace(tzinfo=None) - expires.utcoffset()})
-    return {"token": token, "token_type": "bearer", "expires": _iso(expires)}
+    db[SESSIONS].insert_one({"_id": _token_id(token), "username": user["username"], "created_at": iso(now),
+                             "expires": iso(expires), "expires_at": expires.replace(tzinfo=None) - expires.utcoffset()})
+    return {"token": token, "token_type": "bearer", "expires": iso(expires)}
 
 
 def user_for_token(db, token: str, *, now_fn=now_pkt) -> dict | None:
     session = db[SESSIONS].find_one({"_id": _token_id(token)})
-    if session is None or session["expires"] <= _iso(now_fn()):
+    if session is None or session["expires"] <= iso(now_fn()):
         return None
     user = get_user(db, session["username"])
     return user if user and user["active"] else None
@@ -406,7 +399,7 @@ def approve(db, permission: str, *, user: dict | None = None, username=None, pin
     if not logins_on(db):
         return approved_by
     if user and user.get("role") == "system":                         # the X-Staff-Key back office
-        return Approval(name=_clean(approved_by) or "system", username=None, permission=permission)
+        return Approval(name=clean(approved_by) or "system", username=None, permission=permission)
     if user and user.get("username") and can(db, user, permission):
         return Approval(name=user["name"], username=user["username"], permission=permission)
     if not username or not pin:

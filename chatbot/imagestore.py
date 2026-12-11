@@ -35,9 +35,3 @@ class ImageStore:
             while len(self._cache) > self._cache_size:
                 self._cache.popitem(last=False)
         return data
-
-    def available_ids(self) -> set:
-        try:
-            return {d["_id"] for d in self.col.find({}, {"_id": 1})}
-        except Exception:
-            return set()

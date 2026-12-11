@@ -31,6 +31,7 @@ from pymongo.errors import BulkWriteError, DuplicateKeyError
 from chatbot.clock import PKT, now_pkt
 from . import activity
 from . import config
+from .common import branch_names, find_branch, iso
 from .numbering import insert_numbered
 from .orders import mask_phone, normalize_phone
 
@@ -42,7 +43,6 @@ SLOT_FMT = "%Y-%m-%dT%H:%M"
 
 BOOKED, SEATED, COMPLETED, NO_SHOW, CANCELLED = "BOOKED", "SEATED", "COMPLETED", "NO_SHOW", "CANCELLED"
 STATUSES = (BOOKED, SEATED, COMPLETED, NO_SHOW, CANCELLED)
-ACTIVE = (BOOKED, SEATED)
 TRANSITIONS = {BOOKED: {SEATED, NO_SHOW, CANCELLED}, SEATED: {COMPLETED}}
 STATUS_TEXT = {BOOKED: "Confirmed", SEATED: "Seated", COMPLETED: "Completed", NO_SHOW: "Missed (no-show)",
                CANCELLED: "Cancelled"}
@@ -58,10 +58,6 @@ class ReservationError(Exception):
 
 
 # ------------------------------------------------------------------ small helpers
-def _iso(dt: datetime) -> str:
-    return dt.isoformat(timespec="seconds")
-
-
 def _parse_iso(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
@@ -112,7 +108,7 @@ def plan_seats(tables: int, seats: int) -> list:
 
 def ensure_tables(db, now_fn=now_pkt) -> int:
     """Create the tables of every branch that has none yet (from its Tables and Seats). Never changes existing tables."""
-    created, now = 0, _iso(now_fn())
+    created, now = 0, iso(now_fn())
     for branch in db["branches"].find({}, {"tables": 1, "seats": 1}):
         if db[TABLES].find_one({"branch_id": branch["_id"]}, {"_id": 1}):
             continue
@@ -150,7 +146,7 @@ def update_table(db, tid: str, *, seats=None, label=None, area=None, active=None
             raise ReservationError("This table has bookings coming up. Move or cancel them before taking the table out of use.", 409)
         changes["active"] = bool(active)
     if changes:
-        changes["updated_at"] = _iso(now_fn())
+        changes["updated_at"] = iso(now_fn())
         db[TABLES].update_one({"_id": tid}, {"$set": changes})
         activity.log(db, "table.updated", by=by, branch_id=table["branch_id"], ref=tid,
                      detail=", ".join(f"{k}={v}" for k, v in changes.items() if k != "updated_at"))
@@ -159,18 +155,14 @@ def update_table(db, tid: str, *, seats=None, label=None, area=None, active=None
 
 # ------------------------------------------------------------------ checking a request
 def _branch(db, text) -> dict:
-    wanted = " ".join(str(text or "").split()).lower()
-    branches = list(db["branches"].find())
-    names = ", ".join(b["branch_name"] for b in branches)
-    if not wanted:
-        raise ReservationError(f"Which branch? We have: {names}.")
-    exact = [b for b in branches if wanted in (b["_id"].lower(), b["branch_name"].lower())]
-    found = exact or [b for b in branches if wanted in b["branch_name"].lower()]
-    if len(found) != 1:
-        raise ReservationError(f"Unknown branch '{text}'. We have: {names}.")
-    if (found[0].get("status") or "Active") != "Active":
-        raise ReservationError(f"{found[0]['branch_name']} is not taking bookings right now.")
-    return found[0]
+    if not str(text or "").strip():
+        raise ReservationError(f"Which branch? We have: {branch_names(db)}.")
+    branch = find_branch(db, text)
+    if branch is None:
+        raise ReservationError(f"Unknown branch '{text}'. We have: {branch_names(db)}.")
+    if (branch.get("status") or "Active") != "Active":
+        raise ReservationError(f"{branch['branch_name']} is not taking bookings right now.")
+    return branch
 
 
 def parse_when(date_text, time_text, now: datetime) -> datetime:
@@ -234,7 +226,7 @@ def guest_no_shows(db, phone: str | None, now: datetime) -> int:
     if not phone:
         return 0
     return db[RESERVATIONS].count_documents({"guest.phone": phone, "status": NO_SHOW,
-                                             "start": {"$gte": _iso(now - timedelta(days=90))}})
+                                             "start": {"$gte": iso(now - timedelta(days=90))}})
 
 
 # ------------------------------------------------------------------ which tables are free
@@ -420,8 +412,8 @@ def prepare_booking(db, *, branch, date, time, party_size, guest_name=None, phon
         raise ReservationError(f"Sorry, no table for {party} is free at {start:%H:%M} on {start:%a %d %b}.{hint}",
                                409, alternatives)
     return {"branch_id": b["_id"], "branch_name": b["branch_name"], "date": start.date().isoformat(),
-            "time": start.strftime("%H:%M"), "start": _iso(start), "end": _iso(start + timedelta(minutes=stay)),
-            "hold_until": _iso(hold_until), "stay_minutes": stay, "party_size": party,
+            "time": start.strftime("%H:%M"), "start": iso(start), "end": iso(start + timedelta(minutes=stay)),
+            "hold_until": iso(hold_until), "stay_minutes": stay, "party_size": party,
             "table_ids": [t["table_id"] for t in chosen], "table_nos": [t["table_no"] for t in chosen],
             "guest": guest, "note": " ".join(str(note or "").split())[:200] or None}
 
@@ -461,8 +453,8 @@ def create_reservation(db, *, source: str = "api", by: str = "guest", session_id
         raise ReservationError("Tables are being booked right now. Please try again in a moment.", 409)
     now = now_fn()
     doc = {**draft, "status": BOOKED, "order_nos": [], "source": source, "session_id": session_id, "client_key": client_key,
-           "status_history": [{"status": BOOKED, "at": _iso(now), "by": by, "note": f"booked via {source}"}],
-           "created_at": _iso(now), "updated_at": _iso(now)}
+           "status_history": [{"status": BOOKED, "at": iso(now), "by": by, "note": f"booked via {source}"}],
+           "created_at": iso(now), "updated_at": iso(now)}
     saved = _save(db, doc, hold, now)
     log.info("Reservation %s: %s, %s %s, party %s, %s", saved["reservation_no"], saved["branch_id"], saved["date"],
              saved["time"], saved["party_size"], _table_names(saved["table_nos"]))
@@ -492,12 +484,12 @@ def seat_walk_in(db, *, branch, party_size, guest_name=None, phone=None, table_n
     if not _lock(db, b["_id"], [t["table_id"] for t in chosen], now, hold_until, hold):
         raise ReservationError("That table was just taken. Please try again.", 409)
     doc = {"branch_id": b["_id"], "branch_name": b["branch_name"], "date": now.date().isoformat(), "time": now.strftime("%H:%M"),
-           "start": _iso(now), "end": _iso(now + timedelta(minutes=stay)), "hold_until": _iso(hold_until),
+           "start": iso(now), "end": iso(now + timedelta(minutes=stay)), "hold_until": iso(hold_until),
            "stay_minutes": stay, "party_size": party, "table_ids": [t["table_id"] for t in chosen],
            "table_nos": [t["table_no"] for t in chosen], "guest": guest, "note": " ".join(str(note or "").split())[:200] or None,
-           "status": SEATED, "seated_at": _iso(now), "order_nos": [], "source": "walk_in",
-           "status_history": [{"status": SEATED, "at": _iso(now), "by": by, "note": "walk-in"}],
-           "created_at": _iso(now), "updated_at": _iso(now)}
+           "status": SEATED, "seated_at": iso(now), "order_nos": [], "source": "walk_in",
+           "status_history": [{"status": SEATED, "at": iso(now), "by": by, "note": "walk-in"}],
+           "created_at": iso(now), "updated_at": iso(now)}
     saved = _save(db, doc, hold, now)
     activity.log(db, "reservation.walk_in", by=by, branch_id=saved["branch_id"], ref=saved["reservation_no"], now=now,
                  detail=f"{party} guests at {_table_names(saved['table_nos'])}")
@@ -522,7 +514,7 @@ def change_status(db, reservation_no: str, new_status: str, *, by: str = "staff"
 
     now = now_fn()
     start = _parse_iso(res["start"])
-    to_set: dict = {"status": new_status, "updated_at": _iso(now)}
+    to_set: dict = {"status": new_status, "updated_at": iso(now)}
     hold = None
     if new_status == SEATED:
         if now < start - timedelta(minutes=config.RES_RESERVED_SOON_MINUTES):
@@ -533,10 +525,10 @@ def change_status(db, reservation_no: str, new_status: str, *, by: str = "staff"
             if not _lock(db, res["branch_id"], res["table_ids"], now, start, hold):
                 raise ReservationError(f"{_table_names(res['table_nos'])} is still in use until {start:%H:%M}. "
                                        "Seat them a little later.", 409)
-        to_set["seated_at"] = _iso(now)
+        to_set["seated_at"] = iso(now)
     if new_status == COMPLETED:
-        to_set["ended_at"] = _iso(now)
-    entry = {"status": new_status, "at": _iso(now), "by": " ".join(str(by or "staff").split())[:60]}
+        to_set["ended_at"] = iso(now)
+    entry = {"status": new_status, "at": iso(now), "by": " ".join(str(by or "staff").split())[:60]}
     if reason:
         entry["note"] = reason
     result = db[RESERVATIONS].update_one({"_id": reservation_no, "status": current},
@@ -560,7 +552,7 @@ def change_status(db, reservation_no: str, new_status: str, *, by: str = "staff"
 def expire_no_shows(db, now_fn=now_pkt, branch_id: str | None = None) -> list:
     """Bookings later than the grace period become NO_SHOW and their tables are freed. Safe to call any time."""
     cutoff = now_fn() - timedelta(minutes=config.RES_GRACE_MINUTES)
-    query = {"status": BOOKED, "start": {"$lt": _iso(cutoff)}, **({"branch_id": branch_id} if branch_id else {})}
+    query = {"status": BOOKED, "start": {"$lt": iso(cutoff)}, **({"branch_id": branch_id} if branch_id else {})}
     expired = []
     for res in list(db[RESERVATIONS].find(query, {"_id": 1})):
         try:

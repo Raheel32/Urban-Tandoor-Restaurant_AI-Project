@@ -22,6 +22,7 @@ from pymongo.errors import DuplicateKeyError
 from chatbot.clock import now_pkt
 from . import activity
 from . import config
+from .common import branch_names, find_branch, iso
 from . import staff as staff_service
 from .money import ApprovalError, clean_reason, money, out
 from .numbering import insert_numbered
@@ -38,16 +39,11 @@ class DayError(Exception):
         self.status = status
 
 
-def _iso(dt) -> str:
-    return dt.isoformat(timespec="seconds")
-
-
 def _branch(db, text) -> dict:
-    wanted = " ".join(str(text or "").split()).lower()
-    for b in db["branches"].find():
-        if wanted in (b["_id"].lower(), b["branch_name"].lower()):
-            return b
-    raise DayError(f"Unknown branch '{text}'.", 404)
+    branch = find_branch(db, text)
+    if branch is None:
+        raise DayError(f"Unknown branch '{text}'. We have: {branch_names(db)}.", 404)
+    return branch
 
 
 def public(day: dict) -> dict:
@@ -78,12 +74,12 @@ def start_day(db, *, branch, opening_float, by: str = "staff", now_fn=now_pkt) -
         raise DayError("The opening cash must be between 0 and 1,000,000.")
     now = now_fn()
     try:
-        db[DAY_LOCKS].insert_one({"_id": b["_id"], "at": _iso(now)})       # the one-open-day-per-branch lock
+        db[DAY_LOCKS].insert_one({"_id": b["_id"], "at": iso(now)})       # the one-open-day-per-branch lock
     except DuplicateKeyError:
         raise DayError(f"The day is already open at {b['branch_name']}. Close it before starting a new one.", 409)
     doc = {"branch_id": b["_id"], "branch_name": b["branch_name"], "status": OPEN, "business_date": now.date().isoformat(),
-           "opening_float": out(float_amount), "opened_at": _iso(now), "opened_by": " ".join(str(by).split())[:60] or "staff",
-           "created_at": _iso(now), "updated_at": _iso(now)}
+           "opening_float": out(float_amount), "opened_at": iso(now), "opened_by": " ".join(str(by).split())[:60] or "staff",
+           "created_at": iso(now), "updated_at": iso(now)}
     try:
         insert_numbered(db, DAYS, doc, counter="days", prefix="DAY", year=now.year, number_field="day_no",
                         error_cls=lambda msg: DayError(msg, 503))
@@ -124,7 +120,7 @@ def add_cash_move(db, *, branch_id: str, kind: str, amount, reason, by: str = "s
     now = now_fn()
     doc = {"_id": f"{day['day_no']}:{secrets.token_hex(4)}", "day_no": day["day_no"], "branch_id": branch_id, "kind": kind,
            "amount": out(value), "reason": why, "by": " ".join(str(by).split())[:60] or "staff", "approved_by": approver,
-           "at": _iso(now)}
+           "at": iso(now)}
     db[CASH_MOVES].insert_one(doc)
     activity.log(db, "day.cash_move", by=doc["by"], branch_id=branch_id, ref=day["day_no"], now=now,
                  detail=f"{kind} PKR {doc['amount']:,}: {why}" + (f" (approved by {approver})" if approver else ""))
@@ -203,10 +199,10 @@ def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, b
         word = "over" if over_short > 0 else "short"
         raise DayError(f"The drawer is {word} by PKR {out(abs(over_short)):,}. Add a note explaining it, then close.")
     now = now_fn()
-    update = {"status": CLOSED, "closed_at": _iso(now), "closed_by": " ".join(str(by).split())[:60] or "staff",
+    update = {"status": CLOSED, "closed_at": iso(now), "closed_by": " ".join(str(by).split())[:60] or "staff",
               "counted_cash": out(counted), "expected_cash": totals["expected_cash"], "over_short": out(over_short),
               "float_left": out(keep), "to_bank": out(counted - keep), "note": text, "totals": totals,
-              "unpaid_bills_at_close": waiting["unpaid"], "updated_at": _iso(now)}
+              "unpaid_bills_at_close": waiting["unpaid"], "updated_at": iso(now)}
     result = db[DAYS].update_one({"_id": day["day_no"], "status": OPEN}, {"$set": update})
     if result.modified_count != 1:
         raise DayError("The day was just closed by someone else. Refresh.", 409)
