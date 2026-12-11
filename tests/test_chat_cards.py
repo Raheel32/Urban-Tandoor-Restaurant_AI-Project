@@ -143,3 +143,29 @@ def test_owner_is_told_when_there_are_no_pictures(monkeypatch, db):
     at = page(monkeypatch, db, [call(("show_menu", {})), say("Here is our menu.")])
     at.chat_input[0].set_value("menu").run()
     assert any("No dish pictures in the database yet" in w.value for w in at.warning) and not at.exception
+
+
+def test_a_stale_picture_helper_never_hides_the_menu(monkeypatch, db):
+    """After `git pull` with the app still running, an older picture helper (without count()) can still be in memory."""
+    at = page(monkeypatch, db, [call(("set_branch", {"branch": "PECHS"}), ("show_menu", {})), say("Here is our menu.")])
+
+    class OldStore:
+        def __init__(self, store):
+            self.store = store
+
+        def get(self, menu_id):
+            return self.store.get(menu_id)
+
+    at.session_state["images"] = OldStore(at.session_state["images"])
+    at.chat_input[0].set_value("menu").run()
+    assert at.get("button_group") and any("Chicken Biryani" in m.value for m in at.markdown) and not at.exception
+
+
+def test_a_broken_card_is_explained_to_the_owner(monkeypatch, db):
+    at = page(monkeypatch, db, [])
+    at.session_state["messages"] = [{"role": "assistant", "content": "Here is our menu.", "tools": [],
+                                     "card": {"kind": "menu", "category": None}}]
+    monkeypatch.setattr(cards, "menu_sections", lambda *a, **k: 1 / 0)               # drawing the card fails
+    at.run()
+    assert any("menu card could not be drawn" in w.value and "git pull" in w.value for w in at.warning)
+    assert any("Here is our menu." in m.value for m in at.markdown) and not at.exception   # the answer is still shown

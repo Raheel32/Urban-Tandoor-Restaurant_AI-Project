@@ -148,7 +148,10 @@ How it works, in plain words:
   small "Added" message and updates the cart. Without a branch the buttons are off and the card asks for one.
 * **Cards are saved with the chat**, so the receipt and summary are still there after a refresh or a resumed session.
   Only the newest menu is interactive; older menus shrink to one line, so a long chat stays fast.
-* A card problem never loses the answer: the text is shown and the error is only logged.
+* A card problem never loses the answer: the text is always shown. With `SHOW_LOOKUPS=true` (owner mode) a yellow note says
+  why the card could not be drawn; customers only see the answer.
+* **After `git pull`, restart the app** (Ctrl+C, then `streamlit run streamlit_app.py`). Streamlit reloads the page file by
+  itself but keeps the other Python files it already loaded, so new and old code can end up mixed until you restart.
 
 ## 6. Concepts worth knowing
 * **Agent loop:** model → tool → result → model, repeated until it answers. We bound it (6 rounds) and run it ourselves so each step is visible

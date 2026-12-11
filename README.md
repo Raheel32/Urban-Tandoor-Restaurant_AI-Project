@@ -256,7 +256,7 @@ check_mongo.py     python check_mongo.py : test your Atlas login (hidden passwor
 streamlit_app.py   the customer chat page
 staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
                    reports, activity, staff
-tests/             pytest -q  (392 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (394 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.

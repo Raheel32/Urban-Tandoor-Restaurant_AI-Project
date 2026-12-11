@@ -116,7 +116,10 @@ def pictures_hint() -> None:
         return
     ss = st.session_state
     if "picture_count" not in ss:
-        ss.picture_count = ss.images.count()
+        try:
+            ss.picture_count = ss.images.count()
+        except Exception:                              # e.g. an older picture helper still loaded: the hint is optional
+            ss.picture_count = None
     if ss.picture_count == 0:
         st.warning("No dish pictures in the database yet (the `menu_images` collection is empty), so the cards show none. "
                    "Create them on your PC: `python -m app.images status`, then `placeholders` (free) or `generate` "
@@ -211,8 +214,11 @@ def render_card(card: dict, key: str, live_menu: bool) -> None:
     try:
         {"menu": lambda: render_menu(card, key, live_menu), "review": lambda: render_review(card),
          "order": lambda: render_order(card)}[card["kind"]]()
-    except Exception:                                  # a card problem must never break the chat
+    except Exception as exc:                           # a card problem must never break the chat
         log.exception("card failed: %s", card.get("kind"))
+        if SHOW_LOOKUPS:                               # the owner sees why; customers just see the answer
+            st.warning(f"This {card.get('kind')} card could not be drawn: {type(exc).__name__}: {exc}. If you have just "
+                       "run `git pull`, stop the app (Ctrl+C) and start it again.")
 
 
 # ---------------------------------------------------------------- optional access gate
