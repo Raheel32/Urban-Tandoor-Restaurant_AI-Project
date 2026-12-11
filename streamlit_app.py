@@ -110,6 +110,19 @@ def picture(menu_id: str | None, container, caption: str | None = None) -> None:
         container.image(data, caption=caption, **WIDE)
 
 
+def pictures_hint() -> None:
+    """Owner-only (SHOW_LOOKUPS): say plainly when the database has no dish pictures, instead of silently showing none."""
+    if not (SHOW_IMAGES and SHOW_LOOKUPS):
+        return
+    ss = st.session_state
+    if "picture_count" not in ss:
+        ss.picture_count = ss.images.count()
+    if ss.picture_count == 0:
+        st.warning("No dish pictures in the database yet (the `menu_images` collection is empty), so the cards show none. "
+                   "Create them on your PC: `python -m app.images status`, then `placeholders` (free) or `generate` "
+                   "(AI pictures) - see docs/IMAGES.md. Customers do not see this note (SHOW_LOOKUPS=false).")
+
+
 def render_menu(card: dict, key: str, live: bool) -> None:
     """Category buttons, then that category's dishes as cards. Only the newest menu in the chat is interactive (and loads
     pictures); older ones collapse to one line, so a long chat stays fast."""
@@ -121,6 +134,7 @@ def render_menu(card: dict, key: str, live: bool) -> None:
     if not sections:
         return
     names = [s["category"] for s in sections]
+    pictures_hint()
     if not agent.cart.branch_id:
         st.info("Choose your branch in the sidebar to see its prices and use the Add buttons.")
     chosen = st.pills("Category", names, default=card.get("category") if card.get("category") in names else names[0],
@@ -161,6 +175,7 @@ def render_lines(lines: list) -> None:
 
 
 def render_review(card: dict) -> None:
+    pictures_hint()
     with st.container(border=True):
         st.markdown(f"**📝 Please check your order** · {card.get('order_type') or ''} · {card.get('branch') or ''}")
         render_lines(card["lines"])

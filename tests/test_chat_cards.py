@@ -135,3 +135,11 @@ def test_review_and_receipt_show_each_dish_with_its_picture(monkeypatch, db):
     svc.change_status(db, "ORD-2026-000001", svc.CONFIRMED)                            # the receipt shows the live status
     at.run()
     assert "Accepted, being prepared" in " ".join(m.value for m in at.markdown)
+
+
+def test_owner_is_told_when_there_are_no_pictures(monkeypatch, db):
+    from chatbot.imagestore import ImageStore
+    assert ImageStore(db).count() == 0
+    at = page(monkeypatch, db, [call(("show_menu", {})), say("Here is our menu.")])
+    at.chat_input[0].set_value("menu").run()
+    assert any("No dish pictures in the database yet" in w.value for w in at.warning) and not at.exception
