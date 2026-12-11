@@ -92,3 +92,10 @@ STAFF_IDLE_MINUTES = int(os.getenv("STAFF_IDLE_MINUTES", "30"))             # st
 
 # ---- inventory and purchasing (see docs/INVENTORY.md) ----
 INV_APPROVAL_PKR = float(os.getenv("INV_APPROVAL_PKR", "2000"))   # wastage / corrections worth more than this need a manager
+
+# ---- AI manager assistant (see docs/ASSISTANT.md) ----
+ASSISTANT_MODEL = os.getenv("ASSISTANT_MODEL", "").strip() or GEMINI_CHAT_MODEL   # empty = the same model as the customer chat
+ASSISTANT_DAILY_LIMIT = int(os.getenv("ASSISTANT_DAILY_LIMIT", "100"))  # questions per person per day (0 = no limit)
+ASSISTANT_MAX_STEPS = int(os.getenv("ASSISTANT_MAX_STEPS", "8"))        # look-up rounds allowed per question
+ASSISTANT_MAX_TURNS = int(os.getenv("ASSISTANT_MAX_TURNS", "6"))        # earlier questions kept as context
+ASSISTANT_MAX_INPUT_CHARS = int(os.getenv("ASSISTANT_MAX_INPUT_CHARS", "500"))

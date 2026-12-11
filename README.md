@@ -4,7 +4,8 @@
 
 A customer **AI chat assistant** that answers menu questions, shows the menu as picture cards, takes orders (with a picture
 of every dish on the summary and receipt) and books tables, a **staff app** for the
-kitchen, floor, bills, Day Close and stock (with logins, roles and reports), and a **FastAPI** backend, all on **MongoDB Atlas**.
+kitchen, floor, bills, Day Close and stock (with logins, roles and reports), an **AI manager assistant** that answers
+questions about the restaurant's own numbers, and a **FastAPI** backend, all on **MongoDB Atlas**.
 
 | Guide | What it covers |
 |---|---|
@@ -15,6 +16,7 @@ kitchen, floor, bills, Day Close and stock (with logins, roles and reports), and
 | [docs/BILLING.md](docs/BILLING.md) | bills, discounts, tips, split payments, voids, Day Close |
 | [docs/STAFF.md](docs/STAFF.md) | staff logins, roles, approvals, activity log, reports |
 | [docs/INVENTORY.md](docs/INVENTORY.md) | stock, wastage, deliveries, purchase orders, stock counts, food cost |
+| [docs/ASSISTANT.md](docs/ASSISTANT.md) | the AI manager assistant (Ask AI): questions about sales, cash, staff and stock |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
 
@@ -216,6 +218,10 @@ pickup & delivery) are explained step by step in **docs/ORDERS.md**. The `/order
 **Staff logins (username + PIN), roles and permissions, manager approvals, the activity log and reports** are explained in
 **docs/STAFF.md** (`/auth`, `/staff`, `/activity`, `/reports`). The first time you open the staff app it asks you to create the admin.
 
+**The AI manager assistant** (the staff app's **Ask AI** screen and `/assistant/ask`) answers managers' questions such as
+*How did PECHS do this week vs last week?* or *What should I reorder before Friday?* from the reports, Day Close and stock
+data their role may see, shows where every number came from, and can prepare DRAFT purchase orders. See **docs/ASSISTANT.md**.
+
 ## 6. Project layout
 ```
 app/
@@ -241,11 +247,13 @@ app/
   routers/billing.py  /bills  /days
   staff.py         staff accounts, PIN hashing, lockout, roles/permissions, approvals, API tokens   -> see docs/STAFF.md
   activity.py      the activity log (who did what, when)
-  reports.py       sales, items, orders, bookings, discounts/voids, Day Close, staff (+ CSV)
+  reports.py       sales, best/slow sellers, busiest hours, orders, bookings, discounts/voids, Day Close, staff, stock (+ CSV)
   routers/auth.py  login dependencies; /auth  /staff  /activity
   routers/reports.py  /reports
   inventory.py     ALL stock rules: wastage, corrections, deliveries, purchase orders, blind counts   -> see docs/INVENTORY.md
   routers/inventory.py  /inventory  /stock-counts  /purchase-orders
+  assistant.py     the AI manager assistant: permission-checked look-up tools, number check, daily limit -> see docs/ASSISTANT.md
+  routers/assistant.py  /assistant  /assistant/ask
   main.py          FastAPI app
   common.py        tiny shared helpers (timestamps, text cleaning, branch lookup)
 data/json/         the two JSON files
@@ -255,8 +263,8 @@ assets/            pictures used by the README and guides
 check_mongo.py     python check_mongo.py : test your Atlas login (hidden password) and get a correctly encoded URI
 streamlit_app.py   the customer chat page
 staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
-                   reports, activity, staff
-tests/             pytest -q  (394 tests, in-memory MongoDB, no internet needed)
+                   stock, purchasing, stock count, reports, Ask AI, activity, staff
+tests/             pytest -q  (413 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
@@ -271,7 +279,9 @@ snapshot values, search, background re-embedding, and orders (rules, stock reser
 confirmation step, the customer page and the staff app), and table bookings (slot locks, joined tables, no-shows,
 walk-ins, the floor), billing (discounts, payments, splits, voids, Day Close) and staff logins (PINs, lockout, roles,
 approvals, the activity log, reports and the API permissions) and inventory (wastage, deliveries, average cost,
-purchase orders, blind stock counts, seed-only re-loads, the inventory reports and screens).
+purchase orders, blind stock counts, seed-only re-loads, the inventory reports and screens) and the AI manager assistant
+(permissions and branches, every look-up tool, drafts, the number check, the daily limit, the API and the Ask AI screen;
+a scripted stand-in plays the AI, so no internet is needed).
 
 They never read the business settings in your `.env` (grace period, stay times, tax, ...): `tests/conftest.py` fixes them
 at their defaults, so the tests give the same result on every PC.

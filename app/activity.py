@@ -33,6 +33,7 @@ ACTION_TEXT = {
     "inventory.count_cancelled": "Stock count cancelled", "po.created": "Purchase order made",
     "po.approved": "Purchase order approved", "po.sent": "Purchase order sent", "po.received": "Purchase order delivery",
     "po.closed": "Purchase order closed", "po.cancelled": "Purchase order cancelled",
+    "assistant.asked": "Asked the AI assistant",
 }
 
 

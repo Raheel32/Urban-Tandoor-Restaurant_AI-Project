@@ -30,7 +30,7 @@ Rules (each one is a check in the code below):
 import logging
 import math
 import secrets
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from pymongo import ReturnDocument
@@ -470,6 +470,84 @@ def suggestions(db, branch_id: str) -> list:
                            "unit_cost": r["unit_cost"], "value": out(line_value)})
         g["total"] += line_value
     return [{**g, "total": out(g["total"])} for g in sorted(groups.values(), key=lambda g: g["supplier"])]
+
+
+def _step(unit: str | None) -> Decimal:
+    return Decimal(1) if (unit or "").lower() in ("pcs", "pc", "piece", "pieces") else Decimal("0.1")
+
+
+def reorder_plan(db, branch_id: str, *, until=None, history_days: int = 14, now_fn=now_pkt) -> dict:
+    """What to buy so nothing runs out before `until` (YYYY-MM-DD, default: 3 days from today).
+    How fast each ingredient is used = what completed orders used in the last `history_days` days, per day. An item is on
+    the plan when it is already low/out, OR when at that speed what is available now will not last until `until`.
+    The amount brings it back to its target stock, minus what open purchase orders still have to bring (never twice).
+    Read-only: create_pos_from_plan() turns the plan into DRAFT purchase orders."""
+    today = now_fn().date()
+    try:
+        last_day = date.fromisoformat(str(until)) if until else today + timedelta(days=3)
+    except ValueError:
+        raise InventoryError("The date must look like 2026-12-31.")
+    if not today <= last_day <= today + timedelta(days=60):
+        raise InventoryError("Plan for a date from today up to 60 days ahead.")
+    ahead = max((last_day - today).days, 1)
+    since = (today - timedelta(days=history_days)).isoformat()
+    used: dict = {}
+    for m in db[MOVES].find({"branch_id": branch_id, "movement_type": "ORDER_CONSUMPTION",
+                             "movement_date": {"$gte": since, "$lt": today.isoformat()}},
+                            {"ingredient_id": 1, "qty_signed": 1}):
+        used[m["ingredient_id"]] = used.get(m["ingredient_id"], Decimal(0)) - qty(m.get("qty_signed"))
+    waiting = _on_order(db, branch_id)
+    lines, groups, covered = [], {}, []
+    for r in stock_view(db, branch_id)["rows"]:
+        per_day = used.get(r["ingredient_id"], Decimal(0)) / history_days
+        available = qty(r["available"])
+        days_left = (available / per_day) if per_day > 0 else None
+        on_order = waiting.get(r["ingredient_id"], Decimal(0))
+        runs_short = days_left is not None and available + on_order < per_day * ahead
+        if r["status"] == OK and not runs_short:
+            continue
+        target = qty(r["target_stock"]) if r.get("target_stock") is not None else qty(r["reorder_level"] or 0) * 2
+        need = max(target, per_day * (ahead + 1)) - qty(r["on_hand"]) - on_order
+        step = _step(r["unit"])
+        buy = (Decimal(math.ceil(need / step)) * step).quantize(Q3) if need > 0 else Decimal(0)
+        if buy <= 0:
+            if on_order > 0:                       # low, but an open purchase order already brings enough
+                covered.append({"name": r["name"], "unit": r["unit"], "status": r["status_text"], "available": r["available"],
+                                "on_order": qout(on_order), "supplier": r["supplier"]})
+            continue
+        value = money(r["unit_cost"]) * buy
+        line = {"ingredient_id": r["ingredient_id"], "name": r["name"], "unit": r["unit"], "status": r["status_text"],
+                "available": r["available"], "used_per_day": qout(per_day.quantize(Q3)),
+                "days_left": float(round(days_left, 1)) if days_left is not None else None,
+                "runs_out_on": (today + timedelta(days=int(days_left))).isoformat() if days_left is not None else None,
+                "on_order": qout(on_order), "buy": qout(buy), "unit_cost": r["unit_cost"], "value": out(value),
+                "supplier_id": r["supplier_id"], "supplier": r["supplier"] or "No supplier set"}
+        lines.append(line)
+        g = groups.setdefault(r["supplier_id"] or "-", {"supplier_id": r["supplier_id"], "supplier": line["supplier"],
+                                                        "items": 0, "total": money(0)})
+        g["items"] += 1
+        g["total"] += value
+    lines.sort(key=lambda ln: (ln["days_left"] if ln["days_left"] is not None else -1, ln["name"]))
+    return {"branch_id": branch_id, "until": last_day.isoformat(), "history_days": history_days, "lines": lines,
+            "by_supplier": [{**g, "total": out(g["total"])} for g in sorted(groups.values(), key=lambda g: g["supplier"])],
+            "total": out(sum((money(ln["value"]) for ln in lines), money(0))), "already_on_order": covered}
+
+
+def create_pos_from_plan(db, *, branch, until=None, by: str = "staff", note=None, now_fn=now_pkt) -> list:
+    """One DRAFT purchase order per supplier from reorder_plan(). Nothing is approved or sent: a manager checks them."""
+    b = _branch(db, branch)
+    plan = reorder_plan(db, b["_id"], until=until, now_fn=now_fn)
+    made = []
+    for g in plan["by_supplier"]:
+        if not g["supplier_id"]:
+            continue
+        made.append(create_po(db, branch=b["_id"], supplier_id=g["supplier_id"], by=by, now_fn=now_fn,
+                              note=note or f"Made from the reorder plan (stock to last until {plan['until']})",
+                              lines=[{"ingredient_id": ln["ingredient_id"], "qty": ln["buy"], "unit_cost": ln["unit_cost"]}
+                                     for ln in plan["lines"] if ln["supplier_id"] == g["supplier_id"]]))
+    if not made:
+        raise InventoryError("Nothing needs ordering: nothing is low or running out by then (or it is already on order).", 409)
+    return made
 
 
 def _po_lines(db, branch_id: str, lines) -> list:

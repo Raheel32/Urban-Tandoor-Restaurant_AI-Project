@@ -14,7 +14,8 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
     Reservations: bookings by day; seat, no-show, cancel; take a booking by phone
     Bills       : bill orders or a whole table; discount, tip, cash/card/online, split, void, receipt
     Day Close   : Start Day (opening cash), cash in/out, blind count, Close Day, past days
-    Reports     : sales, best sellers, orders, bookings, discounts/voids, Day Close history, staff (CSV download)
+    Reports     : sales, best sellers, slow sellers, busiest hours, orders, bookings, discounts/voids, Day Close, staff (CSV)
+    Ask AI      : ask questions about your data in English or Roman Urdu; it can prepare draft purchase orders (docs/ASSISTANT.md)
     Activity    : who did what, when
     Stock       : stock levels, dishes affected, wastage, corrections, history          (docs/INVENTORY.md)
     Purchasing  : what to order, purchase orders (approve, send, receive), deliveries
@@ -49,6 +50,7 @@ from app import activity                                # noqa: E402
 from app import reports as rpt                          # noqa: E402
 from app import staff as stf                            # noqa: E402
 from app import inventory as inv                        # noqa: E402
+from app import assistant as ai                         # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
 from chatbot import health                              # noqa: E402
@@ -61,11 +63,11 @@ REJECT_REASONS = ["Item not available", "Kitchen too busy", "Could not reach the
 VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Pickup & delivery": "orders.handover",
          "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
-         "Stock count": "inventory.count", "Reports": "reports.view", "Activity": "activity.view",
-         "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
+         "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
+         "Activity": "activity.view", "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
-                   "Logins and staff": "staff."}
+                   "Logins and staff": "staff.", "AI assistant": "assistant."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -1189,6 +1191,8 @@ REPORT_METRICS = {
     "sales": {"net_sales": "Net sales", "bills_paid": "Bills paid", "average_bill": "Average bill", "tips": "Tips",
               "discounts": "Discounts", "refunds": "Refunds"},
     "items": {"items_sold": "Items sold", "revenue": "Revenue", "different_items": "Different dishes"},
+    "slow_items": {"dishes_on_menu": "Dishes on the menu", "not_sold": "Not sold at all", "sold_1_to_2": "Sold only 1-2"},
+    "busy": {"orders": "Orders", "guests_seated": "Guests seated", "busiest_hour": "Busiest hour", "busiest_day": "Busiest day"},
     "orders": {"orders": "Orders", "completed": "Completed", "rejected": "Rejected", "cancelled": "Cancelled",
                "completed_sales": "Completed sales"},
     "reservations": {"bookings": "Bookings", "walk_ins": "Walk-ins", "covers": "Guests seated", "no_shows": "No-shows",
@@ -1223,6 +1227,8 @@ def view_reports(db, branch_id, now) -> None:
     rows = result["rows"]
     if name == "sales" and any(r["net_sales"] or r["refunds"] for r in rows):
         st.bar_chart({r["date"][5:]: r["net_sales"] for r in rows}, y_label="Net sales (PKR)", height=220)
+    if name == "busy" and rows:
+        st.bar_chart({r["hour"][:5]: r["orders"] for r in rows}, y_label="Orders placed", height=220)
     if rows:
         st.dataframe(rows, hide_index=True)
         st.download_button("Download CSV", rpt.to_csv(rows), file_name=f"{name}_{result['from']}_{result['to']}.csv",
@@ -1231,14 +1237,19 @@ def view_reports(db, branch_id, now) -> None:
         st.info("Nothing in these dates.")
     for extra, title in (("reasons", "Why orders were rejected or cancelled"), ("sources", "Where they came from"),
                          ("by_approver", "Per approver"), ("by_reason", "Wastage by reason"),
-                         ("by_supplier", "Per supplier")):
+                         ("by_supplier", "Per supplier"), ("by_weekday", "Per day of the week")):
         if result.get(extra):
             st.subheader(title)
             st.dataframe(result[extra], hide_index=True)
     st.caption({"sales": "A payment counts on the day it was taken, a refund on the day it was given. Net sales = payments "
                          "- refunds; tips are separate (they belong to the staff).",
                 "items": "Orders that were completed or paid. Revenue = line totals before bill discounts.",
-                "orders": "Prep time = accepted -> ready. Accept time = placed -> accepted.",
+                "orders": "Prep time = accepted -> ready. Accept time = placed -> accepted. Delivery time = sent out -> "
+                          "delivered.",
+                "slow_items": "Dishes customers can order (active, switched on for the branch) that sold the least in the "
+                              "dates, zero first. 'Last sold' looks back up to a year.",
+                "busy": "Orders by the hour they were PLACED (rejected and cancelled ones count too: that is demand) and "
+                        "guests seated by booking time. Per day of the week shows the average per day in the dates.",
                 "reservations": "No-show % = no-shows / bookings whose time has passed (cancelled ones left out). "
                                 "Guests seated counts walk-ins too.",
                 "approvals": "Every discount and void with who did it and who approved it.",
@@ -1250,6 +1261,102 @@ def view_reports(db, branch_id, now) -> None:
                 "usage": "Ingredients used by completed orders. Food cost % = ingredients used / net sales.",
                 "food_cost": "Recipe cost at today's stock prices vs. the selling price. The dates are not used. "
                              "Restaurants usually aim for about 28-35%."}[name])
+
+
+# ---------------------------------------------------------------- Ask AI (Phase 6, docs/ASSISTANT.md)
+AI_EXAMPLES = ["What is happening right now?", "How did we do this week vs last week?", "What should I reorder before Friday?",
+               "Why was cash short yesterday?", "Which dishes are not selling this month?",
+               "Who gave the most discounts this month?", "What are our busiest hours?", "Kal PECHS ki sale kitni thi?"]
+
+
+def ai_new_chat() -> None:
+    st.session_state.pop("ai_bot", None)
+    st.session_state["ai_chat"] = []
+
+
+def _ai_example(text: str) -> None:
+    st.session_state["ai_question"] = text
+
+
+def _table(rows: list) -> list:
+    """One type per column: a column mixing numbers and words is shown as words (Streamlit's tables need one type)."""
+    keys = list(dict.fromkeys(k for r in rows for k in r))
+    def kinds(k):
+        return {"number" if isinstance(r.get(k), (int, float)) else "other" for r in rows if r.get(k) is not None}
+    mixed = {k for k in keys if len(kinds(k)) > 1}
+    return [{k: (("" if r.get(k) is None else str(r[k])) if k in mixed else r.get(k)) for k in keys} for r in rows]
+
+
+def show_lookups(reply) -> None:
+    """The 'What I looked up' panel: the source of every number, with its rows (and a chart when it helps)."""
+    if reply.drafts:
+        st.success(f"Draft purchase orders made: {', '.join(reply.drafts)}. They are NOT approved or sent: open "
+                   "**Purchasing** to check, approve and send them.")
+    if reply.unchecked_numbers:
+        st.warning(f"I could not find these numbers in what I looked up: {', '.join(reply.unchecked_numbers)}. "
+                   "Check them on the Reports screen before acting on them.")
+    if not reply.lookups:
+        return
+    with st.expander(f"🔎 What I looked up ({len(reply.lookups)})"):
+        for i, look in enumerate(reply.lookups):
+            st.markdown(f"**{look['title']}**")
+            st.caption(f"Source: {look['source']}")
+            rows = look["rows"]
+            x, y = look["chart"] or (None, None)
+            if x and len(rows) > 1 and all(isinstance(r.get(y), (int, float)) for r in rows) and any(r.get(y) for r in rows):
+                st.bar_chart({str(r[x])[:24]: r[y] for r in rows[:31]}, y_label=y.replace("_", " "), height=180)
+            if rows:
+                st.dataframe(_table(rows), hide_index=True)
+            else:
+                st.caption("No rows: nothing to show for this.")
+            for key, extra in look["extras"].items():
+                if extra:
+                    st.caption(key.replace("_", " ").capitalize())
+                    st.dataframe(_table(extra), hide_index=True)
+            if i < len(reply.lookups) - 1:
+                st.divider()
+        st.caption(f"Answered in {reply.seconds} s.")
+
+
+def view_ask_ai(db, branch_id, now) -> None:
+    ss = st.session_state
+    me = ss["me"]
+    chat = ss.setdefault("ai_chat", [])
+    left = ai.questions_left(db, me)
+    a, b = st.columns([5, 1])
+    a.caption("Ask about sales, orders, bookings, cash, staff or stock, in English or Roman Urdu. I only read the data your "
+              "role can see, and I can prepare **draft** purchase orders; I never approve, send or pay anything. "
+              + (f"Questions left today: **{left}**." if left is not None else ""))
+    b.button("New chat", key="ai_new", on_click=ai_new_chat, disabled=not chat)
+    if not chat:
+        st.markdown("**Try one of these:**")
+        cols = st.columns(4)
+        for i, text in enumerate(AI_EXAMPLES):
+            cols[i % 4].button(text, key=f"ai_ex_{i}", on_click=_ai_example, args=(text,))
+    question = st.chat_input("Ask a question about your restaurant...", key="ai_input") or ss.pop("ai_question", None)
+    if question:
+        try:
+            if ss.get("ai_bot") is None:
+                ss.ai_bot = ai.build_assistant(db, me, home_branch=branch_id)
+            bot = ss.ai_bot
+            bot.user, bot.home_branch = me, branch_id               # the newest account details and the branch on screen
+            with st.spinner("Looking it up..."):
+                reply = bot.ask(question)
+            chat.append({"q": question, "reply": reply})
+        except ai.AssistantError as exc:
+            chat.append({"q": question, "reply": None, "problem": str(exc)})
+        except Exception as exc:                                    # e.g. GEMINI_API_KEY missing
+            chat.append({"q": question, "reply": None, "problem": f"The AI is not available: {exc}"})
+    for turn in chat:
+        with st.chat_message("user"):
+            st.markdown(turn["q"])
+        with st.chat_message("assistant", avatar="🤖"):
+            reply = turn["reply"]
+            if reply is None:
+                st.error(turn["problem"])
+                continue
+            (st.warning if reply.error else st.markdown)(reply.text)
+            show_lookups(reply)
 
 
 def view_activity(db, branch_id, now) -> None:
@@ -1398,7 +1505,7 @@ def render(db, branch_id, view) -> None:
 VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
-                       "Reports": view_reports, "Activity": view_activity, "Staff": view_staff})
+                       "Reports": view_reports, "Ask AI": view_ask_ai, "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
 

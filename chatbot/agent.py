@@ -132,6 +132,50 @@ class ChatReply:
     card: dict | None = None                           # picture card for the page (chatbot/cards.py), saved with the chat
 
 
+@dataclass
+class LoopResult:
+    text: str
+    turn: list
+    tool_log: list
+    error: bool = False
+    t_model: float = 0.0
+    t_tools: float = 0.0
+
+
+def tool_loop(llm, system: str, history: list, user_text: str, specs: list, call, max_steps: int) -> LoopResult:
+    """The shared engine of every assistant: ask the model, run the tools it asks for, feed the results back, repeat
+    (at most `max_steps` rounds). `call(name, args)` runs one tool and never raises. Used by the customer chat (below)
+    and the manager assistant (app/assistant.py). On error the turn is returned with error=True and must not be stored."""
+    turn = [llm.user_message(user_text)]
+    tool_log: list = []
+    t_model = t_tools = 0.0
+    try:
+        for _ in range(max_steps):
+            t0 = time.perf_counter()
+            result = llm.generate(system, history + turn, specs)
+            t_model += time.perf_counter() - t0
+            if result.content is None:                     # blocked / empty answer: store nothing, the user can retry
+                return LoopResult(result.text or FALLBACK_TEXT, turn, tool_log, True, t_model, t_tools)
+            turn.append(result.content)
+            if not result.calls:
+                return LoopResult(result.text or FALLBACK_TEXT, turn, tool_log, False, t_model, t_tools)
+            outputs = []
+            for c in result.calls:
+                t1 = time.perf_counter()
+                output = call(c.name, c.args)
+                took = time.perf_counter() - t1
+                t_tools += took
+                outputs.append((c, output))
+                tool_log.append({"tool": c.name, "args": c.args, "result": output, "seconds": round(took, 2)})
+            turn.append(llm.tool_results_message(outputs))
+        return LoopResult(FALLBACK_TEXT, turn, tool_log, True, t_model, t_tools)    # too many tool rounds: give up
+    except LLMError as exc:
+        return LoopResult(str(exc), turn, tool_log, True, t_model, t_tools)         # history untouched: simply retry
+    except Exception:
+        log.exception("assistant failed")
+        return LoopResult("Something went wrong on my side. Please try again.", turn, tool_log, True, t_model, t_tools)
+
+
 class ChatAgent:
     def __init__(self, llm, toolbox, max_turns: int | None = None, max_steps: int | None = None, now_fn=now_pkt,
                  summarize_overflow: bool = False):
@@ -251,39 +295,11 @@ class ChatAgent:
             return ChatReply("Please type your question.", error=True)
         self.toolbox.turn += 1                         # a new customer message: place_order checks a review came BEFORE it
         history = [m for turn in self.turns for m in turn]
-        turn = [self.llm.user_message(text)]
-        tool_log: list = []
-        system = self.system_prompt()
-        final_text = ""
-        t_start, t_model, t_tools = time.perf_counter(), 0.0, 0.0
-        try:
-            for _ in range(self.max_steps):
-                t0 = time.perf_counter()
-                result = self.llm.generate(system, history + turn, self.toolbox.specs())
-                t_model += time.perf_counter() - t0
-                if result.content is None:                     # blocked / empty answer: store nothing, customer can retry
-                    return ChatReply(result.text or FALLBACK_TEXT, tool_log, error=True)
-                turn.append(result.content)
-                if not result.calls:
-                    final_text = result.text or FALLBACK_TEXT
-                    break
-                outputs = []
-                for call in result.calls:
-                    t1 = time.perf_counter()
-                    output = self.toolbox.call(call.name, call.args)
-                    took = time.perf_counter() - t1
-                    t_tools += took
-                    outputs.append((call, output))
-                    tool_log.append({"tool": call.name, "args": call.args, "result": output, "seconds": round(took, 2)})
-                turn.append(self.llm.tool_results_message(outputs))
-            else:                                             # too many tool rounds: give up, store nothing
-                return ChatReply(FALLBACK_TEXT, tool_log, error=True)
-        except LLMError as exc:
-            return ChatReply(str(exc), tool_log, error=True)  # history untouched: the customer can simply retry
-        except Exception:
-            log.exception("chat failed")
-            return ChatReply("Something went wrong on my side. Please try again.", tool_log, error=True)
-
+        t_start = time.perf_counter()
+        r = tool_loop(self.llm, self.system_prompt(), history, text, self.toolbox.specs(), self.toolbox.call, self.max_steps)
+        if r.error:                                    # nothing is stored: the customer can simply try again
+            return ChatReply(r.text, r.tool_log, error=True)
+        final_text, tool_log, turn, t_model, t_tools = r.text, r.tool_log, r.turn, r.t_model, r.t_tools
         self.turns.append(turn)
         self._exchanges.append((text, final_text))
         card = None

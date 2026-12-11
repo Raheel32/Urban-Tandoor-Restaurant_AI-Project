@@ -5,7 +5,8 @@
     GET /reports/{name}?branch_id=&date_from=&date_to=          JSON: {"from", "to", "rows", "totals", ...}
     GET /reports/{name}?...&format=csv            the rows as a CSV file (opens in Excel / Google Sheets)
 
-    names: sales, items, orders, reservations, approvals, days, staff
+    names: sales, items, slow_items, orders, busy, reservations, approvals, days, staff, stock, wastage, purchases, usage,
+           food_cost
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response

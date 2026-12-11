@@ -155,7 +155,8 @@ it anyone with the link can accept or cancel orders. Open the staff app once aft
 For bills and Day Close also give it `readWrite` on `bills`, `day_sessions`, `day_locks` and `cash_moves` (BILLING.md
 section 7). For staff logins also `staff_users`, `staff_roles`, `staff_sessions` and `activity_log`, then open the app at once
 and create the first admin (STAFF.md section 7). Give the chat app's user `readWrite` on `activity_log` too. For inventory
-also `deliveries`, `purchase_orders`, `stock_counts` and `count_locks` (INVENTORY.md section 6).
+also `deliveries`, `purchase_orders`, `stock_counts` and `count_locks` (INVENTORY.md section 6). For the AI manager
+assistant also `assistant_usage` (ASSISTANT.md section 6); it uses the same `GEMINI_API_KEY`.
 Details: **ORDERS.md** section 7.
 
 ## 4b. Dish pictures on the deployed app

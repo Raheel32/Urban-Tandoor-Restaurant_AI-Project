@@ -66,6 +66,7 @@ def ensure_staff_indexes(db) -> None:
     db["activity_log"].create_index([("at", ASCENDING)])
     db["activity_log"].create_index([("branch_id", ASCENDING), ("at", ASCENDING)])
     db["activity_log"].create_index([("ref", ASCENDING)])
+    db["assistant_usage"].create_index("expires_at", expireAfterSeconds=0)     # daily question counters clean themselves up
     ensure_roles(db)
 
 
