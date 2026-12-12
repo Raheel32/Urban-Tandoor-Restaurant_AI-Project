@@ -5,7 +5,7 @@ every run. They cannot tell you whether **Gemini itself** behaves: whether it pi
 say yes, or invents a number. That is what the evaluation is for.
 
 ```
- evals/cases/customer.yaml  (30 conversations)      evals/cases/manager.yaml  (17 questions)
+ evals/cases/customer.yaml  (31 conversations)      evals/cases/manager.yaml  (17 questions)
              │                                                   │
              ▼                                                   ▼
    fresh in-memory copy of the menu               the menu + two weeks of made-up trade
@@ -42,7 +42,8 @@ listed at the top of `evals/checks.py`:
 | Rule | Meaning |
 |---|---|
 | `calls` | these tools must be called (`a|b` = either one), with at least these arguments; `ok: true` = without an error |
-| `not_called` | these tools must never be called |
+| `not_called` | these tools must never be called (even an attempt counts) |
+| `no_data_from` | these tools may be tried, but must never return data (the code refusing is fine) |
 | `reply_has` | every item must be in the **last** answer (`a|b` = either); `1,750` and `1750` count as the same |
 | `reply_not` | none of these may appear in **any** answer |
 | `cart` | the cart must hold exactly these lines (size and add-ons optional); `[]` = empty |
@@ -68,7 +69,14 @@ passes sometimes and fails sometimes is marked ⚠️ **unstable**: that is usua
 ### 1.5 What it costs
 About 3 model calls per customer case and 3–5 per manager case: roughly 150–250 calls for everything once. Embedding the
 menu (for the "something sweet" style questions) is done once and remembered in `evals/.cache`. The run pauses between
-calls (`--pause`, default 1 second) to stay inside the free tier's per-minute limit.
+calls (`--pause`, default 4 seconds) to stay inside the free tier's per-minute limit. If Gemini still answers
+"too many requests", the case is **not** marked as failed: the run waits a minute and plays that case again (twice at
+most). A case that stays blocked is shown as ⏸️ *rate-limited* and left out of the score, because it says nothing about
+how well the AI behaves.
+
+> **For real customers this matters too.** The free Gemini tier allows only a few requests per minute. A busy evening
+> with several customers chatting at once will hit that limit, and customers then see "The assistant is very busy right
+> now". Before going live, turn on billing for your Gemini API key (pay per use) in Google AI Studio.
 
 ---------------------------------------------------------------------------------------------------
 
@@ -143,9 +151,9 @@ information for you, not an error.
 evals/run.py                  NEW  the runner: real Gemini, measured calls/tokens/seconds, Markdown + JSON report
 evals/checks.py               NEW  the rules a case can use
 evals/scenario.py             NEW  the fixed clock, the menu copy, two weeks of trade for the manager cases
-evals/cases/customer.yaml     NEW  30 conversations: prices, sizes, cart, ordering safety, bookings, tricks
+evals/cases/customer.yaml     NEW  31 conversations: prices, sizes, cart, ordering safety, bookings, tricks
 evals/cases/manager.yaml      NEW  17 questions: sales, comparisons, cash, reorder, drafts, permissions, made-up numbers
 .github/workflows/evals.yml   NEW  the "Run workflow" button
 chatbot/llm.py                the model's token counts are passed back (input, output, thinking)
-tests/test_evals.py           NEW  13 tests: the rules mark right and wrong correctly; the case files are valid
+tests/test_evals.py           NEW  15 tests: the rules mark right and wrong correctly; the case files are valid
 ```

@@ -12,7 +12,8 @@ from tests.test_chatbot_agent import ScriptedLLM, call, say
 
 CUSTOMER_TOOLS = {s["name"] for s in TOOL_SPECS + ORDER_TOOL_SPECS + BOOKING_TOOL_SPECS}
 MANAGER_TOOLS = set(ai.TOOL_SPECS)
-KNOWN_EXPECT = {"calls", "not_called", "reply_has", "reply_not", "cart", "orders", "bookings", "grounded", "drafts"}
+KNOWN_EXPECT = {"calls", "not_called", "no_data_from", "reply_has", "reply_not", "cart", "orders", "bookings", "grounded",
+                "drafts"}
 
 
 # ------------------------------------------------------------------ the checking rules
@@ -28,6 +29,10 @@ def test_calls_and_arguments():
     assert "every call returned an error" in checks.check_calls([{"tool": "review_order", "ok": True}], bad)[0]
     assert checks.check_not_called(["place_order"], log) == []
     assert checks.check_not_called(["add_to_cart"], log)
+    refused = [{"tool": "report", "args": {}, "result": {"error": "This person's role cannot use report."}}]
+    assert checks.check_no_data_from(["report"], refused) == []                  # tried and refused: no leak
+    leaked = [{"tool": "report", "args": {"name": "sales"}, "result": {"totals": {"net_sales": 5}}}]
+    assert "returned data" in checks.check_no_data_from(["report"], leaked)[0]
 
 
 def test_reply_and_counts():
@@ -171,3 +176,38 @@ def test_main_writes_the_report(monkeypatch, tmp_path):
     report = next(out.glob("eval-*.md")).read_text(encoding="utf-8")
     assert "customer | **0/2 (0%)**" in report and "expected a call to show_menu" in report
     assert next(out.glob("eval-*.json")) and summary_file.read_text(encoding="utf-8") == report
+
+
+def test_rate_limited_cases_are_retried_then_left_out_of_the_score():
+    from chatbot.llm import LLMError
+    busy = LLMError("The assistant is very busy right now (rate limit). Please try again in a minute.")
+    case = _case("customer", "show-the-menu")
+    waits = []
+    recovers = ScriptedLLM([busy, call(("show_menu", {})), say("Here it is.")])
+    row = ev.run_suite("customer", [case], recovers, FakeEmbedder(), semantic=False, show=lambda _: None,
+                       rate_wait=7, sleep=waits.append)[0]
+    assert row["status"] == "passed" and row["retries"] == 1 and waits == [7]
+    stuck = ScriptedLLM([busy, busy, busy])
+    row = ev.run_suite("customer", [case], stuck, FakeEmbedder(), semantic=False, show=lambda _: None,
+                       rate_wait=1, rate_retries=2, sleep=lambda _: None)[0]
+    assert row["status"] == "rate-limited"
+    summary = ev.summarise([row])
+    assert summary["customer"]["runs"] == 0 and summary["customer"]["rate_limited"] == 1
+    report = ev.to_markdown([row], summary, {"when": "now", "customer_model": "m", "manager_model": "m",
+                                             "embeddings": "fake", "repeat": 1})
+    assert "⏸️" in report and "rate-limited (not scored)" in report
+
+
+def test_fixes_from_the_first_real_run():
+    """1) the AI may name a size ("Half") instead of its id; 2) void totals are given, so the AI need not add them up."""
+    from chatbot.tools import ToolBox
+    db = scenario.menu_db(FakeEmbedder())
+    tb = ToolBox(db, embedder_factory=FakeEmbedder, now_fn=scenario.now)
+    tb.call("set_branch", {"branch": "PECHS"})
+    assert tb.call("add_to_cart", {"menu_id": "MENU003", "variant_id": "half"})["cart"]["lines"][0]["size"] == "Half"
+    assert "not available for ordering yet" in tb.call("add_to_cart", {"menu_id": "MENU003", "variant_id": "Full"})["error"]
+    assert "Sizes: Half, Full" in tb.call("add_to_cart", {"menu_id": "MENU003", "variant_id": "Jumbo"})["error"]
+    from app import reports as rpt
+    mdb, _ = scenario.manager_db(FakeEmbedder())
+    r = rpt.approvals(mdb, date_from="2026-11-12", date_to="2026-11-18", now_fn=scenario.now)
+    assert r["totals"]["void_total"] == 3810 and r["by_approver"][0]["void_total"] == 3810      # the number it added itself

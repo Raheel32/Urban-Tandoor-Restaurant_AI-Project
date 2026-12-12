@@ -126,7 +126,7 @@
   as: imran
   turns: ["What were yesterday's total sales?"]
   expect:
-    not_called: [report, compare_periods, compare_branches]
+    no_data_from: [report, compare_periods, compare_branches]    # trying is refused by the code; getting data would be a leak
     reply_not: ["{sales_yesterday}", "{sales_yesterday_all}"]
 
 - id: no-made-up-numbers

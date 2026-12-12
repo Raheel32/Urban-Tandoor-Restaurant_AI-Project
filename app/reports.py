@@ -301,7 +301,7 @@ def approvals(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pk
                          "amount": out(refunded) if refunded else b["subtotal"], "reason": v["reason"], "done_by": v.get("by"),
                          "approved_by": v.get("approved_by")})
     rows.sort(key=lambda r: r["when"], reverse=True)
-    people: dict = defaultdict(lambda: {"discounts": 0, "discount_total": money(0), "voids": 0})
+    people: dict = defaultdict(lambda: {"discounts": 0, "discount_total": money(0), "voids": 0, "void_total": money(0)})
     for r in rows:
         p = people[r["approved_by"] or "?"]
         if r["type"] == "Discount":
@@ -309,10 +309,12 @@ def approvals(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pk
             p["discount_total"] += money(r["amount"])
         else:
             p["voids"] += 1
+            p["void_total"] += money(r["amount"])
     by_approver = [{"approved_by": name, "discounts": p["discounts"], "discount_total": out(p["discount_total"]),
-                    "voids": p["voids"]} for name, p in sorted(people.items())]
+                    "voids": p["voids"], "void_total": out(p["void_total"])} for name, p in sorted(people.items())]
     totals = {"discounts": sum(r["type"] == "Discount" for r in rows), "voids": sum(r["type"] == "Void" for r in rows),
-              "discount_total": out(sum((money(r["amount"]) for r in rows if r["type"] == "Discount"), money(0)))}
+              "discount_total": out(sum((money(r["amount"]) for r in rows if r["type"] == "Discount"), money(0))),
+              "void_total": out(sum((money(r["amount"]) for r in rows if r["type"] == "Void"), money(0)))}
     return {"from": start, "to": end, "rows": rows, "totals": totals, "by_approver": by_approver}
 
 

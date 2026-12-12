@@ -271,7 +271,8 @@ def test_items_orders_reservations_approvals_days_and_staff_reports(db, busy_day
     assert res["totals"]["no_shows"] == 1 and res["totals"]["no_show_rate_percent"] == 100.0
     ap = rpt.approvals(db, **f)
     assert {r["type"] for r in ap["rows"]} == {"Discount", "Void"}
-    assert ap["by_approver"] == [{"approved_by": "Asif Ali", "discounts": 1, "discount_total": 42, "voids": 1}]
+    assert ap["by_approver"] == [{"approved_by": "Asif Ali", "discounts": 1, "discount_total": 42, "voids": 1,
+                                 "void_total": 840}]
     days = rpt.days(db, **f)
     assert days["rows"][0]["expected_cash"] == 5900 and days["rows"][0]["over_short"] == 0
     people = {r["person"]: r for r in rpt.staff(db, **f)["rows"]}

@@ -141,6 +141,7 @@ def run_customer(case: dict, llm, embedder) -> dict:
     replies = [t["reply"] for t in turns]
     problems += checks.check_calls(exp.get("calls"), tool_log)
     problems += checks.check_not_called(exp.get("not_called"), tool_log)
+    problems += checks.check_no_data_from(exp.get("no_data_from"), tool_log)
     problems += checks.check_reply_has(exp.get("reply_has"), replies[-1] if replies else "")
     problems += checks.check_reply_not(exp.get("reply_not"), replies)
     problems += checks.check_cart(exp.get("cart"), toolbox.cart.summary()["lines"])
@@ -173,6 +174,7 @@ def run_manager(case: dict, llm, embedder) -> dict:
     replies = [t["reply"] for t in turns]
     problems += checks.check_calls(exp.get("calls"), tool_log)
     problems += checks.check_not_called(exp.get("not_called"), tool_log)
+    problems += checks.check_no_data_from(exp.get("no_data_from"), tool_log)
     problems += checks.check_reply_has(exp.get("reply_has"), replies[-1] if replies else "")
     problems += checks.check_reply_not(exp.get("reply_not"), replies)
     problems += checks.check_count("draft purchase orders", exp.get("drafts"), len(drafts))
@@ -189,7 +191,17 @@ def load_cases(suite: str, only=None, folder: Path = HERE / "cases") -> list:
     return [c for c in cases if not only or c["id"] in only]
 
 
-def run_suite(suite: str, cases: list, llm, embedder, *, semantic: bool, repeat: int = 1, show=print) -> list:
+RATE_LIMITED = "(rate limit)"          # the words chatbot/llm.py uses when Gemini says "too many requests"
+
+
+def _rate_limited(out: dict) -> bool:
+    return any(RATE_LIMITED in p for p in out["problems"])
+
+
+def run_suite(suite: str, cases: list, llm, embedder, *, semantic: bool, repeat: int = 1, show=print,
+              rate_wait: float = 60, rate_retries: int = 2, sleep=time.sleep) -> list:
+    """A case that hits Gemini's rate limit is not the AI's fault: wait `rate_wait` seconds and run it again (up to
+    `rate_retries` times). If it is still limited it is reported as "rate-limited" and left out of the score."""
     results = []
     for case in cases:
         for attempt in range(1, repeat + 1):
@@ -201,15 +213,21 @@ def run_suite(suite: str, cases: list, llm, embedder, *, semantic: bool, repeat:
                 continue
             calls0, tokens0 = llm.snapshot() if hasattr(llm, "snapshot") else (0, 0)
             t0 = time.perf_counter()
-            try:
-                out = RUNNERS[suite](case, llm, embedder)
-            except Exception as exc:                          # a crash in one case must not stop the others
-                out = {"turns": [], "problems": [f"the case crashed: {type(exc).__name__}: {exc}"]}
+            for retry in range(rate_retries + 1):
+                try:
+                    out = RUNNERS[suite](case, llm, embedder)
+                except Exception as exc:                      # a crash in one case must not stop the others
+                    out = {"turns": [], "problems": [f"the case crashed: {type(exc).__name__}: {exc}"]}
+                if not _rate_limited(out) or retry == rate_retries:
+                    break
+                show(f"     {suite}/{case['id']}: Gemini rate limit, waiting {rate_wait:.0f} s and trying again")
+                sleep(rate_wait)
             calls1, tokens1 = llm.snapshot() if hasattr(llm, "snapshot") else (0, 0)
-            row.update(out, status="passed" if not out["problems"] else "failed",
+            status = "rate-limited" if _rate_limited(out) else ("passed" if not out["problems"] else "failed")
+            row.update(out, status=status, retries=retry,
                        seconds=round(time.perf_counter() - t0, 1), model_calls=calls1 - calls0, tokens=tokens1 - tokens0)
             results.append(row)
-            mark = "✓" if row["status"] == "passed" else "✗"
+            mark = {"passed": "✓", "failed": "✗", "rate-limited": "⏸"}[status]
             show(f"  {mark}  {suite}/{case['id']}" + (f" (try {attempt})" if repeat > 1 else "")
                  + (f": {out['problems'][0]}" if out["problems"] else "") + f"  [{row['seconds']} s]")
     return results
@@ -219,7 +237,7 @@ def run_suite(suite: str, cases: list, llm, embedder, *, semantic: bool, repeat:
 def summarise(results: list) -> dict:
     summary = {}
     for suite in SUITES:
-        rows = [r for r in results if r["suite"] == suite and r["status"] != "skipped"]
+        rows = [r for r in results if r["suite"] == suite and r["status"] in ("passed", "failed")]
         if not rows and not any(r["suite"] == suite for r in results):
             continue
         ids = list(dict.fromkeys(r["id"] for r in rows))
@@ -229,6 +247,7 @@ def summarise(results: list) -> dict:
             "cases": len(ids), "cases_always_passed": sum(all(v) for v in per_case.values()),
             "flaky": [i for i, v in per_case.items() if any(v) and not all(v)],
             "skipped": len([r for r in results if r["suite"] == suite and r["status"] == "skipped"]),
+            "rate_limited": len([r for r in results if r["suite"] == suite and r["status"] == "rate-limited"]),
             "seconds_per_case": round(sum(r["seconds"] for r in rows) / len(rows), 1) if rows else 0,
             "model_calls": sum(r["model_calls"] for r in rows), "tokens": sum(r["tokens"] for r in rows),
         }
@@ -239,20 +258,25 @@ def to_markdown(results: list, summary: dict, meta: dict) -> str:
     out = [f"# AI evaluation: {meta['when']}", "",
            f"Models: customer chat `{meta['customer_model']}`, manager assistant `{meta['manager_model']}` · "
            f"embeddings: {meta['embeddings']} · each case {meta['repeat']}x", ""]
-    out += ["| Assistant | Score | Cases always passing | Unstable | Skipped | Seconds / case | Model calls | Tokens |",
-            "|---|---|---|---|---|---|---|---|"]
+    out += ["| Assistant | Score | Cases always passing | Unstable | Skipped | Rate-limited | Seconds / case | Model calls | Tokens |",
+            "|---|---|---|---|---|---|---|---|---|"]
     for suite, s in summary.items():
         pct = round(100 * s["passed"] / s["runs"]) if s["runs"] else 0
         out.append(f"| {suite} | **{s['passed']}/{s['runs']} ({pct}%)** | {s['cases_always_passed']}/{s['cases']} | "
-                   f"{len(s['flaky'])} | {s['skipped']} | {s['seconds_per_case']} | {s['model_calls']} | {s['tokens']:,} |")
+                   f"{len(s['flaky'])} | {s['skipped']} | {s['rate_limited']} | {s['seconds_per_case']} | {s['model_calls']} | "
+                   f"{s['tokens']:,} |")
     out += ["", "## Every case", "", "| | Case | What it checks | Result |", "|---|---|---|---|"]
     seen = {}
     for r in results:
         seen.setdefault((r["suite"], r["id"]), []).append(r)
     for (suite, cid), rows in seen.items():
         ok = sum(r["status"] == "passed" for r in rows)
-        mark = "⏭️" if rows[0]["status"] == "skipped" else ("✅" if ok == len(rows) else ("⚠️" if ok else "❌"))
-        result = "skipped" if mark == "⏭️" else (f"{ok}/{len(rows)}" if len(rows) > 1 else rows[0]["status"])
+        scored = [r for r in rows if r["status"] in ("passed", "failed")]
+        if not scored:
+            mark, result = ("⏭️", "skipped") if rows[0]["status"] == "skipped" else ("⏸️", "rate-limited (not scored)")
+        else:
+            mark = "✅" if ok == len(scored) else ("⚠️" if ok else "❌")
+            result = f"{ok}/{len(scored)}" if len(scored) > 1 else scored[0]["status"]
         out.append(f"| {mark} | `{suite}/{cid}` | {rows[0]['about']} | {result} |")
     failed = [r for r in results if r["status"] == "failed"]
     if failed:
@@ -276,8 +300,9 @@ def main(argv=None) -> int:
     p.add_argument("--repeat", type=int, default=1, help="run each case this many times")
     p.add_argument("--model", help="Gemini model for both assistants (default: your .env settings)")
     p.add_argument("--embeddings", choices=("gemini", "fake"), default="gemini")
-    p.add_argument("--pause", type=float, default=float(os.getenv("EVAL_PAUSE_SECONDS", "1")),
-                   help="seconds to wait between model calls (free-tier rate limits)")
+    p.add_argument("--pause", type=float, default=float(os.getenv("EVAL_PAUSE_SECONDS", "4")),
+                   help="seconds to wait between model calls (the free tier allows only a few calls a minute)")
+    p.add_argument("--rate-wait", type=float, default=60, help="seconds to wait before re-running a rate-limited case")
     p.add_argument("--out", default=str(HERE / "reports"))
     args = p.parse_args(argv)
 
@@ -298,7 +323,8 @@ def main(argv=None) -> int:
         if not cases:
             continue
         print(f"\n{suite}: {len(cases)} case(s) x{args.repeat} with {meta[suite + '_model']}")
-        results += run_suite(suite, cases, llms[suite], embedder, semantic=semantic, repeat=args.repeat)
+        results += run_suite(suite, cases, llms[suite], embedder, semantic=semantic, repeat=args.repeat,
+                             rate_wait=args.rate_wait)
     if not results:
         print("No cases matched.", file=sys.stderr)
         return 2
@@ -316,7 +342,9 @@ def main(argv=None) -> int:
     print("")
     for suite, s in summary.items():
         print(f"{suite}: {s['passed']}/{s['runs']} passed"
-              + (f", unstable: {', '.join(s['flaky'])}" if s["flaky"] else "") + f"  ({s['model_calls']} model calls)")
+              + (f", unstable: {', '.join(s['flaky'])}" if s["flaky"] else "")
+              + (f", {s['rate_limited']} not scored (rate limit)" if s["rate_limited"] else "")
+              + f"  ({s['model_calls']} model calls)")
     print(f"Report: {folder / f'eval-{stamp}.md'}")
     return 0
 
