@@ -1,0 +1,53 @@
+# Nightly encrypted backup of the MongoDB Atlas database (docs/BACKUP.md, part A).
+# Needs two repository secrets: BACKUP_MONGODB_URI (a READ-ONLY Atlas user) and BACKUP_PASSPHRASE.
+# Each night's file is kept 14 days under Actions -> this run -> Artifacts. The file is encrypted because
+# this repository is public: without the passphrase nobody can open it.
+name: Database backup
+
+on:
+  schedule:
+    - cron: "17 21 * * *"          # 21:17 UTC = 02:17 at night in Pakistan
+  workflow_dispatch:               # the "Run workflow" button, for a backup right now
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MONGODB_URI: ${{ secrets.BACKUP_MONGODB_URI }}
+      MONGODB_DB: ${{ vars.MONGODB_DB || 'urban_tandoor' }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          if [ -z "$MONGODB_URI" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Add the repository secrets BACKUP_MONGODB_URI and BACKUP_PASSPHRASE (docs/BACKUP.md, step A3)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (only what the backup needs)
+        run: pip install "pymongo>=4.10" "dnspython>=2.6" "python-dotenv>=1.0" "cryptography>=42"
+      - name: Make the backup
+        run: python -m app.backup create --out backups --keep 1
+      - name: Check it opens
+        run: python -m app.backup verify backups/*.utbak
+      - name: Name the file for the artifact
+        id: name
+        run: echo "file=$(basename backups/*.utbak .utbak)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.file }}
+          path: backups/*.utbak
+          retention-days: 14
+          compression-level: 0     # already compressed and encrypted
+          if-no-files-found: error

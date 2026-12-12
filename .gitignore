@@ -19,3 +19,7 @@ Thumbs.db
 
 # logs
 *.log
+
+# database backups (python -m app.backup): encrypted, but they never belong in git
+backups/
+*.utbak

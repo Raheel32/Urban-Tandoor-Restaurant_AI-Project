@@ -1,5 +1,7 @@
 # Urban Tandoor – AI restaurant system (MongoDB + Gemini + FastAPI + Streamlit)
 
+[![Tests](https://github.com/Raheel32/Urban-Tandoor-Restaurant_AI-Project/actions/workflows/tests.yml/badge.svg)](https://github.com/Raheel32/Urban-Tandoor-Restaurant_AI-Project/actions/workflows/tests.yml)
+
 ![Urban Tandoor](assets/urban-tandoor-ai-dining-experience.png)
 
 A customer **AI chat assistant** that answers menu questions, shows the menu as picture cards, takes orders (with a picture
@@ -17,6 +19,7 @@ questions about the restaurant's own numbers, and a **FastAPI** backend, all on 
 | [docs/STAFF.md](docs/STAFF.md) | staff logins, roles, approvals, activity log, reports |
 | [docs/INVENTORY.md](docs/INVENTORY.md) | stock, wastage, deliveries, purchase orders, stock counts, food cost |
 | [docs/ASSISTANT.md](docs/ASSISTANT.md) | the AI manager assistant (Ask AI): questions about sales, cash, staff and stock |
+| [docs/BACKUP.md](docs/BACKUP.md) | go-live safety: nightly encrypted database backups, restore, and tests run by GitHub |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
 
@@ -222,6 +225,9 @@ pickup & delivery) are explained step by step in **docs/ORDERS.md**. The `/order
 *How did PECHS do this week vs last week?* or *What should I reorder before Friday?* from the reports, Day Close and stock
 data their role may see, shows where every number came from, and can prepare DRAFT purchase orders. See **docs/ASSISTANT.md**.
 
+**Backups and automatic tests:** GitHub makes an encrypted backup of the database every night (kept 14 days) and runs all
+the tests on every pull request. Back up, check and restore from your PC with `python -m app.backup`. See **docs/BACKUP.md**.
+
 ## 6. Project layout
 ```
 app/
@@ -253,6 +259,7 @@ app/
   inventory.py     ALL stock rules: wastage, corrections, deliveries, purchase orders, blind counts   -> see docs/INVENTORY.md
   routers/inventory.py  /inventory  /stock-counts  /purchase-orders
   assistant.py     the AI manager assistant: permission-checked look-up tools, number check, daily limit -> see docs/ASSISTANT.md
+  backup.py        encrypted database backups: create, verify, test-restore, restore  -> see docs/BACKUP.md
   routers/assistant.py  /assistant  /assistant/ask
   main.py          FastAPI app
   common.py        tiny shared helpers (timestamps, text cleaning, branch lookup)
@@ -264,7 +271,8 @@ check_mongo.py     python check_mongo.py : test your Atlas login (hidden passwor
 streamlit_app.py   the customer chat page
 staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
                    stock, purchasing, stock count, reports, Ask AI, activity, staff
-tests/             pytest -q  (413 tests, in-memory MongoDB, no internet needed)
+.github/workflows/ tests.yml (pytest on every pull request) and backup.yml (nightly encrypted backup)
+tests/             pytest -q  (420 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
