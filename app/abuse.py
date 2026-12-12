@@ -106,10 +106,34 @@ def take_message(db, *, chat_id: str | None, ip: str | None = None, now_fn=now_p
                                    f"Please try again {when}, or call the restaurant.")
 
 
-def _log_once(db, doc_id: str, detail: str, now) -> None:
+def take_ip_try(db, *, ip: str | None, kind: str, per_hour: int = 0, per_day: int = 0, now_fn=now_pkt) -> None:
+    """Count one customer-app login or sign-up try from this internet address (kind = "login" / "signup"), or raise
+    LimitReached. Same counters and clean-up as the message limits. Unknown and private addresses are not limited."""
+    hashed = ip_key(ip)
+    if not hashed:
+        return
+    now = now_fn()
+    expires = datetime.now(timezone.utc) + timedelta(days=2)
+    for (window, period, ends), limit in zip(_windows(now), (per_hour, per_day)):
+        if limit <= 0:
+            continue
+        doc_id = f"{kind}|{hashed}|{window}|{period}"
+        try:
+            db[LIMITS].update_one({"_id": doc_id, "count": {"$lt": limit}},
+                                  {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": expires}}, upsert=True)
+        except DuplicateKeyError:
+            _log_once(db, doc_id, f"one internet connection reached {limit} {kind} tries "
+                                  f"{'this hour' if window == 'h' else 'today'}", now, action="customer.limited")
+            minutes = max(1, -int(-(ends - now).total_seconds() // 60))
+            when = f"in about {minutes} minutes" if window == "h" else "tomorrow"
+            raise LimitReached(f"Too many {'login' if kind == 'login' else 'sign-up'} tries from this connection. "
+                               f"Please try again {when}, or call the restaurant.")
+
+
+def _log_once(db, doc_id: str, detail: str, now, action: str = "chat.limited") -> None:
     """Write the first block of each counter to the activity log, not every refused message."""
     if db[LIMITS].update_one({"_id": doc_id, "logged": {"$ne": True}}, {"$set": {"logged": True}}).modified_count:
-        activity.log(db, "chat.limited", by="customer (chat)", detail=detail, now=now)
+        activity.log(db, action, by="customer (chat)", detail=detail, now=now)
 
 
 # ---------------------------------------------------------------- 2. orders and bookings

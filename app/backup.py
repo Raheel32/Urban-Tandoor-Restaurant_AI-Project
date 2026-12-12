@@ -23,8 +23,8 @@ The file (`urban_tandoor-2026-12-12_021700.utbak`, the date and time it was made
   the nightly copies live on GitHub, and this repository is public.
 * Lose the passphrase and the backups cannot be opened by anyone, including you. Keep it in a password manager.
 
-Not backed up: staff_sessions (log-in tokens: everyone simply logs in again) and assistant_usage (today's AI question
-counters). Indexes are not stored either: restore rebuilds them with the app's own app/indexes.py.
+Not backed up: staff_sessions and customer_sessions (log-in tokens: everyone simply logs in again) and assistant_usage
+(today's AI question counters). Indexes are not stored either: restore rebuilds them with the app's own app/indexes.py.
 """
 import argparse
 import getpass
@@ -43,7 +43,7 @@ from . import config
 
 MAGIC = b"UTBACKUP1\n"
 FORMAT = 1
-SKIP = {"staff_sessions", "assistant_usage"}
+SKIP = {"staff_sessions", "assistant_usage", "customer_sessions"}
 SUFFIX = ".utbak"
 MIN_PASSPHRASE = 12
 BATCH = 500

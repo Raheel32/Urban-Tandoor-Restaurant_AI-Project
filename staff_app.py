@@ -51,6 +51,7 @@ from app import reports as rpt                          # noqa: E402
 from app import staff as stf                            # noqa: E402
 from app import inventory as inv                        # noqa: E402
 from app import assistant as ai                         # noqa: E402
+from app import customers as cus                        # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
 from chatbot import health                              # noqa: E402
@@ -64,10 +65,10 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Pickup & d
          "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
-         "Activity": "activity.view", "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
+         "Customers": "customers.manage", "Activity": "activity.view", "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
-                   "Logins and staff": "staff.", "AI assistant": "assistant."}
+                   "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -1523,6 +1524,59 @@ def view_staff(db, branch_id, now) -> None:
         st.caption("Admin always has every permission, so nobody can lock the restaurant out of this screen.")
 
 
+# ---------------------------------------------------------------- customer app accounts (docs/APP_API.md)
+def cust_reset(phone: str) -> None:
+    ss = st.session_state
+    try:
+        guard("customers.manage")
+        if not ss.get(f"cu_called_{phone}"):
+            raise cus.CustomerError("First call the number on the account and tick \"I called this number\".")
+        pin = cus.staff_reset_pin(ss.db, phone, by=_staff())
+        flash("success", f"New PIN for {phone}: **{pin}** - read it to the customer now. It is shown only once; they can "
+                         "change it in the app.")
+    except (cus.CustomerError, stf.StaffError) as exc:
+        flash("error", str(exc))
+    ss.pop(f"cu_called_{phone}", None)
+
+
+def cust_delete(phone: str) -> None:
+    ss = st.session_state
+    try:
+        guard("customers.manage")
+        if not ss.get(f"cu_sure_{phone}"):
+            raise cus.CustomerError("Tick \"Yes, delete this account\" first.")
+        cus.staff_delete(ss.db, phone, by=_staff())
+        flash("success", f"The account for {phone} is deleted. Its orders stay in the records.")
+    except (cus.CustomerError, stf.StaffError) as exc:
+        flash("error", str(exc))
+    ss.pop(f"cu_sure_{phone}", None)
+
+
+def view_customers(db, branch_id, now) -> None:
+    st.caption("Accounts made in the customer app (phone + PIN). A customer who forgot their PIN calls the restaurant: "
+               "call the number on the account back, then give them a new PIN here.")
+    text = st.text_input("Search by name or number", key="cu_search", placeholder="e.g. Ali or 0300 123")
+    rows = cus.list_accounts(db, text)
+    if not rows:
+        st.info("No customer accounts found." if text else "No customer accounts yet.")
+        return
+    st.dataframe([{"Number": r["phone"], "Name": r["name"], "Since": (r["created_at"] or "")[:10],
+                   "Last login": (r.get("last_login_at") or "")[:16].replace("T", " "),
+                   "Addresses": r["addresses"], "App orders": r["orders"],
+                   "Paused until": r["locked_until"][11:16] if r.get("locked_until") and r["locked_until"] > now.isoformat()
+                   else ""} for r in rows], hide_index=True)
+    pick = st.selectbox("Account", [r["phone"] for r in rows], key="cu_pick",
+                        format_func=lambda p: next(f"{r['name']} · {p}" for r in rows if r["phone"] == p))
+    if pick:
+        with st.container(border=True):
+            a, b = st.columns([3, 1])
+            a.checkbox("I called this number and spoke to the customer", key=f"cu_called_{pick}")
+            b.button("New PIN", key=f"cu_reset_{pick}", on_click=cust_reset, args=(pick,), type="primary")
+            c, d = st.columns([3, 1])
+            c.checkbox("Yes, delete this account (the customer asked)", key=f"cu_sure_{pick}")
+            d.button("Delete account", key=f"cu_del_{pick}", on_click=cust_delete, args=(pick,))
+
+
 # ---------------------------------------------------------------- my PIN
 def change_my_pin() -> None:
     ss = st.session_state
@@ -1552,7 +1606,8 @@ def render(db, branch_id, view) -> None:
 VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
-                       "Reports": view_reports, "Ask AI": view_ask_ai, "Activity": view_activity, "Staff": view_staff})
+                       "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
+                       "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
 

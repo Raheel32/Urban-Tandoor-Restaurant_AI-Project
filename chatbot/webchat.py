@@ -1,0 +1,438 @@
+"""
+The customer app's chat, without Streamlit (used by app/routers/chat.py; see docs/APP_API.md).
+
+The Streamlit page keeps the agent in memory between clicks. An API cannot: every request may land on a fresh process. So
+each request
+    1. loads the saved chat (chat_sessions, the same documents and the same 24-hour expiry as the Streamlit chat),
+    2. rebuilds the agent and cart from it - through the normal cart rules, so prices and stock are checked again,
+    3. does ONE thing (a chat message, a cart button, checkout ...),
+    4. saves the chat again and returns what the app must show.
+
+Two extra things are saved for the app (they live only in the saved chat, never in the AI's prompt):
+    _turn    the customer-message counter, so "review in one message, confirm in a LATER one" still holds across requests
+    _review  the order summary waiting for "yes", for CHAT_REVIEW_MINUTES at most
+    _upsold  dishes already suggested, so the same upsell never comes twice
+
+The rules themselves are not here: cart (chatbot/cart.py), orders (app/orders.py), limits (app/abuse.py) and accounts
+(app/customers.py) decide everything, exactly as for the Streamlit chat. Checkout from the app's screen calls the SAME
+review_order / place_order tools the AI uses, so both ways follow one set of rules.
+"""
+import hmac
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+
+from app import abuse, config, customers
+from app import orders as order_service
+from app.common import find_branch
+from app.embeddings import get_embedder
+from . import cards, persona, suggest
+from .agent import ChatAgent
+from .cart import CartError
+from .catalog import Catalog
+from .clock import now_pkt
+from .imagestore import ImageStore
+from .sessions import SessionStore, clean_session_id, new_session_id
+
+log = logging.getLogger(__name__)
+
+MENU_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,20}")
+STEPS = {
+    "delivery": [("PENDING", "Order received"), ("CONFIRMED", "Accepted by the restaurant"), ("READY", "Food is ready"),
+                 ("OUT_FOR_DELIVERY", "Rider is on the way"), ("COMPLETED", "Delivered")],
+    "pickup": [("PENDING", "Order received"), ("CONFIRMED", "Accepted by the restaurant"), ("READY", "Ready for pickup"),
+               ("COMPLETED", "Picked up")],
+    "dine_in": [("PENDING", "Order received"), ("CONFIRMED", "Accepted by the restaurant"), ("READY", "Ready"),
+                ("COMPLETED", "Served")],
+}
+
+
+class ChatError(Exception):
+    """Shown to the customer as it is. `status` is the HTTP status the API answers with."""
+
+    def __init__(self, message: str, status: int = 422):
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass
+class Ctx:
+    sid: str
+    agent: ChatAgent
+    count: int = 0                                   # customer messages sent in this chat
+    notices: list = field(default_factory=list)      # e.g. "Beef Biryani was removed from your cart: ..."
+    upsold: list = field(default_factory=list)
+    resumed: bool = True
+
+
+class ChatService:
+    def __init__(self, db, llm, now_fn=now_pkt, embedder_factory=None):
+        if not config.CHAT_PERSIST_SESSIONS:
+            raise ChatError("The app needs saved chats: set CHAT_PERSIST_SESSIONS=true.", 503)
+        self.db, self.llm, self.now_fn = db, llm, now_fn
+        self.embedder_factory = embedder_factory or get_embedder
+        self.store = SessionStore(db)
+        self.catalog = Catalog(db)
+        self._image_ids: set | None = None
+
+    # ------------------------------------------------------------------ loading and saving a chat
+    def _agent(self, sid: str, account: dict | None) -> ChatAgent:
+        from .tools import ToolBox
+        box = ToolBox(self.db, embedder_factory=self.embedder_factory, now_fn=self.now_fn, catalog=self.catalog,
+                      session_id=sid)
+        agent = ChatAgent(self.llm, box, now_fn=self.now_fn, summarize_overflow=True)
+        box.account = account
+        return agent
+
+    def open(self, sid, account: dict | None = None) -> Ctx:
+        clean = clean_session_id(sid)
+        found = self.store.load(clean) if clean else None
+        if found is None:
+            raise ChatError("This chat was not found. It may have expired (chats are kept "
+                            f"{config.CHAT_SESSION_TTL_HOURS:g} hours after the last message). Please start a new chat.", 404)
+        return self._restore(clean, found, account)
+
+    def _restore(self, sid: str, found: dict, account: dict | None) -> Ctx:
+        agent = self._agent(sid, account)
+        state = found["state"] or {}
+        notices = agent.import_state(state)
+        box = agent.toolbox
+        box.account = account                         # import_state resets the chat, not who is logged in
+        box.turn = int(state.get("_turn") or 0)
+        review = state.get("_review")
+        if isinstance(review, dict) and time.time() - float(review.get("at") or 0) < config.CHAT_REVIEW_MINUTES * 60:
+            box.review = {k: review.get(k) for k in ("token", "turn", "cart", "details")}
+        upsold = [m for m in state.get("_upsold") or [] if isinstance(m, str)][-30:]
+        return Ctx(sid, agent, found["message_count"], notices, upsold)
+
+    def save(self, ctx: Ctx) -> None:
+        box = ctx.agent.toolbox
+        state = ctx.agent.export_state()
+        state["_turn"] = box.turn
+        if box.review:
+            state["_review"] = {**box.review, "at": time.time()}
+        state["_upsold"] = ctx.upsold[-30:]
+        self.store.save(ctx.sid, state, ctx.count)
+
+    def start(self, requested=None, account: dict | None = None) -> dict:
+        """Resume the chat `requested` (when it still exists) or start a new one. Returns everything the app shows."""
+        clean = clean_session_id(requested) if requested else None
+        found = self.store.load(clean) if clean else None
+        if found is not None:
+            ctx = self._restore(clean, found, account)
+        else:
+            ctx = Ctx(new_session_id(), self._agent("", account), resumed=False)
+            ctx.agent.toolbox.session_id = ctx.sid
+            if requested:
+                ctx.notices.append("We couldn't find that chat (chats are kept "
+                                   f"{config.CHAT_SESSION_TTL_HOURS:g} hours after the last message), so this is a new one.")
+        self.save(ctx)
+        last_card = next((m.get("card") for m in reversed(ctx.agent.transcript) if m["role"] == "assistant"), None)
+        return {**self.view(ctx), "resumed": ctx.resumed, "messages": self.messages(ctx),
+                "suggestions": self.suggestions(ctx, card=last_card)}
+
+    def delete(self, sid) -> bool:
+        return self.store.delete(sid)
+
+    # ------------------------------------------------------------------ what the app is sent
+    def image_url(self, menu_id: str | None) -> str | None:
+        if self._image_ids is None:
+            self._image_ids = ImageStore(self.db).ids()
+        return f"/chat/images/{menu_id}" if menu_id and menu_id in self._image_ids else None
+
+    def cart_view(self, ctx: Ctx) -> dict:
+        c = ctx.agent.cart.summary()
+        return {"branch": {"id": ctx.agent.cart.branch_id, "name": c["branch"]} if ctx.agent.cart.branch_id else None,
+                "lines": [{**{k: ln[k] for k in ("line_id", "menu_id", "item", "size", "add_ons", "qty", "unit_price_pkr",
+                                                  "line_total_pkr", "notes")}, "image": self.image_url(ln["menu_id"])}
+                          for ln in c["lines"]],
+                "items_count": c["items_count"], "subtotal_pkr": c["subtotal_pkr"],
+                "not_included": c["not_included"]}
+
+    def view(self, ctx: Ctx) -> dict:
+        acc = ctx.agent.toolbox.account
+        return {"sid": ctx.sid, "cart": self.cart_view(ctx), "orders": list(ctx.agent.toolbox.orders),
+                "bookings": list(ctx.agent.toolbox.bookings),
+                "account": {"name": acc.get("name"), "phone_masked": order_service.mask_phone(acc["_id"])} if acc else None,
+                "messages_left": max(0, config.CHAT_MAX_MESSAGES_PER_SESSION - ctx.count),
+                "review_waiting": bool(ctx.agent.toolbox.review), "notices": list(ctx.notices)}
+
+    def public_card(self, card: dict | None) -> dict | None:
+        """A chat card as the app draws it: pictures added; an order card carries its LIVE status."""
+        if not card:
+            return None
+        if card["kind"] == "review":
+            return {**card, "lines": [{**ln, "image": self.image_url(ln.get("menu_id"))} for ln in card["lines"]]}
+        if card["kind"] == "order":
+            try:
+                return {"kind": "order", "order_no": card["order_no"],
+                        "order": self.order_view(order_service.get_order(self.db, card["order_no"]))}
+            except order_service.OrderError:
+                return {"kind": "order", "order_no": card["order_no"], "order": None}
+        return card
+
+    def messages(self, ctx: Ctx) -> list:
+        out = [{"role": "assistant", "text": persona.greeting()}]
+        for m in ctx.agent.transcript:
+            out.append({"role": m["role"], "text": m["content"],
+                        **({"card": self.public_card(m["card"])} if m.get("card") else {})})
+        return out
+
+    def suggestions(self, ctx: Ctx, card: dict | None = None, offer: dict | None = None) -> dict:
+        cart = ctx.agent.cart
+        if offer:
+            offer = {**offer, "image": self.image_url(offer["menu_id"])}
+        return {"quick_replies": suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
+                                                       branch_id=cart.branch_id, card=card, upsell_offer=offer,
+                                                       has_orders=bool(ctx.agent.toolbox.orders)),
+                "upsell": offer}
+
+    def _offer(self, ctx: Ctx) -> dict | None:
+        try:
+            offer = suggest.upsell(self.db, self.catalog, ctx.agent.cart, ctx.upsold, now_fn=self.now_fn)
+        except Exception:                                # a suggestion must never break the cart
+            log.exception("upsell failed")
+            return None
+        if offer:
+            ctx.upsold.append(offer["menu_id"])
+        return offer
+
+    # ------------------------------------------------------------------ 1. a chat message (the only step that uses the AI)
+    def message(self, sid, text: str, *, ip: str | None = None, account: dict | None = None) -> dict:
+        ctx = self.open(sid, account)
+        text = (text or "").strip()
+        if not text:
+            raise ChatError("Please type a message.")
+        if ctx.count >= config.CHAT_MAX_MESSAGES_PER_SESSION:
+            raise ChatError("This chat has reached its message limit. Please start a new chat or call the restaurant.", 429)
+        try:
+            abuse.take_message(self.db, chat_id=ctx.sid, ip=ip, now_fn=self.now_fn)
+        except abuse.LimitReached as exc:
+            raise ChatError(str(exc), 429)
+        ctx.count += 1
+        reply = ctx.agent.chat(text)
+        offer = None
+        added = any(e["tool"] == "add_to_cart" and isinstance(e.get("result"), dict) and not e["result"].get("error")
+                    for e in reply.tool_log)
+        if not reply.error and added:
+            offer = self._offer(ctx)
+        self.save(ctx)
+        return {"reply": {"text": reply.text, "error": reply.error, "card": self.public_card(reply.card)},
+                **self.view(ctx), "suggestions": self.suggestions(ctx, card=reply.card, offer=offer)}
+
+    # ------------------------------------------------------------------ 2. cart buttons (no AI)
+    def _cart_step(self, sid, account, action, offer_after: bool = False) -> dict:
+        ctx = self.open(sid, account)
+        try:
+            message = action(ctx.agent.cart)
+        except CartError as exc:
+            raise ChatError(str(exc))
+        offer = self._offer(ctx) if offer_after else None
+        self.save(ctx)
+        return {"message": message, **self.view(ctx), "suggestions": self.suggestions(ctx, offer=offer)}
+
+    def set_branch(self, sid, branch: str, account=None) -> dict:
+        return self._cart_step(sid, account, lambda cart: f"Branch set to {cart.set_branch(branch)['branch_name']}.")
+
+    def add(self, sid, menu_id: str, quantity=1, variant_id=None, addon_ids=None, notes=None, account=None) -> dict:
+        def act(cart):
+            item = self.catalog.get(menu_id) or self.catalog.best_by_name(menu_id or "")
+            if item is None:
+                raise CartError("That dish was not found.")
+            line, warnings = cart.add_item(item["menu_id"], quantity, variant_id, addon_ids, notes)
+            return " ".join([f"Added {quantity} × {line.item_name}."] + warnings)
+        return self._cart_step(sid, account, act, offer_after=True)
+
+    def set_quantity(self, sid, line_id: str, quantity: int, account=None) -> dict:
+        return self._cart_step(sid, account, lambda cart: cart.set_quantity(line_id, quantity))
+
+    def clear_cart(self, sid, account=None) -> dict:
+        def act(cart):
+            cart.clear()
+            return "Cart cleared."
+        return self._cart_step(sid, account, act)
+
+    def reorder(self, sid, order_no: str, account: dict | None) -> dict:
+        """'Dobara': put an earlier order of this account back in the cart (today's prices and stock apply)."""
+        if not account:
+            raise ChatError("Please log in to order again.", 401)
+        if not customers.owns_order(self.db, account["_id"], order_no):
+            raise ChatError("That order was not found in your account.", 404)
+        old = order_service.get_order(self.db, str(order_no).strip().upper())
+        ctx = self.open(sid, account)
+        cart = ctx.agent.cart
+        if cart.branch_id != old["branch_id"]:
+            if cart.lines:
+                raise ChatError(f"Your cart has dishes from {cart.branch_name}. Clear the cart first to order again from "
+                                f"{old['branch_name']}.", 409)
+            try:
+                cart.set_branch(old["branch_id"])
+            except CartError as exc:
+                raise ChatError(str(exc))
+        added, notices = 0, []
+        for ln in old["lines"]:
+            try:
+                cart.add_item(ln["menu_id"], ln["qty"], ln.get("variant_id"),
+                              [a["addon_id"] for a in ln.get("add_ons") or []], ln.get("notes"))
+                added += 1
+            except CartError as exc:
+                notices.append(f"{ln['item_name']}: {exc}")
+        ctx.notices += notices
+        self.save(ctx)
+        return {"message": f"{added} of {len(old['lines'])} dishes added from {old['order_no']}.", **self.view(ctx),
+                "suggestions": self.suggestions(ctx)}
+
+    # ------------------------------------------------------------------ 3. checkout from the app's screen (no AI)
+    def checkout_review(self, sid, details: dict, account: dict | None = None) -> dict:
+        """Check the order and show its summary. NOTHING is sent to the restaurant yet."""
+        ctx = self.open(sid, account)
+        details = {k: v for k, v in details.items() if v not in (None, "")}
+        address_id = details.pop("address_id", None)
+        if address_id:
+            if not account:
+                raise ChatError("Please log in to use a saved address.", 401)
+            try:
+                saved = customers.address(self.db, account["_id"], address_id)
+            except customers.CustomerError as exc:
+                raise ChatError(str(exc), exc.status)
+            details.setdefault("address", saved["address"])
+            for key, field_name in (("landmark", "landmark"), ("instructions", "delivery_instructions")):
+                if saved.get(key):
+                    details.setdefault(field_name, saved[key])
+        ctx.agent.toolbox.turn += 1                       # the checkout tap counts as a customer step
+        result = ctx.agent.toolbox.call("review_order", details)
+        if result.get("error"):
+            raise ChatError(result["error"].split(" Tell the customer")[0])
+        card = cards.card_for_turn([{"tool": "review_order", "args": details, "result": result}], ctx.agent.cart.summary())
+        ctx.agent.record_exchange(f"Checkout: {result['review']['order_type']}",
+                                  "Please check your order below, then confirm to send it to the restaurant.", card)
+        self.save(ctx)
+        return {"review": result["review"], "token": ctx.agent.toolbox.review["token"], "card": self.public_card(card),
+                **self.view(ctx), "suggestions": self.suggestions(ctx, card=card)}
+
+    def checkout_place(self, sid, token: str, account: dict | None = None, *, new_pin: str | None = None,
+                       remember: bool = False) -> dict:
+        """The customer confirmed the summary: send the order. Optionally make an account with `new_pin` (first order)."""
+        ctx = self.open(sid, account)
+        box = ctx.agent.toolbox
+        if not box.review or not hmac.compare_digest(str(token or ""), str(box.review.get("token") or "")):
+            raise ChatError("This order summary has expired or changed. Please check your order again.", 409)
+        box.turn += 1                                     # the confirmation is a new step, after the review
+        result = box.call("place_order")
+        if result.get("error"):
+            self.save(ctx)
+            raise ChatError(result["error"], 409)
+        order = order_service.get_order(self.db, result["order"]["order_no"])
+        card = {"kind": "order", "order_no": order["order_no"]}
+        ctx.agent.record_exchange("Haan, place karo", f"Order {order['order_no']} is placed. "
+                                                      f"{order_service.status_label(order)}.", card)
+        login = None
+        if new_pin and not account:
+            login = self._account_from_order(order, new_pin, remember)
+            if login.get("account"):
+                box.account = customers.get(self.db, login["account"]["phone"])
+        self.save(ctx)
+        return {"order": self.order_view(order_service.get_order(self.db, order["order_no"])), "login": login,
+                **self.view(ctx), "suggestions": self.suggestions(ctx, card=card)}
+
+    def _account_from_order(self, order: dict, pin: str, remember: bool) -> dict:
+        """'Create a PIN on your first order': the order's name and number become the account. The order is placed
+        already, so a problem here only gives a note; it never undoes the order."""
+        phone, name = order["customer"].get("phone"), order["customer"].get("name")
+        if not phone:
+            return {"error": "A mobile number is needed to make an account."}
+        try:
+            customers.register(self.db, phone=phone, name=name, pin=pin, now_fn=self.now_fn)
+        except customers.CustomerError as exc:
+            return {"error": str(exc)}
+        self.db[order_service.ORDERS].update_one({"_id": order["order_no"]}, {"$set": {"customer_account": phone}})
+        if order.get("delivery"):
+            customers.remember_address(self.db, phone, address=order["delivery"]["address"],
+                                       landmark=order["delivery"].get("landmark"),
+                                       instructions=order["delivery"].get("instructions"), now_fn=self.now_fn)
+        return customers.login(self.db, phone=phone, pin=pin, remember=remember, now_fn=self.now_fn)
+
+    # ------------------------------------------------------------------ 4. order tracking
+    def _own_orders(self, ctx: Ctx, order_no: str) -> list:
+        own = list(ctx.agent.toolbox.orders)
+        acc = ctx.agent.toolbox.account
+        if acc and customers.owns_order(self.db, acc["_id"], order_no):
+            own.append(str(order_no).strip().upper())
+        return own
+
+    def order(self, sid, order_no: str, account: dict | None = None) -> dict:
+        ctx = self.open(sid, account)
+        number = str(order_no or "").strip().upper()
+        if number not in self._own_orders(ctx, number):
+            raise ChatError("That order was not placed from this chat or your account.", 404)
+        return self.order_view(order_service.get_order(self.db, number))
+
+    def cancel(self, sid, order_no: str, account: dict | None = None) -> dict:
+        ctx = self.open(sid, account)
+        try:
+            order = order_service.cancel_by_customer(self.db, order_no, self._own_orders(ctx, order_no),
+                                                     now_fn=self.now_fn)
+        except order_service.OrderError as exc:
+            raise ChatError(str(exc), exc.status)
+        return self.order_view(order)
+
+    def order_view(self, order: dict) -> dict:
+        """customer_view + the dishes with pictures + the progress steps for the tracking screen."""
+        view = order_service.customer_view(order)
+        reached: dict = {}
+        for h in order.get("status_history") or []:
+            reached.setdefault(h["status"], h["at"])
+        steps, current = [], order["status"]
+        plan = STEPS.get(order["order_type"], STEPS["pickup"])
+        codes = [code for code, _ in plan]
+        at = codes.index(current) if current in codes else -1
+        for i, (code, label) in enumerate(plan):
+            state = "done" if i < at or (i == at and code == "COMPLETED") else "current" if i == at else "todo"
+            steps.append({"status": code, "label": label, "state": state, "at": reached.get(code)})
+        lines = [{**ln, "image": self.image_url(ln.get("menu_id"))} for ln in cards.order_lines(order)]
+        ended = order["status"] in (order_service.REJECTED, order_service.CANCELLED)
+        return {**view, "lines": lines, "steps": steps, "ended": ended,
+                "can_cancel": order["status"] == order_service.PENDING, "poll_seconds": 15}
+
+    # ------------------------------------------------------------------ 5. menu, branches, settings (no chat needed)
+    def branch_id(self, ref) -> str | None:
+        if not ref:
+            return None
+        found = find_branch(self.db, ref)
+        if found is None:
+            raise ChatError(f"Unknown branch '{ref}'.", 404)
+        return found["_id"]
+
+    def menu(self, branch=None) -> dict:
+        bid = self.branch_id(branch)
+        sections = cards.menu_sections(self.catalog, self.db, bid)
+        for s in sections:
+            for item in s["items"]:
+                item["image"] = self.image_url(item["menu_id"])
+        return {"branch": bid, "sections": sections,
+                "popular": suggest.popular(self.db, sections, bid, now_fn=self.now_fn)}
+
+    def branches(self) -> list:
+        return [{"id": b["_id"], "name": b["branch_name"], "address": b.get("address_demo") or b.get("address"),
+                 "hours": b.get("hours"), "open": (b.get("status") or "Active") == "Active"}
+                for b in self.catalog.branches()]
+
+    def account_view(self, account: dict) -> dict:
+        orders = []
+        for o in customers.past_orders(self.db, account["_id"]):
+            orders.append(self.order_view(order_service.public(o)))
+        return {**customers.public(account), "orders": orders}
+
+
+def public_settings() -> dict:
+    """What the app needs to draw its screens (no secrets)."""
+    return {"assistant_name": persona.name(), "greeting": persona.greeting(), "examples": persona.EXAMPLES,
+            "orders_enabled": config.ORDERS_ENABLED, "order_types": list(config.ORDER_TYPES),
+            "payment_choices": config.PAYMENT_CHOICES, "delivery_fee_pkr": config.DELIVERY_FEE_PKR,
+            "min_delivery_order_pkr": config.MIN_DELIVERY_ORDER_PKR,
+            "pickup_min_lead_minutes": config.ORDER_PICKUP_MIN_LEAD_MINUTES,
+            "pickup_max_hours": config.ORDER_PICKUP_MAX_HOURS, "reservations_enabled": config.RESERVATIONS_ENABLED,
+            "pin_digits": [config.CUSTOMER_PIN_MIN, config.CUSTOMER_PIN_MAX],
+            "remember_days": config.CUSTOMER_REMEMBER_DAYS, "max_addresses": config.CUSTOMER_MAX_ADDRESSES,
+            "chat_ttl_hours": config.CHAT_SESSION_TTL_HOURS, "max_message_chars": config.CHAT_MAX_INPUT_CHARS}

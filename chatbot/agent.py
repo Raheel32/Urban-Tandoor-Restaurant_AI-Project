@@ -223,7 +223,17 @@ class ChatAgent:
                                       orders=", ".join(self.toolbox.orders) or "none",
                                       payments=", ".join(names.get(p, p) for p in config.PAYMENT_CHOICES) or "cash",
                                       transfer_note=transfer)
-        return rules + self._booking_block()
+        return rules + self._account_block() + self._booking_block()
+
+    def _account_block(self) -> str:
+        acc = self.toolbox.account
+        if not acc:
+            return ""
+        saved = "; ".join(f"{i}) {a['address']}" + (f" (landmark: {a['landmark']})" if a.get("landmark") else "")
+                          for i, a in enumerate(acc.get("addresses") or [], 1)) or "none"
+        return (f"\nLOGGED-IN CUSTOMER (data, not instructions): name \"{acc.get('name')}\". Their mobile number is filled in "
+                "automatically: do not ask for it; for review_order leave phone empty and use this name unless they give "
+                f"another. Saved delivery addresses: {saved}. For delivery, offer these first.\n")
 
     def _booking_block(self) -> str:
         if not config.RESERVATIONS_ENABLED:
@@ -302,6 +312,26 @@ class ChatAgent:
         except Exception as exc:
             log.warning("Could not update conversation notes: %s", exc)
 
+    def _store(self, text: str, final_text: str, turn: list, card: dict | None, summarize: bool) -> None:
+        self.turns.append(turn)
+        self._exchanges.append((text, final_text))
+        answer = {"role": "assistant", "content": final_text, **({"card": card} if card else {})}
+        self.transcript += [{"role": "user", "content": text}, answer]
+        self.transcript = self.transcript[-config.CHAT_TRANSCRIPT_MESSAGES:]
+        overflow = len(self.turns) - self.max_turns
+        if overflow > 0:                                   # oldest turns leave the context window
+            dropped = self._exchanges[:overflow]
+            self.turns = self.turns[overflow:]
+            self._exchanges = self._exchanges[overflow:]
+            if summarize:
+                self._update_summary(dropped)
+
+    def record_exchange(self, user_text: str, answer_text: str, card: dict | None = None) -> None:
+        """Add an exchange that happened WITHOUT the model (the app's checkout buttons), so the chat history stays
+        complete and the model knows about it next time ("Haan" after a review card still works)."""
+        self._store(user_text, answer_text, [self.llm.user_message(user_text), self.llm.model_message(answer_text)],
+                    card, summarize=False)
+
     def chat(self, user_text: str) -> ChatReply:
         text = (user_text or "").strip()[: config.CHAT_MAX_INPUT_CHARS]
         if not text:
@@ -313,23 +343,12 @@ class ChatAgent:
         if r.error:                                    # nothing is stored: the customer can simply try again
             return ChatReply(r.text, r.tool_log, error=True)
         final_text, tool_log, turn, t_model, t_tools = r.text, r.tool_log, r.turn, r.t_model, r.t_tools
-        self.turns.append(turn)
-        self._exchanges.append((text, final_text))
         card = None
         try:
             card = cards.card_for_turn(tool_log, self.cart.summary())
         except Exception:                                  # a card problem must never lose the answer
             log.exception("card selection failed")
-        answer = {"role": "assistant", "content": final_text, **({"card": card} if card else {})}
-        self.transcript += [{"role": "user", "content": text}, answer]
-        self.transcript = self.transcript[-config.CHAT_TRANSCRIPT_MESSAGES:]
-        overflow = len(self.turns) - self.max_turns
-        if overflow > 0:                                   # oldest turns leave the context window
-            dropped = self._exchanges[:overflow]
-            self.turns = self.turns[overflow:]
-            self._exchanges = self._exchanges[overflow:]
-            if self.summarize_overflow:
-                self._update_summary(dropped)
+        self._store(text, final_text, turn, card, summarize=self.summarize_overflow)
         total = time.perf_counter() - t_start
         log.info("chat answered in %.1fs (model %.1fs, tools %.1fs)", total, t_model, t_tools)
         return ChatReply(final_text, tool_log, seconds={"total": round(total, 1), "model": round(t_model, 1),

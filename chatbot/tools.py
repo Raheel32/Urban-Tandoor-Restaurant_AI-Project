@@ -194,6 +194,7 @@ class ToolBox:
         self.orders: list = []                  # order numbers placed in this chat
         self.booking_review: dict | None = None # the last booking summary shown to the guest
         self.bookings: list = []                # reservation numbers made in this chat
+        self.account: dict | None = None        # the customer app account logged in right now (app/customers.py), if any
 
     # ------------------------------------------------------------------ dispatch
     def specs(self) -> list:
@@ -441,12 +442,15 @@ class ToolBox:
     def _cart_fingerprint(self) -> str:
         return json.dumps(self.cart.to_state(), sort_keys=True)
 
-    def tool_review_order(self, order_type: str, customer_name: str, phone: str | None = None, address: str | None = None,
+    def tool_review_order(self, order_type: str, customer_name: str | None = None, phone: str | None = None, address: str | None = None,
                           table_no=None, note: str | None = None, landmark: str | None = None,
                           delivery_instructions: str | None = None, pickup_time: str | None = None,
                           payment: str | None = None) -> dict:
         if not self.cart.lines:
             return {"error": "The cart is empty. Add dishes before reviewing an order."}
+        if self.account:                           # logged in to the app: their saved name and number unless they give others
+            customer_name = customer_name or self.account.get("name")
+            phone = phone or self.account["_id"]
         details = {"branch": self.cart.branch_id, "order_type": order_type, "customer_name": customer_name, "phone": phone,
                    "address": address, "table_no": table_no, "note": note, "landmark": landmark,
                    "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment}
@@ -497,9 +501,18 @@ class ToolBox:
         if self._cart_fingerprint() != review["cart"]:
             self.review = None
             return {"error": "The cart changed after the review. Call review_order again and show the new summary."}
+        account = self.account["_id"] if self.account else None
         order = order_service.create_order(
             self.db, source="chat", session_id=self.session_id, client_key=f"chat:{review['token']}", by="customer (chat)",
-            items=self.cart.to_state()["lines"], now_fn=self.now_fn, **review["details"])
+            items=self.cart.to_state()["lines"], account=account, now_fn=self.now_fn, **review["details"])
+        if account and order.get("delivery"):         # the account remembers its delivery addresses (newest first)
+            try:
+                from app import customers
+                customers.remember_address(self.db, account, address=order["delivery"]["address"],
+                                           landmark=order["delivery"].get("landmark"),
+                                           instructions=order["delivery"].get("instructions"), now_fn=self.now_fn)
+            except Exception:                         # a convenience: never fail the order for it
+                log.exception("could not save the delivery address")
         if order["order_no"] not in self.orders:
             self.orders.append(order["order_no"])
         self.review = None

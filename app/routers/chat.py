@@ -1,0 +1,331 @@
+"""
+/chat and /customer - the API behind the customer app (React). See docs/APP_API.md for every request and answer.
+
+    GET    /chat/settings                       names, order types, payment choices, PIN length ...
+    GET    /chat/branches                       GET /chat/menu?branch=PECHS       GET /chat/images/{menu_id}
+    POST   /chat/session                        {"sid": optional}  start a new chat or resume a saved one
+    DELETE /chat/{sid}                          delete a saved chat
+    POST   /chat/{sid}/message                  {"text"}    the only call that uses the AI
+    POST   /chat/{sid}/cart/branch | cart/add | cart/set      DELETE /chat/{sid}/cart
+    POST   /chat/{sid}/reorder                  {"order_no"}  ("Dobara", logged in)
+    POST   /chat/{sid}/checkout/review          the order details -> summary + token (nothing sent yet)
+    POST   /chat/{sid}/checkout/place           {"token", "new_pin"?, "remember"?}  -> the order is sent
+    GET    /chat/{sid}/orders/{order_no}        live status and steps          POST .../cancel  (only while waiting)
+
+    POST   /customer/register | /customer/login   {"phone", "pin", "name"?, "remember"?}  -> {"token", "account"}
+    POST   /customer/logout     GET /customer/me     POST/DELETE /customer/me/addresses     POST /customer/me/pin
+    POST   /customer/me/forget  {"pin"}  delete the account ("Forget me")
+
+The chat id (sid) is the key to a chat, like the ?sid= link of the Streamlit chat. Being logged in is separate: send
+Authorization: Bearer <customer token>. Everything here is public (customers use it); the limits in app/abuse.py and the
+PIN lockout in app/customers.py protect it.
+"""
+import re
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+from pymongo.database import Database
+
+from .. import abuse, config, customers
+from ..db import get_db
+from chatbot.imagestore import ImageStore
+from chatbot.webchat import MENU_ID_RE, ChatError, ChatService, public_settings
+
+router = APIRouter(prefix="/chat", tags=["Customer app: chat"])
+account_router = APIRouter(prefix="/customer", tags=["Customer app: account"])
+
+_llm = None
+
+
+def get_chat_llm():
+    """The AI model, made once per process. Tests replace this dependency with a scripted model."""
+    global _llm
+    if _llm is None:
+        try:
+            from chatbot.llm import GeminiLLM
+            _llm = GeminiLLM()
+        except Exception as exc:
+            raise HTTPException(503, f"The assistant is not available right now ({str(exc)[:120]}).")
+    return _llm
+
+
+def service(db: Database = Depends(get_db), llm=Depends(get_chat_llm)) -> ChatService:
+    return run(ChatService, db, llm)
+
+
+def no_ai_service(db: Database = Depends(get_db)) -> ChatService:
+    return run(ChatService, db, None)                    # menu, pictures, account: no AI needed
+
+
+def current_customer(authorization: str | None = Header(None, description="Bearer <customer token>"),
+                     db: Database = Depends(get_db)) -> dict | None:
+    """The logged-in customer, or None. A token that no longer works is a 401, so the app knows to forget it."""
+    if not authorization:
+        return None
+    scheme, _, token = authorization.partition(" ")
+    account = customers.account_for_token(db, token.strip()) if scheme.lower() == "bearer" else None
+    if account is None:
+        raise HTTPException(401, "Your login has expired. Please log in again.", headers={"WWW-Authenticate": "Bearer"})
+    return account
+
+
+def need_customer(account: dict | None = Depends(current_customer)) -> dict:
+    if account is None:
+        raise HTTPException(401, "Please log in first.", headers={"WWW-Authenticate": "Bearer"})
+    return account
+
+
+def client_ip(request: Request) -> str | None:
+    """The visitor's internet address (hashed later; only used for limits). Behind a proxy set API_TRUST_PROXY=true."""
+    if config.API_TRUST_PROXY:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else None
+
+
+def run(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except ChatError as exc:
+        raise HTTPException(exc.status, str(exc))
+    except customers.CustomerError as exc:
+        raise HTTPException(exc.status, str(exc))
+    except abuse.LimitReached as exc:
+        raise HTTPException(429, str(exc))
+
+
+# ---------------------------------------------------------------- request bodies
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SessionIn(Strict):
+    sid: str | None = Field(None, max_length=64, description="A saved chat to resume (optional)")
+
+
+class MessageIn(Strict):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class BranchIn(Strict):
+    branch: str = Field(min_length=1, max_length=80, description="Branch name or id, e.g. PECHS")
+
+
+class AddIn(Strict):
+    menu_id: str = Field(min_length=1, max_length=80)
+    quantity: int = Field(1, ge=1, le=50)
+    variant_id: str | None = Field(None, max_length=40, description="Size id or name (only when a dish has several)")
+    addon_ids: list[str] = Field(default_factory=list, max_length=10)
+    notes: str | None = Field(None, max_length=200)
+
+
+class SetIn(Strict):
+    line_id: str = Field(min_length=1, max_length=10)
+    quantity: int = Field(ge=0, le=50, description="0 removes the line")
+
+
+class ReorderIn(Strict):
+    order_no: str = Field(min_length=5, max_length=20)
+
+
+class ReviewIn(Strict):
+    order_type: str = Field(description="pickup | delivery | dine_in")
+    name: str | None = Field(None, max_length=60, description="Not needed when logged in")
+    phone: str | None = Field(None, max_length=20, description="Not needed when logged in")
+    address: str | None = Field(None, max_length=250)
+    address_id: str | None = Field(None, max_length=20, description="A saved address (logged in)")
+    landmark: str | None = Field(None, max_length=120)
+    delivery_instructions: str | None = Field(None, max_length=200)
+    pickup_time: str | None = Field(None, max_length=20, description="Pickup only: 'asap' or a time such as 20:30")
+    payment: str | None = Field(None, max_length=20, description="cash | card | online")
+    note: str | None = Field(None, max_length=200)
+    table_no: int | None = Field(None, ge=1, le=500)
+
+
+class PlaceIn(Strict):
+    token: str = Field(min_length=8, max_length=64, description="From checkout/review")
+    new_pin: str | None = Field(None, max_length=12, description="Make an account with this PIN (first order)")
+    remember: bool = False
+
+
+# ---------------------------------------------------------------- no chat needed
+@router.get("/settings", summary="What the app needs to draw its screens")
+def settings():
+    return public_settings()
+
+
+@router.get("/branches", summary="Branches, with address, hours and whether they take orders")
+def branches(svc: ChatService = Depends(no_ai_service)):
+    return svc.branches()
+
+
+@router.get("/menu", summary="The menu as picture cards; with ?branch= that branch's prices and live stock")
+def menu(branch: str | None = None, svc: ChatService = Depends(no_ai_service)):
+    return run(svc.menu, branch)
+
+
+@router.get("/images/{menu_id}", summary="A dish picture", response_class=Response)
+def image(menu_id: str, db: Database = Depends(get_db)):
+    if not MENU_ID_RE.fullmatch(menu_id):
+        raise HTTPException(404, "No picture.")
+    data = ImageStore(db, cache_size=1).get(menu_id)
+    if not data:
+        raise HTTPException(404, "No picture.")
+    kind = ("image/webp" if data[8:12] == b"WEBP" else "image/png" if data[:4] == b"\x89PNG"
+            else "image/jpeg" if data[:2] == b"\xff\xd8" else "application/octet-stream")
+    return Response(data, media_type=kind, headers={"Cache-Control": "public, max-age=86400"})
+
+
+# ---------------------------------------------------------------- the chat
+@router.post("/session", summary="Start a new chat, or resume a saved one")
+def start(body: SessionIn | None = None, svc: ChatService = Depends(service),
+          account: dict | None = Depends(current_customer)):
+    return run(svc.start, body.sid if body else None, account)
+
+
+@router.delete("/{sid}", summary="Delete a saved chat")
+def delete(sid: str, svc: ChatService = Depends(no_ai_service)):
+    return {"deleted": bool(run(svc.delete, sid))}
+
+
+@router.post("/{sid}/message", summary="Send a chat message (uses the AI)")
+def message(sid: str, body: MessageIn, request: Request, svc: ChatService = Depends(service),
+            account: dict | None = Depends(current_customer)):
+    return run(svc.message, sid, body.text, ip=client_ip(request), account=account)
+
+
+@router.post("/{sid}/cart/branch", summary="Choose the branch")
+def cart_branch(sid: str, body: BranchIn, svc: ChatService = Depends(service),
+                account: dict | None = Depends(current_customer)):
+    return run(svc.set_branch, sid, body.branch, account=account)
+
+
+@router.post("/{sid}/cart/add", summary="Add a dish (the menu's + button; no AI)")
+def cart_add(sid: str, body: AddIn, svc: ChatService = Depends(service),
+             account: dict | None = Depends(current_customer)):
+    return run(svc.add, sid, body.menu_id, body.quantity, body.variant_id, body.addon_ids, body.notes, account=account)
+
+
+@router.post("/{sid}/cart/set", summary="Set a line's quantity (the - / + buttons; 0 removes it)")
+def cart_set(sid: str, body: SetIn, svc: ChatService = Depends(service),
+             account: dict | None = Depends(current_customer)):
+    return run(svc.set_quantity, sid, body.line_id, body.quantity, account=account)
+
+
+@router.delete("/{sid}/cart", summary="Empty the cart (the branch is kept)")
+def cart_clear(sid: str, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.clear_cart, sid, account=account)
+
+
+@router.post("/{sid}/reorder", summary="'Dobara': put an earlier order back in the cart (logged in)")
+def reorder(sid: str, body: ReorderIn, svc: ChatService = Depends(service), account: dict = Depends(need_customer)):
+    return run(svc.reorder, sid, body.order_no, account)
+
+
+@router.post("/{sid}/checkout/review", summary="Check the order and get its summary (nothing is sent yet)")
+def checkout_review(sid: str, body: ReviewIn, svc: ChatService = Depends(service),
+                    account: dict | None = Depends(current_customer)):
+    details = body.model_dump()
+    details["customer_name"] = details.pop("name")
+    return run(svc.checkout_review, sid, details, account)
+
+
+@router.post("/{sid}/checkout/place", summary="Confirm the summary: the order is sent to the restaurant")
+def checkout_place(sid: str, body: PlaceIn, request: Request, svc: ChatService = Depends(service),
+                   account: dict | None = Depends(current_customer), db: Database = Depends(get_db)):
+    if body.new_pin and not account:
+        run(customers.check_new_pin, body.new_pin)       # a bad PIN is refused BEFORE the order is sent
+        run(abuse.take_ip_try, db, ip=client_ip(request), kind="signup", per_day=config.CUSTOMER_SIGNUPS_PER_IP_DAY)
+    return run(svc.checkout_place, sid, body.token, account, new_pin=body.new_pin, remember=body.remember)
+
+
+@router.get("/{sid}/orders/{order_no}", summary="Live status of an order from this chat or your account")
+def order(sid: str, order_no: str, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.order, sid, order_no, account)
+
+
+@router.post("/{sid}/orders/{order_no}/cancel", summary="Cancel an order while it still waits for the restaurant")
+def cancel(sid: str, order_no: str, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.cancel, sid, order_no, account)
+
+
+# ---------------------------------------------------------------- customer accounts
+class RegisterIn(Strict):
+    phone: str = Field(min_length=10, max_length=20)
+    name: str = Field(min_length=2, max_length=60)
+    pin: str = Field(min_length=4, max_length=12)
+    remember: bool = False
+
+
+class LoginIn(Strict):
+    phone: str = Field(min_length=10, max_length=20)
+    pin: str = Field(min_length=1, max_length=12)
+    remember: bool = False
+
+
+class AddressIn(Strict):
+    address: str = Field(min_length=10, max_length=250)
+    label: str | None = Field(None, max_length=30, description="e.g. Ghar, Office")
+    landmark: str | None = Field(None, max_length=120)
+    instructions: str | None = Field(None, max_length=200)
+
+
+class PinChangeIn(Strict):
+    old_pin: str = Field(min_length=1, max_length=12)
+    new_pin: str = Field(min_length=4, max_length=12)
+
+
+class PinIn(Strict):
+    pin: str = Field(min_length=1, max_length=12)
+
+
+@account_router.post("/register", summary="Make an account (phone + your own PIN) and log in")
+def register(body: RegisterIn, request: Request, db: Database = Depends(get_db)):
+    run(abuse.take_ip_try, db, ip=client_ip(request), kind="signup", per_day=config.CUSTOMER_SIGNUPS_PER_IP_DAY)
+    run(customers.register, db, phone=body.phone, name=body.name, pin=body.pin)
+    return run(customers.login, db, phone=body.phone, pin=body.pin, remember=body.remember)
+
+
+@account_router.post("/login", summary="Log in with phone + PIN")
+def login(body: LoginIn, request: Request, db: Database = Depends(get_db)):
+    run(abuse.take_ip_try, db, ip=client_ip(request), kind="login", per_hour=config.CUSTOMER_LOGIN_TRIES_PER_IP_HOUR)
+    return run(customers.login, db, phone=body.phone, pin=body.pin, remember=body.remember)
+
+
+@account_router.post("/logout", summary="Log out on this device")
+def logout(authorization: str | None = Header(None), db: Database = Depends(get_db)):
+    token = (authorization or "").partition(" ")[2].strip()
+    if token:
+        customers.logout(db, token)
+    return {"logged_out": True}
+
+
+@account_router.get("/me", summary="Your account: name, saved addresses and orders (with 'Dobara')")
+def me(account: dict = Depends(need_customer), svc: ChatService = Depends(no_ai_service)):
+    return svc.account_view(account)
+
+
+@account_router.post("/me/addresses", summary="Save a delivery address (newest first; the oldest drops after 3)")
+def add_address(body: AddressIn, account: dict = Depends(need_customer), db: Database = Depends(get_db)):
+    return {"addresses": run(customers.remember_address, db, account["_id"], address=body.address, label=body.label,
+                             landmark=body.landmark, instructions=body.instructions)}
+
+
+@account_router.delete("/me/addresses/{address_id}", summary="Remove a saved address")
+def remove_address(address_id: str, account: dict = Depends(need_customer), db: Database = Depends(get_db)):
+    if not re.fullmatch(r"[a-f0-9]{1,16}", address_id):
+        raise HTTPException(404, "That address was not found.")
+    return {"addresses": run(customers.remove_address, db, account["_id"], address_id)}
+
+
+@account_router.post("/me/pin", summary="Change your PIN")
+def change_pin(body: PinChangeIn, account: dict = Depends(need_customer), db: Database = Depends(get_db)):
+    run(customers.change_pin, db, account["_id"], body.old_pin, body.new_pin)
+    return {"changed": True}
+
+
+@account_router.post("/me/forget", summary="'Forget me': delete your account (orders stay with the restaurant)")
+def forget(body: PinIn, account: dict = Depends(need_customer), db: Database = Depends(get_db)):
+    run(customers.forget, db, account["_id"], body.pin)
+    return {"deleted": True}

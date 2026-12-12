@@ -208,6 +208,28 @@ class Cart:
         line.qty -= int(quantity)
         return f"Removed {int(quantity)} x {line.item_name}; {line.qty} left."
 
+    def set_quantity(self, line_id: str, quantity) -> str:
+        """The app's - / + buttons: set a line to exactly `quantity` (0 removes it). Going up checks stock again."""
+        line = next((ln for ln in self.lines if ln.line_id.lower() == str(line_id).strip().lower()), None)
+        if line is None:
+            raise CartError(f"There is no cart line '{line_id}'.")
+        try:
+            qty = int(quantity)
+            if qty != float(quantity):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise CartError("Quantity must be a whole number.")
+        if qty <= 0:
+            self.lines.remove(line)
+            return f"Removed {line.item_name} from the cart."
+        if qty > MAX_QTY_PER_LINE:
+            raise CartError(f"At most {MAX_QTY_PER_LINE} of one item can be added.")
+        if qty > line.qty:
+            others = [ln for ln in self.lines if ln is not line]
+            self._check_stock(CartLine(**{**line.__dict__, "qty": qty}), others, line.qty)
+        line.qty = qty
+        return f"{line.item_name}: {qty}."
+
     def clear(self) -> None:
         self.lines.clear()                 # the chosen branch is kept
 

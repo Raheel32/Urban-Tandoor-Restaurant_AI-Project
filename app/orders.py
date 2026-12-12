@@ -349,8 +349,9 @@ def _insert_with_number(db, doc: dict, year: int) -> dict:
 
 # ------------------------------------------------------------------ placing an order
 def create_order(db, *, source: str = "api", session_id: str | None = None, client_key: str | None = None,
-                 by: str = "customer", now_fn=now_pkt, **details) -> dict:
-    """Check, reserve stock, number and save a new order. Returns the saved order (see public())."""
+                 by: str = "customer", account: str | None = None, now_fn=now_pkt, **details) -> dict:
+    """Check, reserve stock, number and save a new order. Returns the saved order (see public()).
+    `account` = the customer app account (phone) that was logged in when the order was placed (app/customers.py)."""
     if client_key:
         existing = db[ORDERS].find_one({"client_key": client_key})
         if existing:                                          # pressed twice: same order, nothing reserved twice
@@ -374,6 +375,8 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     doc = {**draft, "status": status, "status_history": history, "reserved_stock": reserved, "stock_state": "reserved",
            "source": source, "session_id": session_id, "client_key": client_key,
            "business_date": now.date().isoformat(), "created_at": iso(now), "updated_at": iso(now)}
+    if account:
+        doc["customer_account"] = account
     if call:
         doc["call_to_confirm"] = {"reasons": call, "confirmed_by": None, "confirmed_at": None}
     for key in ("session_id", "client_key"):              # leave these OUT when empty: the unique index skips missing keys

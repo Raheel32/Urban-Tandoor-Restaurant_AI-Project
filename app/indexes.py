@@ -81,6 +81,13 @@ def ensure_inventory_indexes(db) -> None:
     db["stock_counts"].create_index([("branch_id", ASCENDING), ("status", ASCENDING)])
 
 
+def ensure_customer_indexes(db) -> None:
+    """Customer app accounts: login tokens delete themselves when they expire; an account's orders are found fast."""
+    db["customer_sessions"].create_index("expires_at", expireAfterSeconds=0)
+    db["customer_sessions"].create_index([("phone", ASCENDING)])
+    db["orders"].create_index([("customer_account", ASCENDING)], sparse=True)
+
+
 def ensure_service_setup(db) -> None:
     """Everything live service needs: order, booking, billing, staff and inventory indexes, the roles, and the tables
     (created once from branch data)."""
@@ -90,6 +97,7 @@ def ensure_service_setup(db) -> None:
     ensure_billing_indexes(db)
     ensure_staff_indexes(db)
     ensure_inventory_indexes(db)
+    ensure_customer_indexes(db)
     ensure_tables(db)
 
 
