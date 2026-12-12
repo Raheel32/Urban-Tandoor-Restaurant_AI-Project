@@ -53,6 +53,7 @@ class StatusIn(BaseModel):
     status: str = Field(..., description="CONFIRMED | READY | OUT_FOR_DELIVERY | COMPLETED | REJECTED | CANCELLED")
     by: str = Field("staff", max_length=60, description="Who did it (shown in the history)")
     reason: str | None = Field(None, max_length=200, description="Required for REJECTED and CANCELLED")
+    phone_confirmed: bool = Field(False, description="Accepting a 📞 'call to confirm' order: you called the customer")
 
 
 def _fail(exc: svc.OrderError):
@@ -100,6 +101,7 @@ def change_status(order_no: str, body: StatusIn, db: Database = Depends(get_db),
     try:
         order = svc.get_order(db, order_no)
         check_permission(db, user, staff_svc.order_status_permission(order["status"], new), order["branch_id"])
-        return svc.change_status(db, order_no, new, by=actor(user, body.by), reason=body.reason)
+        return svc.change_status(db, order_no, new, by=actor(user, body.by), reason=body.reason,
+                                 phone_confirmed=body.phone_confirmed)
     except svc.OrderError as exc:
         _fail(exc)

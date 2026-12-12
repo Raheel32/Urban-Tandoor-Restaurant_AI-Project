@@ -135,7 +135,7 @@ def test_customer_page_shows_the_order_status_in_the_sidebar(monkeypatch, db):
     assert "ORD-2026-000001" in sidebar and "Waiting for the restaurant to accept" in sidebar
     order = db.orders.find_one({"_id": "ORD-2026-000001"})
     assert order["session_id"] == at.session_state.sid                           # linked to this chat
-    svc.change_status(db, "ORD-2026-000001", svc.CONFIRMED)
+    svc.change_status(db, "ORD-2026-000001", svc.CONFIRMED, phone_confirmed=True)   # a first chat order: staff called
     at.sidebar.button(key="refresh_orders").click().run()
     assert "Accepted, being prepared" in " ".join(m.value for m in at.sidebar.markdown)
 

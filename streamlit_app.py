@@ -26,6 +26,7 @@ except Exception:                                   # no secrets configured (nor
     pass
 
 from app import config as app_config                # noqa: E402  (must come after the secrets are loaded)
+from app import abuse                               # noqa: E402
 from app import orders as order_service             # noqa: E402
 from app import reservations as booking_service     # noqa: E402
 from chatbot import cards, factory, gallery, health, memory, persona   # noqa: E402
@@ -268,6 +269,14 @@ def init_session() -> None:
         banner("warning", "That session link isn't valid, so I started a new chat.")
 
 
+def client_ip() -> str | None:
+    """The visitor's internet address as Streamlit sees it (None when unknown). Only used, hashed, for message limits."""
+    try:
+        return st.context.ip_address
+    except Exception:
+        return None
+
+
 def on_branch_change() -> None:
     choice = st.session_state.branch_select
     if choice == "(not chosen)":
@@ -324,9 +333,18 @@ agent = st.session_state.agent
 # ---------------------------------------------------------------- handle input BEFORE drawing, so the sidebar is current
 typed = st.chat_input("Ask about the menu, prices, ingredients, or add something to your cart…")
 prompt = typed or st.session_state.pop("pending", None)
-if prompt:                                          # soft protection against runaway use of the shared AI quota
+if prompt:                                          # protection against runaway use of the shared AI quota
     now = time.monotonic()
-    if st.session_state.get("sent", 0) >= MAX_MESSAGES:
+    try:                                            # per chat link, per internet address, per day (docs/PROTECTION.md)
+        abuse.take_message(agent.toolbox.db, chat_id=st.session_state.get("sid"), ip=client_ip())
+    except abuse.LimitReached as exc:
+        banner("warning", str(exc))
+        prompt = None
+    except Exception:                               # the counter itself failing must never stop customers chatting
+        log.exception("message limit check failed")
+    if prompt is None:
+        pass
+    elif st.session_state.get("sent", 0) >= MAX_MESSAGES:
         banner("warning", "This chat has reached its message limit. Please contact the restaurant directly.")
         prompt = None
     elif now - st.session_state.get("last_sent", -1e9) < MIN_GAP_SECONDS:

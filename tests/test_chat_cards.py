@@ -132,7 +132,7 @@ def test_review_and_receipt_show_each_dish_with_its_picture(monkeypatch, db):
     at.chat_input[0].set_value("yes").run()
     text = " ".join(m.value for m in at.markdown)
     assert "Order ORD-2026-000001" in text and "Waiting for the restaurant to accept" in text and not at.exception
-    svc.change_status(db, "ORD-2026-000001", svc.CONFIRMED)                            # the receipt shows the live status
+    svc.change_status(db, "ORD-2026-000001", svc.CONFIRMED, phone_confirmed=True)                         # the receipt shows the live status
     at.run()
     assert "Accepted, being prepared" in " ".join(m.value for m in at.markdown)
 
