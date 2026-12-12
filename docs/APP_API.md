@@ -103,6 +103,12 @@ Plain rules, **no AI call** (free and instant):
 | `track` | open the tracking screen for order `value` |
 | `dismiss` | just hide the suggestion |
 
+**The AI's own answer buttons.** When the assistant asks a question with fixed answers (which branch, today or tomorrow,
+how many guests, 60 / 90 / 120 minutes, yes or no), it adds one hidden line such as `[[choices: PECHS | Gulshan-e-Iqbal]]`.
+The API removes that line from the text (it is never saved or shown) and sends the options as `send` buttons, at most 4,
+in the customer's language. Buttons for a waiting order or booking summary ("Haan, place karo" / "Haan, book karo") come
+from the code and always win. "Table book karni hai" is not offered while a booking is already being discussed.
+
 ---
 
 ## 4. Every endpoint

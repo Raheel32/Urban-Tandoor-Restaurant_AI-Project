@@ -11,6 +11,7 @@ each request
 Two extra things are saved for the app (they live only in the saved chat, never in the AI's prompt):
     _turn    the customer-message counter, so "review in one message, confirm in a LATER one" still holds across requests
     _review  the order summary waiting for "yes", for CHAT_REVIEW_MINUTES at most
+    _booking_review  the same for a table-booking summary
     _upsold  dishes already suggested, so the same upsell never comes twice
 
 The rules themselves are not here: cart (chatbot/cart.py), orders (app/orders.py), limits (app/abuse.py) and accounts
@@ -103,6 +104,9 @@ class ChatService:
         review = state.get("_review")
         if isinstance(review, dict) and time.time() - float(review.get("at") or 0) < config.CHAT_REVIEW_MINUTES * 60:
             box.review = {k: review.get(k) for k in ("token", "turn", "cart", "details")}
+        booking = state.get("_booking_review")          # a table-booking summary waiting for "yes" (same idea)
+        if isinstance(booking, dict) and time.time() - float(booking.get("at") or 0) < config.CHAT_REVIEW_MINUTES * 60:
+            box.booking_review = {k: booking.get(k) for k in ("token", "turn", "details")}
         upsold = [m for m in state.get("_upsold") or [] if isinstance(m, str)][-30:]
         return Ctx(sid, agent, found["message_count"], notices, upsold)
 
@@ -112,6 +116,8 @@ class ChatService:
         state["_turn"] = box.turn
         if box.review:
             state["_review"] = {**box.review, "at": time.time()}
+        if box.booking_review:
+            state["_booking_review"] = {**box.booking_review, "at": time.time()}
         state["_upsold"] = ctx.upsold[-30:]
         self.store.save(ctx.sid, state, ctx.count)
 
@@ -179,13 +185,22 @@ class ChatService:
                         **({"card": self.public_card(m["card"])} if m.get("card") else {})})
         return out
 
-    def suggestions(self, ctx: Ctx, card: dict | None = None, offer: dict | None = None) -> dict:
+    def suggestions(self, ctx: Ctx, card: dict | None = None, offer: dict | None = None, choices: list | None = None,
+                    tool_log: list | None = None, user_text: str = "") -> dict:
         cart = ctx.agent.cart
         if offer:
             offer = {**offer, "image": self.image_url(offer["menu_id"])}
+        log_ = tool_log or []
+        reviewed = any(e["tool"] == "review_booking" and isinstance(e.get("result"), dict) and e["result"].get("review")
+                       for e in log_)
+        booking_talk = reviewed or any(e["tool"] in ("check_tables", "review_booking") for e in log_) or bool(
+            re.search(r"\b(book|booking|table|reserv)", user_text or "", re.I))
+        if choices or reviewed:
+            offer = None                             # a question is waiting: no upsell in between
         return {"quick_replies": suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
                                                        branch_id=cart.branch_id, card=card, upsell_offer=offer,
-                                                       has_orders=bool(ctx.agent.toolbox.orders)),
+                                                       has_orders=bool(ctx.agent.toolbox.orders), choices=choices,
+                                                       booking_review=reviewed, booking_talk=booking_talk),
                 "upsell": offer}
 
     def _offer(self, ctx: Ctx) -> dict | None:
@@ -219,7 +234,8 @@ class ChatService:
             offer = self._offer(ctx)
         self.save(ctx)
         return {"reply": {"text": reply.text, "error": reply.error, "card": self.public_card(reply.card)},
-                **self.view(ctx), "suggestions": self.suggestions(ctx, card=reply.card, offer=offer)}
+                **self.view(ctx), "suggestions": self.suggestions(ctx, card=reply.card, offer=offer, choices=reply.choices,
+                                                                  tool_log=reply.tool_log, user_text=text)}
 
     # ------------------------------------------------------------------ 2. cart buttons (no AI)
     def _cart_step(self, sid, account, action, offer_after: bool = False) -> dict:

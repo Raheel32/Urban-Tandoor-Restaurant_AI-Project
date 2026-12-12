@@ -65,6 +65,7 @@ STAFF_API_KEY = os.getenv("STAFF_API_KEY", "")                      # X-Staff-Ke
 RESERVATIONS_ENABLED = os.getenv("RESERVATIONS_ENABLED", "true").lower() in ("1", "true", "yes")  # can the chatbot book?
 RES_SLOT_MINUTES = int(os.getenv("RES_SLOT_MINUTES", "30"))                # bookings start every 30 min (19:00, 19:30)
 RES_STAY_MINUTES = tuple(int(x) for x in os.getenv("RES_STAY_MINUTES", "60,90,120").split(","))  # party <=2, 3-4, 5+
+RES_STAY_CHOICES = tuple(int(x) for x in os.getenv("RES_STAY_CHOICES", "60,90,120").split(","))  # a guest may choose
 RES_GAP_MINUTES = int(os.getenv("RES_GAP_MINUTES", "15"))                  # cleaning time after each booking
 RES_GRACE_MINUTES = int(os.getenv("RES_GRACE_MINUTES", "15"))              # late by more than this = no-show
 RES_MIN_LEAD_MINUTES = int(os.getenv("RES_MIN_LEAD_MINUTES", "30"))        # customers book at least this far ahead

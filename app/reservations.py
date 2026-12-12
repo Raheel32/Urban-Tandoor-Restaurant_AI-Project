@@ -75,7 +75,18 @@ def _slots(start: datetime, end: datetime) -> list:
     return out
 
 
-def stay_minutes(party: int) -> int:
+def stay_minutes(party: int, chosen=None) -> int:
+    """How long the table is theirs. The guest may choose one of RES_STAY_CHOICES (60 / 90 / 120); otherwise it depends on
+    the group size (RES_STAY_MINUTES: up to 2 guests, 3-4, 5 or more)."""
+    if chosen not in (None, "", 0):
+        try:
+            minutes = int(chosen)
+        except (TypeError, ValueError):
+            minutes = -1
+        if minutes not in config.RES_STAY_CHOICES:
+            choices = " / ".join(str(m) for m in config.RES_STAY_CHOICES)
+            raise ReservationError(f"A table can be booked for {choices} minutes.")
+        return minutes
     two, four, more = (tuple(config.RES_STAY_MINUTES) + (120, 120, 120))[:3]
     return two if party <= 2 else four if party <= 4 else more
 
@@ -276,10 +287,11 @@ def _given(tables: list, busy: set, party: int, table_nos) -> list:
     return picked
 
 
-def _alternatives(db, branch: dict, start: datetime, party: int, now: datetime, staff: bool, tables: list) -> list:
+def _alternatives(db, branch: dict, start: datetime, party: int, now: datetime, staff: bool, tables: list,
+                  stay: int | None = None) -> list:
     """Up to 4 other start times on the same day, nearest first, when a table for this party is free."""
     found = []
-    hold = timedelta(minutes=stay_minutes(party) + config.RES_GAP_MINUTES)
+    hold = timedelta(minutes=(stay or stay_minutes(party)) + config.RES_GAP_MINUTES)
     for k in range(1, 9):
         for sign in (-1, 1):
             t = start + timedelta(minutes=sign * k * config.RES_SLOT_MINUTES)
@@ -296,7 +308,8 @@ def _alternatives(db, branch: dict, start: datetime, party: int, now: datetime, 
     return [x.strftime("%H:%M") for x in sorted(found)]
 
 
-def availability(db, *, branch, date, time, party_size, staff: bool = False, now_fn=now_pkt) -> dict:
+def availability(db, *, branch, date, time, party_size, stay_minutes_wanted=None, staff: bool = False,
+                 now_fn=now_pkt) -> dict:
     """Is there a table for this party at this time? If not, which nearby times work?"""
     b = _branch(db, branch)
     expire_no_shows(db, now_fn, b["_id"])
@@ -304,7 +317,7 @@ def availability(db, *, branch, date, time, party_size, staff: bool = False, now
     start = parse_when(date, time, now)
     party = _check_party(party_size, staff, b)
     _check_time(start, now, staff)
-    stay = stay_minutes(party)
+    stay = stay_minutes(party, stay_minutes_wanted)
     tables = list_tables(db, b["_id"], active_only=True)
     chosen = _choose(tables, _busy(db, b["_id"], start, start + timedelta(minutes=stay + config.RES_GAP_MINUTES)), party)
     result = {"branch": b["branch_name"], "date": start.date().isoformat(), "time": start.strftime("%H:%M"),
@@ -312,7 +325,7 @@ def availability(db, *, branch, date, time, party_size, staff: bool = False, now
     if chosen:
         result["tables"] = _table_names(t["table_no"] for t in chosen)
     else:
-        result["alternatives"] = _alternatives(db, b, start, party, now, staff, tables)
+        result["alternatives"] = _alternatives(db, b, start, party, now, staff, tables, stay)
     return result
 
 
@@ -388,7 +401,7 @@ def _release_slots(db, reservation_no: str, from_dt: datetime | None = None) -> 
 
 # ------------------------------------------------------------------ booking
 def prepare_booking(db, *, branch, date, time, party_size, guest_name=None, phone=None, note=None, table_nos=None,
-                    staff: bool = False, now_fn=now_pkt) -> dict:
+                    stay_minutes_wanted=None, staff: bool = False, now_fn=now_pkt) -> dict:
     """Check everything and pick the table(s), WITHOUT writing anything. Used for the review step and by create_reservation."""
     b = _branch(db, branch)
     expire_no_shows(db, now_fn, b["_id"])
@@ -405,13 +418,13 @@ def prepare_booking(db, *, branch, date, time, party_size, guest_name=None, phon
             check_new_booking(db, phone=guest["phone"], now_fn=now_fn)
         except LimitReached as exc:
             raise ReservationError(str(exc), 429)
-    stay = stay_minutes(party)
+    stay = stay_minutes(party, stay_minutes_wanted)
     hold_until = start + timedelta(minutes=stay + config.RES_GAP_MINUTES)
     tables = list_tables(db, b["_id"], active_only=True)
     busy = _busy(db, b["_id"], start, hold_until)
     chosen = _given(tables, busy, party, table_nos) if table_nos else _choose(tables, busy, party)
     if not chosen:
-        alternatives = _alternatives(db, b, start, party, now, staff, tables)
+        alternatives = _alternatives(db, b, start, party, now, staff, tables, stay)
         hint = f" Free times that day: {', '.join(alternatives)}." if alternatives else " Please try another day."
         if staff:
             hint += " Staff can also pick the tables themselves."

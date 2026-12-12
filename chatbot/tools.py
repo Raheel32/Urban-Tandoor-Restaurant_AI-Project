@@ -20,7 +20,7 @@ from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
 from app.search import search_documents
-from . import cards
+from . import booking_guard, cards
 from .cart import Cart, CartError, pkr
 from .catalog import Catalog, is_vegetarian_hint, keyword_score
 from .clock import now_pkt
@@ -150,19 +150,22 @@ _WHEN = {
     "date": {"type": "string", "description": "YYYY-MM-DD, worked out from the current local time"},
     "time": {"type": "string", "description": "24-hour HH:MM, e.g. 19:30"},
     "party_size": {"type": "integer", "description": "number of guests"}}
+_STAY = {"stay_minutes": {"type": "integer", "description": "ONLY if the guest asked for a length: 60, 90 or 120. "
+                                                            "Leave it out for the usual length for their group size."}}
 BOOKING_TOOL_SPECS = [
     {"name": "check_tables",
      "description": "Is a table free for this many guests at this date and time? If not, returns nearby free times. "
                     "Nothing is booked.",
-     "parameters": {"type": "object", "properties": dict(_WHEN), "required": list(_WHEN)}},
+     "parameters": {"type": "object", "properties": {**_WHEN, **_STAY}, "required": list(_WHEN)}},
     {"name": "review_booking",
      "description": "Step 1 of booking a table: checks everything (time, party size, free table, guest details) and returns "
-                    "the summary to show the guest. Nothing is booked. Needs the guest's name and mobile number.",
+                    "the summary to show the guest. Nothing is booked. Needs the guest's name and mobile number "
+                    "(filled in automatically when the guest is logged in).",
      "parameters": {"type": "object", "properties": {
-         **_WHEN, "guest_name": {"type": "string"},
+         **_WHEN, **_STAY, "guest_name": {"type": "string"},
          "phone": {"type": "string", "description": "Pakistani mobile number, e.g. 0300 1234567"},
          "note": {"type": "string", "description": "e.g. 'birthday', 'high chair needed'"}},
-         "required": [*_WHEN, "guest_name", "phone"]}},
+         "required": list(_WHEN)}},
     {"name": "confirm_booking",
      "description": "Step 2: make the booking reviewed with review_booking. Call it ONLY after the guest has seen the summary "
                     "and clearly said yes in a NEW message. Never in the same reply as review_booking.",
@@ -195,6 +198,8 @@ class ToolBox:
         self.booking_review: dict | None = None # the last booking summary shown to the guest
         self.bookings: list = []                # reservation numbers made in this chat
         self.account: dict | None = None        # the customer app account logged in right now (app/customers.py), if any
+        self.guest_said: str | None = None      # the guest's recent messages (set by the agent): bookings use only what
+                                                # the guest really said (chatbot/booking_guard.py). None = not checked
 
     # ------------------------------------------------------------------ dispatch
     def specs(self) -> list:
@@ -536,22 +541,43 @@ class ToolBox:
         return {"cancelled": True, "order": order_service.customer_view(order)}
 
     # ------------------------------------------------------------------ table bookings (two steps)
-    def tool_check_tables(self, branch: str, date: str, time: str, party_size: int) -> dict:
+    def _unsaid(self, **details) -> dict | None:
+        """Refuse when the AI fills in a date, time, group size or length the guest never gave (booking_guard.py)."""
+        if self.guest_said is None:
+            return None
+        missing = booking_guard.unsaid(self.guest_said, now=self.now_fn(), **details)
+        return booking_guard.refusal(missing) if missing else None
+
+    def tool_check_tables(self, branch: str, date: str, time: str, party_size: int, stay_minutes: int | None = None) -> dict:
+        refused = self._unsaid(date=date, time=time, party_size=party_size, stay_minutes=stay_minutes)
+        if refused:
+            return refused
         result = booking_service.availability(self.db, branch=branch, date=date, time=time, party_size=party_size,
-                                              now_fn=self.now_fn)
+                                              stay_minutes_wanted=stay_minutes, now_fn=self.now_fn)
         result.pop("tables", None)                    # which table is staff's business; the guest needs yes / no / when
         return result
 
-    def tool_review_booking(self, branch: str, date: str, time: str, party_size: int, guest_name: str, phone: str,
-                            note: str | None = None) -> dict:
+    def tool_review_booking(self, branch: str, date: str, time: str, party_size: int, guest_name: str | None = None,
+                            phone: str | None = None, note: str | None = None, stay_minutes: int | None = None) -> dict:
+        refused = self._unsaid(date=date, time=time, party_size=party_size, stay_minutes=stay_minutes)
+        if refused:
+            return refused
+        if self.account:                           # logged in to the app: their saved name and number unless they give others
+            guest_name = guest_name or self.account.get("name")
+            phone = phone or self.account["_id"]
+        if not guest_name or not phone:
+            return {"error": "Ask the guest for their " + " and ".join(
+                x for x, v in (("name", guest_name), ("mobile number", phone)) if not v) + ", then call review_booking again."}
         details = {"branch": branch, "date": date, "time": time, "party_size": party_size, "guest_name": guest_name,
-                   "phone": phone, "note": note}
+                   "phone": phone, "note": note, "stay_minutes_wanted": stay_minutes}
         draft = booking_service.prepare_booking(self.db, now_fn=self.now_fn, **details)
         self.booking_review = {"token": secrets.token_urlsafe(12), "turn": self.turn, "details": details}
+        choices = " / ".join(str(m) for m in config.RES_STAY_CHOICES)
         summary = {"branch": draft["branch_name"], "date": draft["date"], "time": draft["time"],
-                   "party_size": draft["party_size"], "stay_minutes": draft["stay_minutes"],
+                   "party_size": draft["party_size"],
+                   "table_for": f"{draft['stay_minutes']} minutes (the guest may choose {choices})",
                    "name": draft["guest"]["name"], "phone": order_service.mask_phone(draft["guest"]["phone"]),
-                   "late_rule": f"The table is held for {config.RES_GRACE_MINUTES} minutes after the booking time."}
+                   "if_late": f"If they are more than {config.RES_GRACE_MINUTES} minutes late, the table is given away."}
         if draft.get("note"):
             summary["note"] = draft["note"]
         return {"review": summary, "status": "NOT BOOKED YET",

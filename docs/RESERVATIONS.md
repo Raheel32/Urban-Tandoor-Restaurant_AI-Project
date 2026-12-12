@@ -110,6 +110,14 @@ The next booking on that table can start at 21:30.
   tries the next suitable table.
 * **The right table.** The smallest free table that fits. For bigger parties, 2 to 6 *neighbouring* free tables are joined
   (PECHS: 10 guests get tables 1 + 2 + 3).
+* **Only what the guest said.** In the chat, the date, time, number of guests and a chosen length must appear in the
+  guest's own recent messages (English or Roman Urdu: "kal raat aath baje chaar log" works). Otherwise `check_tables` and
+  `review_booking` refuse and tell the AI which question to ask (`chatbot/booking_guard.py`). This stops the AI from
+  inventing "2 guests, today, 20:00" when the guest only named a branch.
+* **The guest may choose the length:** 60, 90 or 120 minutes (`RES_STAY_CHOICES`); without a choice it goes by group size
+  (`RES_STAY_MINUTES`). "The table is yours for N minutes" and "given away if you are more than 15 minutes late" are two
+  different numbers, and the AI is told never to mix them up.
+* **Logged in to the app?** The account's name and number are used; the guest is not asked again.
 * **The guest must confirm.** `review_booking` only checks and shows the summary. `confirm_booking` is refused unless the guest
   replied after the review, exactly like orders.
 * **Time rules:** on the :00/:30 grid, not in the past, at least 30 minutes ahead and at most 30 days ahead (guests; staff may
