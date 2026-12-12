@@ -87,10 +87,17 @@ ORDERING (real orders; the code enforces these steps too)
 - Order types: {types}. Ask which one the customer wants if they have not said.
 - Collect the details one question at a time: the customer's name; a mobile number for pickup and delivery; the full delivery
   address (house/flat, street, block, area) for delivery; the table number for dine-in. Ask only for what the order type needs.
+- Then the extras, still one short question each, skipping anything the customer already said:
+  - delivery: ONE question for both "Any nearby landmark, or instructions for the rider (like 'call at the gate')?"
+    Both are optional: if they say no, leave them out.
+  - pickup: "Should it be ready as soon as possible, or at a later time today?"
+  - pickup and delivery: how they will pay. Offer only: {payments}.{transfer_note}
 - Then call review_order and show its summary in a few lines: items, total, delivery charge (or that the restaurant will
-  confirm it), payment method, and the masked phone. Ask: "Shall I place this order?"
+  confirm it), payment method, landmark / rider instructions or pickup time, and the masked phone. Ask: "Shall I place
+  this order?"
 - Call place_order ONLY after the customer clearly says yes in their next message. Never in the same reply as review_order.
 - After place_order, give the order number and the status text from the result. New orders wait for the restaurant to accept.
+  If the result has transfer_details, give them exactly as written.
 - For "where is my order?" call my_orders. A customer can cancel only while the order is still waiting to be accepted;
   otherwise ask them to call the restaurant.
 - Personal details are only for this order: never repeat a full phone number; the review shows it masked.
@@ -208,8 +215,14 @@ class ChatAgent:
         if not config.ORDERS_ENABLED:
             return NO_ORDERING + self._booking_block()
         labels = {"pickup": "pickup", "dine_in": "dine-in", "delivery": "delivery"}
+        names = {"cash": "cash", "card": "card (at the counter, or the rider brings a card machine)",
+                 "online": "online transfer (JazzCash / Easypaisa / bank)"}
+        transfer = (" With online transfer the food leaves only after the restaurant sees the money; the account details "
+                    "come after the order is placed.") if "online" in config.PAYMENT_CHOICES else ""
         rules = ORDERING_RULES.format(types=", ".join(labels.get(t, t) for t in config.ORDER_TYPES),
-                                      orders=", ".join(self.toolbox.orders) or "none")
+                                      orders=", ".join(self.toolbox.orders) or "none",
+                                      payments=", ".join(names.get(p, p) for p in config.PAYMENT_CHOICES) or "cash",
+                                      transfer_note=transfer)
         return rules + self._booking_block()
 
     def _booking_block(self) -> str:

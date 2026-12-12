@@ -208,7 +208,12 @@ def render_order(card: dict) -> None:
         render_lines(cards.order_lines(order))
         if view.get("delivery_fee_pkr") is not None:
             st.caption(f"Delivery: PKR {view['delivery_fee_pkr']:,.0f}")
+        extra = [f"Ready by {view['pickup_time']}" if view.get("pickup_time") else None,
+                 f"Landmark: {view['landmark']}" if view.get("landmark") else None, view.get("payment")]
+        st.caption(" · ".join(x for x in extra if x))
         st.markdown(f"**Total: PKR {view['total_pkr']:,.0f}**" + ("  ·  Paid" if view.get("paid") else ""))
+        if view.get("transfer_details"):
+            st.info(f"💳 {view['transfer_details']}")
 
 
 def render_card(card: dict, key: str, live_menu: bool) -> None:

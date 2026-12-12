@@ -20,7 +20,7 @@ from pymongo.database import Database
 from .. import orders as svc
 from .. import staff as staff_svc
 from ..db import get_db
-from .auth import actor, branch_filter, branch_id_of, check_branch, check_permission, current_staff, need
+from .auth import actor, branch_filter, branch_id_of, check_branch, check_permission, current_staff, need, need_any
 
 router = APIRouter(prefix="/orders", tags=["Orders"], dependencies=[Depends(current_staff)])
 
@@ -93,6 +93,16 @@ def get_order(order_no: str, db: Database = Depends(get_db), user: dict = Depend
         _fail(exc)
     check_branch(user, order["branch_id"])
     return order
+
+
+@router.post("/{order_no}/transfer-received", summary="The customer's online transfer arrived (needed before the food leaves)")
+def transfer_received(order_no: str, db: Database = Depends(get_db),
+                      user: dict = Depends(need_any("bills.manage", "orders.handover"))):
+    try:
+        check_branch(user, svc.get_order(db, order_no)["branch_id"])
+        return svc.confirm_transfer(db, order_no, by=actor(user, None))
+    except svc.OrderError as exc:
+        _fail(exc)
 
 
 @router.post("/{order_no}/status", summary="Accept, mark ready, send out, complete, reject or cancel an order")

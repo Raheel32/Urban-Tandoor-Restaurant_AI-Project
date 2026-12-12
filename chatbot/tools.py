@@ -109,14 +109,23 @@ ORDER_TOOL_SPECS = [
      "description": "Step 1 of placing a REAL order from the current cart. Checks every detail (items, prices, live stock, "
                     "customer details) and returns the summary to show the customer. Nothing is sent to the restaurant. "
                     "First collect, one question at a time: order_type, the customer's name, a mobile number (pickup and "
-                    "delivery), the full address (delivery) or the table number (dine_in).",
+                    "delivery), the full address (delivery) or the table number (dine_in), then the extras described "
+                    "below (landmark and rider instructions for delivery, pickup time for pickup, how they will pay).",
      "parameters": {"type": "object", "properties": {
          "order_type": {"type": "string", "enum": ["pickup", "dine_in", "delivery"]},
          "customer_name": {"type": "string"},
          "phone": {"type": "string", "description": "Pakistani mobile number, e.g. 0300 1234567 (pickup and delivery)"},
          "address": {"type": "string", "description": "Full delivery address: house/flat, street, block, area (delivery only)"},
          "table_no": {"type": "integer", "description": "Table number (dine_in only)"},
-         "note": {"type": "string", "description": "A note for the whole order, e.g. 'ring the bell twice'"}},
+         "note": {"type": "string", "description": "A note for the KITCHEN about the whole order, e.g. 'less spicy'"},
+         "landmark": {"type": "string", "description": "Delivery: a nearby landmark, e.g. 'near Agha's Supermarket' "
+                                                       "(optional: leave out if the customer has none)"},
+         "delivery_instructions": {"type": "string", "description": "Delivery: instructions for the RIDER, e.g. 'ring "
+                                                                    "the bell twice', 'call at the gate' (optional)"},
+         "pickup_time": {"type": "string", "description": "Pickup: 'asap' or a time later today such as '19:30'"},
+         "payment": {"type": "string", "enum": ["cash", "card", "online"],
+                     "description": "How the customer will pay (pickup and delivery). Offer only the ways in the "
+                                    "ordering rules. Default: cash"}},
          "required": ["order_type", "customer_name"]}},
     {"name": "place_order",
      "description": "Step 2: send the order checked by review_order to the restaurant. Call it ONLY after the customer has "
@@ -433,11 +442,14 @@ class ToolBox:
         return json.dumps(self.cart.to_state(), sort_keys=True)
 
     def tool_review_order(self, order_type: str, customer_name: str, phone: str | None = None, address: str | None = None,
-                          table_no=None, note: str | None = None) -> dict:
+                          table_no=None, note: str | None = None, landmark: str | None = None,
+                          delivery_instructions: str | None = None, pickup_time: str | None = None,
+                          payment: str | None = None) -> dict:
         if not self.cart.lines:
             return {"error": "The cart is empty. Add dishes before reviewing an order."}
         details = {"branch": self.cart.branch_id, "order_type": order_type, "customer_name": customer_name, "phone": phone,
-                   "address": address, "table_no": table_no, "note": note}
+                   "address": address, "table_no": table_no, "note": note, "landmark": landmark,
+                   "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment}
         draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn, **details)
         draft.pop("_needs", None)
         try:                                       # limits per phone and per chat: tell the customer now, not after "yes"
@@ -459,6 +471,14 @@ class ToolBox:
                 summary[key] = draft[key]
         if draft.get("delivery"):
             summary["delivery_address"] = draft["delivery"]["address"]
+            summary["landmark"] = draft["delivery"].get("landmark") or "none"
+            summary["rider_instructions"] = draft["delivery"].get("instructions") or "none"
+        if order_type == "pickup":
+            summary["pickup_time"] = draft["pickup_at"][11:16] if draft.get("pickup_at") else "as soon as it is ready"
+        if draft["payment"].get("choice") == "online":
+            summary["transfer"] = ("After the order is placed, the customer sends the money to "
+                                   + (config.PAYMENT_ONLINE_DETAILS or "the account the restaurant gives when they call")
+                                   + "; the food leaves only once the restaurant sees the transfer.")
         if draft["warnings"]:
             summary["warnings"] = draft["warnings"]
         if call:

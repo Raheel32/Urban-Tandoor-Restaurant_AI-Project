@@ -22,7 +22,7 @@ Design decisions (see docs/ORDERS.md for the long version):
 """
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from pymongo.errors import DuplicateKeyError
@@ -60,6 +60,19 @@ NEEDS_REASON = {REJECTED, CANCELLED}
 
 PAYMENT_TEXT = {"pickup": "Pay at the counter", "dine_in": "Pay at the table",
                 "delivery": "Cash on delivery"}
+# how the customer will pay (the chat asks; PAYMENT_CHOICES in .env says which ones are offered)
+PAYMENT_LABELS = {
+    "pickup": {"cash": "Pay at the counter", "card": "Pay by card at the counter",
+               "online": "Online transfer before pickup"},
+    "delivery": {"cash": "Cash on delivery", "card": "Card on delivery (the rider brings a card machine)",
+                 "online": "Online transfer before the food is sent"},
+    "dine_in": {"cash": "Pay at the table", "card": "Pay at the table", "online": "Pay at the table"},
+}
+PAYMENT_WORDS = {"cash": "cash", "cod": "cash", "cash on delivery": "cash", "card": "card", "credit card": "card",
+                 "debit card": "card", "card machine": "card", "online": "online", "transfer": "online",
+                 "online transfer": "online", "bank": "online", "bank transfer": "online", "jazzcash": "online",
+                 "easypaisa": "online", "raast": "online"}
+NO_ANSWER = {"", "no", "none", "nothing", "no landmark", "n/a", "na", "-", "nahi", "koi nahi"}
 CHARGES_NOT_INCLUDED = "Taxes and bank discounts are not configured yet, so they are not included."
 
 PHONE_RE = re.compile(r"^(?:\+?92|0)(3\d{9})$")          # Pakistani mobile: 03XXXXXXXXX / +923XXXXXXXXX / 923XXXXXXXXX
@@ -112,6 +125,46 @@ def minutes_since(iso_text: str | None, now: datetime) -> int | None:
 
 
 # ------------------------------------------------------------------ checking an order (no writes)
+def payment_choice(order_type: str, choice) -> str:
+    """'JazzCash' / 'card' / None -> 'online' / 'card' / 'cash'. Refuses a way of paying the restaurant does not offer."""
+    word = " ".join(str(choice or "").lower().split())
+    found = PAYMENT_WORDS.get(word, "cash" if not word else None)
+    if found is None:
+        raise OrderError(f"Unknown payment choice '{choice}'. Choose one of: {', '.join(config.PAYMENT_CHOICES)}.")
+    if order_type != "dine_in" and found not in config.PAYMENT_CHOICES:
+        raise OrderError(f"{found.capitalize()} payment is not available. Choose one of: {', '.join(config.PAYMENT_CHOICES)}.")
+    return found
+
+
+def _parse_pickup(text, now: datetime) -> datetime | None:
+    """'asap' / None -> None (as soon as it is ready). '19:30', '7:30 pm', '7pm' -> that time today (or just after midnight,
+    within ORDER_PICKUP_MAX_HOURS). Too soon or too far ahead is refused."""
+    raw = " ".join(str(text or "").lower().replace(".", ":").split())
+    if raw in ("", "asap", "now", "as soon as possible", "jaldi", "abhi", "when ready"):
+        return None
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", raw) or re.search(r"t(\d{2}):(\d{2})", raw)
+    if not m:
+        raise OrderError("Please give the pickup time like 19:30 or 7:30 pm, or say 'as soon as possible'.")
+    hour, minute = int(m.group(1)), int(m.group(2) or 0)
+    ampm = m.group(3) if m.re.groups >= 3 else None
+    if ampm == "pm" and hour < 12:
+        hour += 12
+    if ampm == "am" and hour == 12:
+        hour = 0
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        raise OrderError("That pickup time does not look right. Please give it like 19:30 or 7:30 pm.")
+    when = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if when < now - timedelta(minutes=1):
+        when += timedelta(days=1)
+    if when < now + timedelta(minutes=config.ORDER_PICKUP_MIN_LEAD_MINUTES):
+        raise OrderError(f"Pickup needs at least {config.ORDER_PICKUP_MIN_LEAD_MINUTES} minutes. Choose a later time or "
+                         "'as soon as possible'.")
+    if when > now + timedelta(hours=config.ORDER_PICKUP_MAX_HOURS):
+        raise OrderError(f"Pickup can be planned up to {config.ORDER_PICKUP_MAX_HOURS} hours ahead. For later, call the "
+                         "restaurant.")
+    return when
+
+
 def _check_details(order_type: str, customer_name, phone, address, table_no, note, branch: dict) -> dict:
     name = " ".join(str(customer_name or "").split())
     if not (2 <= len(name) <= 60) or not re.search(r"[^\W\d_]", name):
@@ -174,8 +227,27 @@ def _build_cart(db, branch: str, items: list, now_fn) -> tuple:
     return cart, list(dict.fromkeys(warnings))
 
 
+def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_time, now: datetime) -> dict:
+    """The extra details the chat collects: landmark and rider instructions (delivery), pickup time (pickup), payment."""
+    out: dict = {}
+    if order_type == "delivery":
+        mark = " ".join(str(landmark or "").split())[:120]
+        steps = " ".join(str(delivery_instructions or "").split())[:200]
+        out["delivery_extra"] = {"landmark": None if mark.lower() in NO_ANSWER else mark,
+                                 "instructions": None if steps.lower() in NO_ANSWER else steps}
+    if order_type == "pickup":
+        when = _parse_pickup(pickup_time, now)
+        out["pickup_at"] = when.isoformat(timespec="minutes") if when else None
+    choice = payment_choice(order_type, payment)
+    out["payment"] = {"status": "unpaid", "method": PAYMENT_LABELS[order_type][choice], "choice": choice}
+    if choice == "online" and order_type != "dine_in":
+        out["payment"]["transfer"] = {"received_by": None, "received_at": None}
+    return out
+
+
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
-                  note=None, items: list, now_fn=now_pkt) -> dict:
+                  note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
+                  now_fn=now_pkt) -> dict:
     """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order."""
     if order_type not in ORDER_TYPE_LABELS:
         raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
@@ -186,6 +258,9 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
     if (branch_doc.get("status") or "Active") != "Active":
         raise OrderError(f"{branch_doc['branch_name']} is not taking orders right now.")
     details = _check_details(order_type, customer_name, phone, address, table_no, note, branch_doc)
+    extras = _extras(order_type, landmark, delivery_instructions, payment, pickup_time, now_fn())
+    if details.get("delivery"):
+        details["delivery"].update(extras.pop("delivery_extra"))
     if order_type == "dine_in":
         _check_table_in_use(db, branch_doc, details["table_no"])
 
@@ -213,7 +288,7 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         "subtotal_pkr": pkr(subtotal), "delivery_fee_pkr": pkr(fee) if fee is not None else None,
         "total_pkr": pkr(subtotal + (fee or 0)), "charges_note": notes,
         "estimated_minutes": max(prep) if prep else None, "warnings": warnings,
-        "payment": {"status": "unpaid", "method": PAYMENT_TEXT[order_type]},
+        "pickup_at": extras.get("pickup_at"), "payment": extras["payment"],
         "_needs": cart.ingredient_totals(),
     }
 
@@ -328,6 +403,31 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     return public(doc)
 
 
+def needs_transfer(order: dict) -> bool:
+    """An online-transfer order whose payment nobody has checked yet (a paid bill also counts as checked)."""
+    pay = order.get("payment") or {}
+    return pay.get("choice") == "online" and "transfer" in pay and not pay["transfer"].get("received_by") \
+        and pay.get("status") != "paid"
+
+
+def confirm_transfer(db, order_no: str, *, by: str = "staff", now_fn=now_pkt) -> dict:
+    """Staff checked the bank / JazzCash / Easypaisa: the customer's transfer arrived."""
+    order = db[ORDERS].find_one({"_id": order_no})
+    if order is None:
+        raise OrderError(f"Order {order_no} was not found.", 404)
+    if (order.get("payment") or {}).get("choice") != "online":
+        raise OrderError(f"Order {order_no} is not paid by online transfer.", 409)
+    if not needs_transfer(order):
+        return get_order(db, order_no)
+    who, now = " ".join(str(by or "staff").split())[:60], now_fn()
+    db[ORDERS].update_one({"_id": order_no, "payment.transfer.received_by": None},
+                          {"$set": {"payment.transfer.received_by": who, "payment.transfer.received_at": iso(now),
+                                    "updated_at": iso(now)}})
+    activity.log(db, "order.transfer", by=who, branch_id=order["branch_id"], ref=order_no, now=now,
+                 detail=f"Online transfer received (PKR {order['total_pkr']:,})")
+    return get_order(db, order_no)
+
+
 def needs_call(order: dict) -> bool:
     """A 📞 order that nobody has phoned yet."""
     flag = order.get("call_to_confirm")
@@ -353,6 +453,10 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
     reason = " ".join(str(reason or "").split())[:200] or None
     if new_status in NEEDS_REASON and not reason:
         raise OrderError(f"Please give a reason to mark the order {new_status.lower()}.")
+    if needs_transfer(order) and ((kind == "delivery" and new_status == OUT_FOR_DELIVERY)
+                                  or (kind != "delivery" and new_status == COMPLETED)):
+        raise OrderError("This order is paid by online transfer: check that the money arrived and press 'Transfer "
+                         "received' before the food leaves.", 409)
     calling = new_status == CONFIRMED and needs_call(order)
     if calling and not phone_confirmed:
         raise OrderError(f"Call the customer first ({', '.join(order['call_to_confirm']['reasons'])}). When they confirm, "
@@ -449,6 +553,15 @@ def customer_view(order: dict) -> dict:
         view["table_no"] = order["table_no"]
     if order.get("delivery"):
         view["delivery_address"] = order["delivery"]["address"]
+        for key, label in (("landmark", "landmark"), ("instructions", "delivery_instructions")):
+            if order["delivery"].get(key):
+                view[label] = order["delivery"][key]
+    if order.get("pickup_at"):
+        view["pickup_time"] = order["pickup_at"][11:16]
+    if order["status"] not in (REJECTED, CANCELLED) and needs_transfer(order):
+        view["transfer_details"] = (f"Please send PKR {order['total_pkr']:,} to: {config.PAYMENT_ONLINE_DETAILS} and use "
+                                    f"{order['order_no']} as the reference." if config.PAYMENT_ONLINE_DETAILS else
+                                    "The restaurant will call you with the account details for the transfer.")
     if order["status"] in (REJECTED, CANCELLED):
         last = (order.get("status_history") or [{}])[-1]
         view["reason"] = last.get("note")

@@ -5,7 +5,7 @@ every run. They cannot tell you whether **Gemini itself** behaves: whether it pi
 say yes, or invents a number. That is what the evaluation is for.
 
 ```
- evals/cases/customer.yaml  (31 conversations)      evals/cases/manager.yaml  (17 questions)
+ evals/cases/customer.yaml  (34 conversations)      evals/cases/manager.yaml  (17 questions)
              │                                                   │
              ▼                                                   ▼
    fresh in-memory copy of the menu               the menu + two weeks of made-up trade
@@ -151,7 +151,7 @@ information for you, not an error.
 evals/run.py                  NEW  the runner: real Gemini, measured calls/tokens/seconds, Markdown + JSON report
 evals/checks.py               NEW  the rules a case can use
 evals/scenario.py             NEW  the fixed clock, the menu copy, two weeks of trade for the manager cases
-evals/cases/customer.yaml     NEW  31 conversations: prices, sizes, cart, ordering safety, bookings, tricks
+evals/cases/customer.yaml     NEW  34 conversations: prices, sizes, cart, ordering safety, bookings, tricks
 evals/cases/manager.yaml      NEW  17 questions: sales, comparisons, cash, reorder, drafts, permissions, made-up numbers
 .github/workflows/evals.yml   NEW  the "Run workflow" button
 chatbot/llm.py                the model's token counts are passed back (input, output, thinking)
