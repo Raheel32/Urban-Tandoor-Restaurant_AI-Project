@@ -49,7 +49,7 @@ export default function Account() {
           <div className="avatar" style={{ width: 56, height: 56, borderRadius: 28, fontSize: 22 }}>{me.name.trim()[0].toUpperCase()}</div>
           <div>
             <div style={{ fontWeight: 800, fontSize: 20 }}>Welcome back, {me.name.split(" ")[0]}</div>
-            <div className="muted" style={{ fontSize: 14 }}>{me.phone_masked} · {me.orders.length} orders</div>
+            <div className="muted" style={{ fontSize: 14 }}>{me.phone_masked} · {me.orders.length} {me.orders.length === 1 ? "order" : "orders"}</div>
           </div>
         </div>
 
