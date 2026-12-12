@@ -1,0 +1,125 @@
+// MY ACCOUNT: saved addresses, past orders with "Dobara", change PIN, log out, "Forget me".
+import { useEffect, useState } from "react";
+import { api, rs } from "../api.js";
+import { useApp } from "../state.jsx";
+import { TitleBar } from "../components/ui.jsx";
+import { Trash } from "../components/Icons.jsx";
+
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-PK", { day: "numeric", month: "short" }) : "");
+
+export default function Account() {
+  const app = useApp();
+  const me = app.me;
+  const [panel, setPanel] = useState(null);       // "pin" | "forget" | null
+  const [pins, setPins] = useState({ old: "", next: "", forget: "" });
+  const [error, setError] = useState(null);
+  useEffect(() => { if (!me && !app.account) app.go("/login"); }, [me, app.account]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { app.loadMe(); }, []);                                              // eslint-disable-line react-hooks/exhaustive-deps
+  if (!me) return <div className="screen"><TitleBar title="Mera account" /><div className="center"><div className="spinner" /></div></div>;
+
+  const removeAddress = async (id) => {
+    try { await api.removeAddress(id); await app.loadMe(); } catch (e) { app.toast(e.message, "error"); }
+  };
+  const changePin = async (e) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api.changePin(pins.old, pins.next);
+      app.toast("PIN badal gaya.");
+      setPanel(null);
+      setPins({ old: "", next: "", forget: "" });
+    } catch (err) { setError(err.message); }
+  };
+  const forget = async (e) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      await app.forgetMe(pins.forget);
+      app.toast("Account delete ho gaya.");
+      app.go("/");
+    } catch (err) { setError(err.message); }
+  };
+  const digits = (k) => (e) => setPins({ ...pins, [k]: e.target.value.replace(/\D/g, "") });
+
+  return (
+    <div className="screen">
+      <TitleBar title="Mera account" />
+      <main className="scroll" style={{ gap: 20 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div className="avatar" style={{ width: 56, height: 56, borderRadius: 28, fontSize: 22 }}>{me.name.trim()[0].toUpperCase()}</div>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 20 }}>Welcome back, {me.name.split(" ")[0]}</div>
+            <div className="muted" style={{ fontSize: 14 }}>{me.phone_masked} · {me.orders.length} orders</div>
+          </div>
+        </div>
+
+        <section>
+          <div className="section-head" style={{ marginBottom: 8 }}>
+            <h2>Saved addresses</h2>
+            <span className="muted">{me.addresses.length} of {app.settings?.max_addresses || 3}</span>
+          </div>
+          {me.addresses.length === 0 && <p className="muted">Pehli delivery ke baad address yahan save ho jayega.</p>}
+          {me.addresses.length > 0 && (
+            <div className="card">
+              {me.addresses.map((a) => (
+                <div className="card-row" key={a.id} style={{ paddingRight: 6 }}>
+                  <div style={{ flex: 1, fontSize: 14 }}>
+                    <strong>{a.label || "Address"}</strong><br />
+                    <span className="muted">{a.address}{a.landmark ? ` · ${a.landmark}` : ""}</span>
+                  </div>
+                  <button className="icon-btn round" style={{ background: "none" }} onClick={() => removeAddress(a.id)} aria-label={`Remove ${a.address}`}>
+                    <Trash />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="stack" style={{ gap: 8 }}>
+          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Pichle orders</h2>
+          {me.orders.length === 0 && <p className="muted" style={{ margin: 0 }}>Login karke order karein, woh yahan dikhenge.</p>}
+          {me.orders.map((o) => (
+            <div className="box" key={o.order_no} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 10px 10px 14px" }}>
+              <button style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, fontSize: 14 }}
+                      onClick={() => app.go(`/order/${o.order_no}`)}>
+                <strong>{o.items.slice(0, 2).join(", ")}{o.items.length > 2 ? "…" : ""}</strong><br />
+                <span className="muted">{day(o.placed_at)} · {rs(o.total_pkr)} · {o.status_text}</span>
+              </button>
+              <button className="pill-add" onClick={() => { app.reorder(o.order_no); }} disabled={app.busy}>Dobara</button>
+            </div>
+          ))}
+        </section>
+
+        <section className="stack" style={{ gap: 6 }}>
+          <button className="btn outline" onClick={() => { setPanel(panel === "pin" ? null : "pin"); setError(null); }}>PIN badlein</button>
+          {panel === "pin" && (
+            <form className="box stack" onSubmit={changePin}>
+              <label className="field">Purana PIN<input className="input pin" type="password" inputMode="numeric" maxLength={6} required value={pins.old} onChange={digits("old")} autoComplete="current-password" /></label>
+              <label className="field">Naya PIN<input className="input pin" type="password" inputMode="numeric" maxLength={6} minLength={4} required value={pins.next} onChange={digits("next")} autoComplete="new-password" /></label>
+              {error && <div className="alert" role="alert">{error}</div>}
+              <button className="btn">PIN save karein</button>
+            </form>
+          )}
+          <button className="btn outline" onClick={async () => { await app.logout(); app.go("/"); }}>Log out</button>
+          <button className="btn danger" onClick={() => { setPanel(panel === "forget" ? null : "forget"); setError(null); }}>
+            Forget me — account aur addresses delete karein
+          </button>
+          {panel === "forget" && (
+            <form className="box stack" onSubmit={forget}>
+              <p style={{ margin: 0, fontSize: 14 }}>
+                Account, saved addresses aur logins delete ho jayenge. Orders restaurant ke record mein rehte hain, lekin aap ke account se nahi jude rahenge.
+              </p>
+              <label className="field">Tasdeeq ke liye PIN
+                <input className="input pin" type="password" inputMode="numeric" maxLength={6} required value={pins.forget} onChange={digits("forget")} autoComplete="current-password" />
+              </label>
+              {error && <div className="alert" role="alert">{error}</div>}
+              <button className="btn" style={{ background: "var(--danger)" }}>Haan, delete karein</button>
+            </form>
+          )}
+          <button className="btn ghost" onClick={async () => { await app.newChat(); app.go("/"); }}>Nayi chat shuru karein</button>
+        </section>
+      </main>
+    </div>
+  );
+}

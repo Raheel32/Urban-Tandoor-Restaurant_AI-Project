@@ -1,6 +1,6 @@
 # The customer app API (`/chat`, `/customer`, `/customers`)
 
-This is the "back end" for the new customer app (React, built next). The app itself shows screens. Every time a
+This is the "back end" for the customer app (React, in `web/`, see **web/README.md**). The app itself shows screens. Every time a
 customer taps something, the app asks this API, and the API answers with what to show.
 
 The API adds **no new business rules**. It is a new door into the same rooms:
@@ -174,6 +174,8 @@ APP_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
 When the app goes on Vercel, add its address here (e.g. `https://urban-tandoor.vercel.app`).
+
+`RESTAURANT_PHONE=021 111 000 000` shows a "Call karein" button on the tracking screen (empty = hidden).
 
 `API_TRUST_PROXY=false` by default. Set it to `true` only when the API runs behind a proxy or host that adds the
 `X-Forwarded-For` header. Then the limits per internet address see the visitor's real address.
