@@ -35,6 +35,7 @@ class LLMResult:
     text: str
     calls: list = field(default_factory=list)
     content: Any = None            # provider-native message to append to the history (None = nothing usable)
+    usage: dict = field(default_factory=dict)   # tokens used: {"input": n, "output": n} when the provider reports them
 
 
 def _to_gemini_schema(node):
@@ -126,12 +127,22 @@ class GeminiLLM:
             raise LLMError("The Gemini API key was rejected. Check GEMINI_API_KEY in .env.") from last_exc
         raise LLMError("I couldn't reach the AI service just now. Please try again.") from last_exc
 
+    @staticmethod
+    def _usage(resp) -> dict:
+        meta = getattr(resp, "usage_metadata", None)
+        if meta is None:
+            return {}
+        found = {"input": getattr(meta, "prompt_token_count", None), "output": getattr(meta, "candidates_token_count", None),
+                 "thinking": getattr(meta, "thoughts_token_count", None)}
+        return {k: v for k, v in found.items() if isinstance(v, int)}
+
     def _parse(self, resp) -> LLMResult:
+        usage = self._usage(resp)
         candidates = getattr(resp, "candidates", None) or []
         content = candidates[0].content if candidates else None
         if content is None or not getattr(content, "parts", None):
-            return LLMResult(text="", calls=[], content=None)
+            return LLMResult(text="", calls=[], content=None, usage=usage)
         text = "".join(p.text for p in content.parts if getattr(p, "text", None) and not getattr(p, "thought", False))
         calls = [ToolCall(p.function_call.name, dict(p.function_call.args or {}), getattr(p.function_call, "id", None))
                  for p in content.parts if getattr(p, "function_call", None)]
-        return LLMResult(text=text.strip(), calls=calls, content=content)
+        return LLMResult(text=text.strip(), calls=calls, content=content, usage=usage)
