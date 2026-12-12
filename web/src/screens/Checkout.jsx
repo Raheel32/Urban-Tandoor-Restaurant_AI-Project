@@ -1,0 +1,262 @@
+// CHECKOUT in two steps, exactly like the chat:
+//   1. the form -> "Review order": the restaurant's rules check everything and show a summary. NOTHING is sent yet.
+//   2. the summary -> "Haan, place karo": now the order is sent. (Changing the cart in between needs a new review.)
+// No AI is used on this screen.
+import { useEffect, useState } from "react";
+import { api, rs, store } from "../api.js";
+import { useApp } from "../state.jsx";
+import { TitleBar } from "../components/ui.jsx";
+
+const TYPE_LABEL = { delivery: "Delivery", pickup: "Pickup", dine_in: "Dine-in" };
+const PAY_LABEL = { cash: "Cash", card: "Card", online: "Online transfer" };
+
+export default function Checkout() {
+  const app = useApp();
+  const me = app.me;
+  const types = (app.settings?.order_types || ["delivery", "pickup"]).filter((t) => TYPE_LABEL[t]);
+  const payments = Object.keys(PAY_LABEL).filter((p) => (app.settings?.payment_choices || ["cash"]).includes(p));
+  const saved = me?.addresses || [];
+  const [f, setF] = useState({
+    order_type: types.includes("delivery") ? "delivery" : types[0], name: "", phone: "",
+    address_id: saved[0]?.id || "new", address: "", landmark: "", delivery_instructions: "",
+    when: "asap", time: "", table_no: "", payment: payments[0] || "cash", note: "",
+  });
+  const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
+  useEffect(() => {                                     // addresses arrive after login
+    if (saved.length && f.address_id === "new" && !f.address) setF((old) => ({ ...old, address_id: saved[0].id }));
+  }, [saved.length]);                                   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [review, setReview] = useState(null);           // step 2 when set
+  const [error, setError] = useState(null);
+  const [working, setWorking] = useState(false);
+  const [pin, setPin] = useState({ want: false, value: "", remember: true });
+
+  if (!app.cart.lines.length && !review) {
+    return (
+      <div className="screen">
+        <TitleBar title="Checkout" />
+        <div className="center">
+          <p className="muted">Cart khali hai. Pehle kuch add karein.</p>
+          <button className="btn outline" onClick={() => app.go("/menu")}>Menu dekhein</button>
+        </div>
+      </div>
+    );
+  }
+
+  const delivery = f.order_type === "delivery";
+  const details = () => {
+    const d = { order_type: f.order_type, payment: f.payment, note: f.note || null };
+    if (!me) { d.name = f.name; d.phone = f.phone; }
+    if (delivery) {
+      if (f.address_id !== "new") d.address_id = f.address_id;
+      else d.address = f.address;
+      d.landmark = f.landmark || null;
+      d.delivery_instructions = f.delivery_instructions || null;
+    }
+    if (f.order_type === "pickup") d.pickup_time = f.when === "asap" ? "asap" : f.time;
+    if (f.order_type === "dine_in") d.table_no = f.table_no ? Number(f.table_no) : null;
+    return d;
+  };
+
+  const doReview = async (e) => {
+    e.preventDefault();
+    setError(null);
+    setWorking(true);
+    try {
+      const data = await api.review(app.sid, details());
+      app.applyView(data);
+      setReview(data);
+      window.scrollTo(0, 0);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const place = async () => {
+    setError(null);
+    setWorking(true);
+    try {
+      const data = await api.place(app.sid, review.token, !me && pin.want ? pin.value : null, pin.remember);
+      app.applyView(data);
+      app.refreshMenu(app.cart.branch?.id);          // stock went down
+      if (data.login?.token) {
+        store.set("ut_token", data.login.token);
+        await app.loadMe();
+        app.toast("Account ban gaya. Agli baar sirf phone aur PIN.");
+      } else if (data.login?.error) {
+        app.toast(data.login.error, "warn");
+      }
+      app.startChat(app.sid).catch(() => {});        // the chat shows the receipt too
+      app.go(`/order/${data.order.order_no}`);
+    } catch (err) {
+      setError(err.message);
+      if (err.status === 409) setReview(null);        // summary expired or the cart changed: review again
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  // ---------------------------------------------------------------- step 2: the summary
+  if (review) {
+    const r = review.review;
+    const pinOk = !pin.want || /^\d{4,6}$/.test(pin.value);
+    return (
+      <div className="screen">
+        <TitleBar title="Order check karein" />
+        <main className="scroll">
+          <section className="box warm stack" aria-label="Order summary" style={{ gap: 4 }}>
+            <div className="label">{r.order_type} · {r.branch}</div>
+            {r.items.map((line) => <div className="line-sum" key={line}><span>{line.split(" = ")[0]}</span><span>{line.split(" = ")[1]?.replace("PKR", "Rs")}</span></div>)}
+            {r.delivery_fee_pkr ? <div className="line-sum muted"><span>Delivery</span><span>{rs(r.delivery_fee_pkr)}</span></div> : null}
+            <div className="divider" />
+            <div className="line-sum" style={{ fontWeight: 800, fontSize: 16 }}><span>Total</span><span>{rs(r.total_pkr)}</span></div>
+            <div className="muted">{r.name} · {r.phone}{r.payment ? ` · ${r.payment}` : ""}</div>
+            {r.delivery_address && <div className="muted">📍 {r.delivery_address}{r.landmark ? ` (near ${r.landmark.replace(/^near\s+/i, "")})` : ""}</div>}
+            {r.rider_instructions && r.rider_instructions !== "none" && <div className="muted">🛵 {r.rider_instructions}</div>}
+            {r.pickup_time && <div className="muted">⏰ Ready by {r.pickup_time}</div>}
+            {r.estimated_minutes && <div className="muted">Andaazan {r.estimated_minutes} minute</div>}
+          </section>
+          {(r.charges_note || []).map((n) => <p className="muted" key={n} style={{ margin: 0 }}>{n}</p>)}
+          {r.phone_check && <div className="note">📞 Order ke baad restaurant is number pe call karke confirm karega, phir khana banega.</div>}
+          {r.transfer && <div className="note">💳 Online transfer: order ke baad account details milengi. Transfer check hone ke baad hi khana niklega.</div>}
+
+          {!me && (
+            <section className="box stack">
+              <label className="check">
+                <input type="checkbox" checked={pin.want} onChange={(e) => setPin({ ...pin, want: e.target.checked })} />
+                Agli baar ke liye PIN bana lein (address aur orders yaad rahenge)
+              </label>
+              {pin.want && (
+                <>
+                  <label className="field">PIN ({app.settings?.pin_digits?.join("-") || "4-6"} digit)
+                    <input className="input pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6}
+                           value={pin.value} onChange={(e) => setPin({ ...pin, value: e.target.value.replace(/\D/g, "") })} />
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={pin.remember} onChange={(e) => setPin({ ...pin, remember: e.target.checked })} />
+                    Is phone pe {app.settings?.remember_days || 30} din yaad rakhein
+                  </label>
+                </>
+              )}
+            </section>
+          )}
+          {error && <div className="alert" role="alert">{error}</div>}
+          <button className="btn" onClick={place} disabled={working || !pinOk}>
+            {working ? "Bhej rahe hain…" : `Haan, place karo · ${rs(r.total_pkr)}`}
+          </button>
+          <button className="btn ghost" onClick={() => setReview(null)} disabled={working}>Kuch change karna hai</button>
+        </main>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------- step 1: the form
+  return (
+    <div className="screen">
+      <TitleBar title="Checkout" right={<span className="muted" style={{ fontWeight: 600 }}>{app.cart.items_count} items</span>} />
+      <form className="scroll" onSubmit={doReview}>
+        {types.length > 1 && (
+          <div className="segment" role="group" aria-label="Order type">
+            {types.map((t) => (
+              <button type="button" key={t} aria-pressed={f.order_type === t} onClick={() => set("order_type")(t)}>{TYPE_LABEL[t]}</button>
+            ))}
+          </div>
+        )}
+
+        {!me && (
+          <div className="stack">
+            <label className="field">Naam
+              <input className="input" required minLength={2} maxLength={60} autoComplete="name" value={f.name} onChange={set("name")} />
+            </label>
+            <label className="field">Mobile number
+              <input className="input" required type="tel" inputMode="tel" autoComplete="tel" placeholder="0300 1234567"
+                     value={f.phone} onChange={set("phone")} />
+            </label>
+            <p className="muted" style={{ margin: 0 }}>Pehle bhi order kiya hai? <a href="#/login">Login karein</a></p>
+          </div>
+        )}
+
+        {delivery && (
+          <section className="stack" aria-labelledby="addr-h" style={{ gap: 8 }}>
+            <h2 id="addr-h" className="label">Address</h2>
+            {saved.map((a) => (
+              <button type="button" key={a.id} className="choice" aria-pressed={f.address_id === a.id} onClick={() => set("address_id")(a.id)}>
+                <span className="radio" />
+                <span><strong>{a.label || "Saved"}</strong> · {a.address}</span>
+              </button>
+            ))}
+            {saved.length > 0 && (
+              <button type="button" className="choice" aria-pressed={f.address_id === "new"} onClick={() => set("address_id")("new")}>
+                <span className="radio" /><span><strong>Naya address</strong></span>
+              </button>
+            )}
+            {f.address_id === "new" && (
+              <label className="field">
+                <span className={saved.length ? "sr-only" : ""}>Delivery address</span>
+                <textarea className="textarea" required minLength={10} maxLength={250} autoComplete="street-address"
+                          placeholder="House/flat, street, block, area" value={f.address} onChange={set("address")} />
+              </label>
+            )}
+            <div className="row">
+              <label className="field">Landmark <span className="hint">(optional)</span>
+                <input className="input" maxLength={120} placeholder="near Agha's" value={f.landmark} onChange={set("landmark")} />
+              </label>
+              <label className="field">Rider ke liye <span className="hint">(optional)</span>
+                <input className="input" maxLength={200} placeholder="gate pe call karein" value={f.delivery_instructions} onChange={set("delivery_instructions")} />
+              </label>
+            </div>
+          </section>
+        )}
+
+        {f.order_type === "pickup" && (
+          <section className="stack" style={{ gap: 8 }}>
+            <h2 className="label">Kab lenge?</h2>
+            <div className="chips">
+              <button type="button" className="chip" aria-pressed={f.when === "asap"} onClick={() => set("when")("asap")}>Jaldi se jaldi</button>
+              <button type="button" className="chip" aria-pressed={f.when === "later"} onClick={() => set("when")("later")}>Baad mein</button>
+            </div>
+            {f.when === "later" && (
+              <label className="field">Time
+                <input className="input" type="time" required value={f.time} onChange={set("time")} />
+                <span className="hint">Kam az kam {app.settings?.pickup_min_lead_minutes || 20} minute baad</span>
+              </label>
+            )}
+          </section>
+        )}
+
+        {f.order_type === "dine_in" && (
+          <label className="field">Table number
+            <input className="input" type="number" min={1} max={500} required value={f.table_no} onChange={set("table_no")} />
+          </label>
+        )}
+
+        <section>
+          <h2 className="label">Payment</h2>
+          <div className="chips" role="group" aria-label="Payment">
+            {payments.map((p) => (
+              <button type="button" key={p} className="chip" aria-pressed={f.payment === p} onClick={() => set("payment")(p)}>{PAY_LABEL[p]}</button>
+            ))}
+          </div>
+        </section>
+
+        <label className="field">Kitchen ke liye note <span className="hint">(optional)</span>
+          <input className="input" maxLength={200} placeholder="kam mirch" value={f.note} onChange={set("note")} />
+        </label>
+
+        <section className="box warm" aria-label="Cart">
+          {app.cart.lines.map((ln) => (
+            <div className="line-sum" key={ln.line_id}><span>{ln.qty} × {ln.item}</span><span>{rs(ln.line_total_pkr)}</span></div>
+          ))}
+          <div className="divider" />
+          <div className="line-sum" style={{ fontWeight: 800 }}><span>Subtotal</span><span>{rs(app.cart.subtotal_pkr)}</span></div>
+        </section>
+
+        {error && <div className="alert" role="alert">{error}</div>}
+        <button className="btn" disabled={working}>{working ? "Check ho raha hai…" : "Order check karein"}</button>
+        <p className="muted" style={{ textAlign: "center", margin: 0 }}>Agle step mein summary dikhegi. Abhi kuch nahi bheja jayega.</p>
+      </form>
+    </div>
+  );
+}

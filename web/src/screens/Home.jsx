@@ -1,0 +1,279 @@
+// HOME = the Welcome screen until the customer writes something, then the chat (same screen, same message box).
+import { Fragment, useEffect, useRef, useState } from "react";
+import { rs } from "../api.js";
+import { useApp } from "../state.jsx";
+import { AddOrStep, CartBar, Header, QuickReplies, realSize, Thumb } from "../components/ui.jsx";
+import { Again, CategoryIcon, Clock, Retry, Send, Stop, Wifi } from "../components/Icons.jsx";
+
+export default function Home() {
+  const app = useApp();
+  const talking = app.messages.length > 1 || app.sending;     // the first message is the greeting
+  return (
+    <div className="screen">
+      <Header />
+      {talking ? <Chat /> : <Welcome />}
+      <CartBar />
+      <Composer />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Welcome
+function Welcome() {
+  const app = useApp();
+  const [menu, setMenu] = useState(null);
+  const branchId = app.cart.branch?.id || null;
+  useEffect(() => {
+    let alive = true;
+    app.menuFor(branchId).then((m) => alive && setMenu(m)).catch(() => {});
+    return () => { alive = false; };
+  }, [branchId, app.menuFor]);       // eslint-disable-line react-hooks/exhaustive-deps
+
+  const first = (app.me?.name || app.account?.name || "").split(" ")[0];
+  const last = app.me?.orders?.[0];
+  const sections = menu?.sections || [];
+  const drinks = sections.find((s) => /bever|drink/i.test(s.category));
+  const tiles = [...sections.filter((s) => s !== drinks).slice(0, 4), drinks].filter(Boolean).map((s) => s.category);
+  const items = Object.fromEntries(sections.flatMap((s) => s.items).map((i) => [i.menu_id, i]));
+  const popular = (menu?.popular || []).map((id) => items[id]).filter(Boolean).slice(0, 3);
+
+  return (
+    <main className="scroll">
+      <div className="hello">
+        <h1>{first ? `Salam ${first}, bhook lagi hai?` : "Salam! Bhook lagi hai?"}</h1>
+        <p>Menu dekhiye, order kijiye ya table book kijiye. English ya Roman Urdu, dono chalega.</p>
+      </div>
+
+      {!branchId && (
+        <section className="stack" aria-label="Choose a branch">
+          <div className="label">Kis branch se order karenge?</div>
+          <div className="chips">
+            {app.branches.map((b) => (
+              <button key={b.id} className="chip" onClick={() => app.setBranch(b.id)} disabled={app.busy}>{b.name}</button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {last && (
+        <div className="again">
+          <span style={{ color: "var(--red)" }}><Again /></span>
+          <div className="text">
+            <strong>Pichla order</strong><br />
+            <span className="muted">{last.items.slice(0, 2).join(", ")}{last.items.length > 2 ? "…" : ""} · {rs(last.total_pkr)}</span>
+          </div>
+          <button className="btn small" onClick={() => app.reorder(last.order_no)} disabled={app.busy}>Dobara</button>
+        </div>
+      )}
+
+      <div className="tiles">
+        {tiles.map((c) => (
+          <button key={c} className="tile" onClick={() => app.go(`/menu/${c}`)}><CategoryIcon name={c} />{c}</button>
+        ))}
+        {app.settings?.reservations_enabled && (
+          <button className="tile" onClick={() => app.send("Table book karni hai")}><CategoryIcon name="Book table" />Book table</button>
+        )}
+      </div>
+
+      {popular.length > 0 && (
+        <section>
+          <div className="section-head">
+            <h2>Popular right now</h2>
+            <a href="#/menu">Full menu</a>
+          </div>
+          {popular.map((item) => (
+            <div className="dish-row" key={item.menu_id}>
+              <Thumb src={item.image} alt={item.name} />
+              <div className="info">
+                <div className="dish-name">{item.name}</div>
+                <div className="muted">{rs(item.price_pkr)}{item.note ? ` · ${item.note}` : ""}</div>
+              </div>
+              <AddOrStep item={item} />
+            </div>
+          ))}
+        </section>
+      )}
+      <InstallHint />
+    </main>
+  );
+}
+
+// "Add to home screen": browsers that support it send an event we can keep and use later.
+let installEvent = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; });
+function InstallHint() {
+  const [shown, setShown] = useState(!!installEvent);
+  if (!shown) return null;
+  return (
+    <div className="note" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <span style={{ flex: 1 }}><strong>App install karein</strong><br />Agli baar ek tap mein order.</span>
+      <button className="btn small" onClick={async () => { installEvent?.prompt(); installEvent = null; setShown(false); }}>Install</button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the chat
+function Chat() {
+  const app = useApp();
+  const end = useRef(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); },
+            [app.messages.length, app.sending, app.suggestions]);
+  const lastBot = app.messages.map((m) => m.role).lastIndexOf("assistant");
+  const { upsell, quick_replies: replies } = app.suggestions;
+  return (
+    <main className="scroll chat" aria-live="polite">
+      <div className="when">Aaj</div>
+      {app.messages.map((m, i) => (
+        <Fragment key={i}>
+          <Message m={m} />
+          {i === lastBot && !app.sending && upsell && <Upsell offer={upsell} />}
+          {i === lastBot && !app.sending && <QuickReplies replies={replies} />}
+        </Fragment>
+      ))}
+      {app.sending && <div className="typing" aria-label="The assistant is typing"><span /><span /><span /></div>}
+      <div ref={end} style={{ height: 1 }} />
+    </main>
+  );
+}
+
+// The AI writes plain text with an occasional **bold**: show that safely (React escapes everything else).
+function Rich({ text }) {
+  return String(text || "").split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : <Fragment key={i}>{part}</Fragment>);
+}
+
+const STATES = {
+  limit: { icon: <Stop />, title: "Bohat zyada messages" },
+  offline: { icon: <Wifi />, title: "Connection nahi hai" },
+  error: { icon: <Retry />, title: "Assistant abhi bohat busy hai" },
+};
+
+function Message({ m }) {
+  const app = useApp();
+  if (m.role === "user") return <div className="msg user">{m.text}</div>;
+  if (m.state || m.error) {
+    const st = STATES[m.state || "error"];
+    return (
+      <div className={`msg state ${m.state || "error"}`} role="alert">
+        <span className="ic">{st.icon}</span>
+        <div>
+          <strong>{st.title}</strong><br />
+          <span className="muted" style={{ fontSize: 14 }}>{m.text}</span>
+          {m.state !== "limit" && <div className="muted" style={{ marginTop: 6 }}>Aap ka cart mehfooz hai.</div>}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="msg bot"><Rich text={m.text} /></div>
+      {m.card?.kind === "menu" && <MenuCard category={m.card.category} />}
+      {m.card?.kind === "review" && <ReviewCard card={m.card} />}
+      {m.card?.kind === "order" && <OrderCard card={m.card} onTrack={() => app.go(`/order/${m.card.order_no}`)} />}
+    </>
+  );
+}
+
+function MenuCard({ category }) {
+  const app = useApp();
+  const [menu, setMenu] = useState(null);
+  const branchId = app.cart.branch?.id || null;
+  useEffect(() => {
+    app.menuFor(branchId).then(setMenu).catch(() => {});
+  }, [branchId, app.menuFor]);       // eslint-disable-line react-hooks/exhaustive-deps
+  if (!menu) return null;
+  const section = menu.sections.find((s) => s.category === category);
+  if (!section) {
+    return <button className="btn outline" onClick={() => app.go("/menu")}>Poora menu dekhein</button>;
+  }
+  const items = section.items.filter((i) => i.status === "AVAILABLE");
+  return (
+    <div className="card">
+      <div className="card-title">{section.category}</div>
+      {items.slice(0, 5).map((item) => (
+        <div className="card-row" key={item.menu_id}>
+          <Thumb src={item.image} alt={item.name} small />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="dish-name">{item.name}</div>
+            <div className="muted">{rs(item.price_pkr)}{item.note ? ` · ${item.note}` : ""}</div>
+          </div>
+          <AddOrStep item={item} />
+        </div>
+      ))}
+      {items.length > 5 && (
+        <button className="btn ghost" onClick={() => app.go(`/menu/${section.category}`)}>Sab {items.length} dekhein</button>
+      )}
+    </div>
+  );
+}
+
+function ReviewCard({ card }) {
+  return (
+    <div className="card">
+      <div className="card-title">Order summary · {card.order_type}</div>
+      {card.lines.map((ln, i) => (
+        <div className="card-row" key={i}>
+          <Thumb src={ln.image} alt={ln.item} small />
+          <div style={{ flex: 1 }}>
+            <div className="dish-name">{ln.qty} × {ln.item}</div>
+            {(realSize(ln.size) || ln.add_ons?.length > 0) && <div className="muted">{[realSize(ln.size), ...(ln.add_ons || [])].filter(Boolean).join(" · ")}</div>}
+          </div>
+          <strong>{rs(ln.line_total_pkr)}</strong>
+        </div>
+      ))}
+      {card.delivery_fee_pkr ? <div className="card-row line-sum"><span>Delivery</span><span>{rs(card.delivery_fee_pkr)}</span></div> : null}
+      <div className="card-foot"><span>Total</span><span>{rs(card.total_pkr ?? card.subtotal_pkr)}</span></div>
+    </div>
+  );
+}
+
+export function OrderCard({ card, onTrack }) {
+  const o = card.order;
+  return (
+    <div className="card">
+      <div className="card-row">
+        <div style={{ flex: 1 }}>
+          <div className="muted">Order {card.order_no}</div>
+          <div className="dish-name">{o ? o.status_text : "Order placed"}</div>
+          {o && <div className="muted">{o.items.length} {o.items.length === 1 ? "item" : "items"} · {rs(o.total_pkr)}</div>}
+        </div>
+        <button className="btn small" onClick={onTrack}>Track</button>
+      </div>
+    </div>
+  );
+}
+
+function Upsell({ offer }) {
+  const app = useApp();
+  return (
+    <div className="upsell">
+      <Thumb src={offer.image} alt={offer.name} small />
+      <div className="text"><strong>{offer.text}</strong><br /><span className="muted">{offer.name} · {rs(offer.price_pkr)}</span></div>
+      <button className="add-btn" onClick={() => app.add(offer.menu_id)} disabled={app.busy} aria-label={`Add ${offer.name}`}>+</button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the message box
+function Composer() {
+  const app = useApp();
+  const [text, setText] = useState("");
+  const max = app.settings?.max_message_chars || 500;
+  const out = app.messagesLeft === 0;
+  const submit = (e) => {
+    e.preventDefault();
+    if (!text.trim() || app.sending || out) return;
+    app.send(text.slice(0, max));
+    setText("");
+  };
+  return (
+    <form className="composer" onSubmit={submit}>
+      <label htmlFor="msg" className="sr-only">Message</label>
+      <input id="msg" value={text} onChange={(e) => setText(e.target.value)} maxLength={max} autoComplete="off"
+             placeholder={out ? "Is chat ke messages khatam" : "Apna message likhein…"} disabled={out} enterKeyHint="send" />
+      <button className="send" aria-label="Send" disabled={!text.trim() || app.sending || out}>
+        {app.sending ? <Clock /> : <Send />}
+      </button>
+    </form>
+  );
+}

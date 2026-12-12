@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- A pretend restaurant website to try the chat widget on. Open http://localhost:5173/demo-site.html
+     The only line that matters is the <script src="/widget.js"> at the bottom: that is what a real website pastes. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Urban Tandoor & Grill (demo website)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { margin: 0; background: #FAF7F4; color: #1F1A17; font: 16px/1.55 Manrope, system-ui, sans-serif; }
+    nav { height: 72px; padding: 0 48px; display: flex; align-items: center; gap: 32px; background: #fff; border-bottom: 1px solid #EEE7E1; }
+    .logo { display: flex; align-items: center; gap: 12px; font: 700 22px Fraunces, Georgia, serif; }
+    .logo span { width: 40px; height: 40px; border-radius: 12px; background: #8E2A1B; display: inline-block; }
+    nav a { color: #6B5E55; text-decoration: none; font-weight: 600; font-size: 15px; }
+    .hero { max-width: 1100px; margin: 0 auto; padding: 72px 48px; display: flex; gap: 48px; align-items: center; }
+    .chip { display: inline-block; background: #FDF3E2; color: #8A5A12; font-weight: 800; font-size: 13px; padding: 6px 12px; border-radius: 14px; }
+    h1 { font: 700 56px/1.05 Fraunces, Georgia, serif; margin: 18px 0 0; }
+    p { color: #6B5E55; font-size: 18px; max-width: 480px; }
+    .photo { flex: 0 0 280px; height: 380px; border-radius: 28px; background: #F3E7DC; }
+    @media (max-width: 800px) { nav { padding: 0 20px; } nav a { display: none; } .hero { padding: 40px 20px; } .photo { display: none; } h1 { font-size: 40px; } }
+  </style>
+</head>
+<body>
+  <nav><div class="logo"><span></span>Urban Tandoor</div><a href="#">Menu</a><a href="#">Branches</a><a href="#">About</a></nav>
+  <section class="hero">
+    <div>
+      <span class="chip">PECHS · Gulshan</span>
+      <h1>Tandoor se seedha aap ke ghar</h1>
+      <p>Biryani, karahi, BBQ aur burgers. Neeche daayein kone mein red bubble dabayein aur chat mein order karein.</p>
+    </div>
+    <div class="photo" aria-hidden="true"></div>
+  </section>
+
+  <!-- THE WIDGET: this one line is all a website needs. -->
+  <script src="/widget.js" async></script>
+</body>
+</html>

@@ -133,4 +133,5 @@ CHAT_REVIEW_MINUTES = int(os.getenv("CHAT_REVIEW_MINUTES", "15"))           # an
 UPSELL_MIN_PKR = float(os.getenv("UPSELL_MIN_PKR", "200"))                  # never suggest water / tea as the upsell
 APP_CORS_ORIGINS = [o.strip() for o in os.getenv("APP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
                     if o.strip()]                                           # web addresses allowed to call the API
+RESTAURANT_PHONE = os.getenv("RESTAURANT_PHONE", "").strip()              # shown in the app ("call the restaurant"); empty = hidden
 API_TRUST_PROXY = os.getenv("API_TRUST_PROXY", "false").lower() in ("1", "true", "yes")   # read X-Forwarded-For (behind a proxy)
