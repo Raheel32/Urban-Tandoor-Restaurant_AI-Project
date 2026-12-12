@@ -1,0 +1,63 @@
+// The frame around every screen: picks the screen from the address (#/menu ...), shows the cart drawer and messages.
+import { useEffect, useState } from "react";
+import { AppProvider, embedded, useApp } from "./state.jsx";
+import { Toast } from "./components/ui.jsx";
+import { Flame, Wifi } from "./components/Icons.jsx";
+import Home from "./screens/Home.jsx";
+import Menu from "./screens/Menu.jsx";
+import CartSheet from "./screens/CartSheet.jsx";
+import Checkout from "./screens/Checkout.jsx";
+import Tracking from "./screens/Tracking.jsx";
+import Login from "./screens/Login.jsx";
+import Account from "./screens/Account.jsx";
+
+const SCREENS = { home: Home, menu: Menu, checkout: Checkout, order: Tracking, login: Login, account: Account };
+
+function Frame() {
+  const app = useApp();
+  const online = useOnline();
+  const closed = app.cart.branch && app.branches.find((b) => b.id === app.cart.branch.id)?.open === false;
+
+  let body;
+  if (app.fatal) {
+    body = (
+      <div className="center">
+        <div className="logo" style={{ width: 56, height: 56, borderRadius: 16, color: "#FDF3E2" }}><Flame size={30} /></div>
+        <h1 style={{ margin: 0, fontSize: 22 }}>App shuru nahi ho saki</h1>
+        <p className="muted" style={{ margin: 0 }}>{app.fatal}</p>
+        <button className="btn" style={{ maxWidth: 260 }} onClick={app.init}>Dobara koshish karein</button>
+      </div>
+    );
+  } else if (!app.ready) {
+    body = <div className="center"><div className="spinner" aria-label="Loading" /><span className="muted">Urban Tandoor…</span></div>;
+  } else {
+    const Screen = SCREENS[app.route.name] || Home;
+    body = <Screen key={app.route.name + (app.route.param || "")} />;
+  }
+
+  return (
+    <div className={`app${embedded ? " embedded" : ""}`}>
+      {!online && <div className="banner offline" role="status"><Wifi /> Internet nahi hai. Connection aate hi dobara chalega.</div>}
+      {closed && <div className="banner" role="status">{app.cart.branch.name} branch abhi orders nahi le rahi. Menu dekh sakte hain.</div>}
+      {body}
+      {app.cartOpen && app.ready && <CartSheet />}
+      <Toast />
+    </div>
+  );
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
+  return online;
+}
+
+export default function App() {
+  return <AppProvider><Frame /></AppProvider>;
+}

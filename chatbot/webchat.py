@@ -435,4 +435,5 @@ def public_settings() -> dict:
             "pickup_max_hours": config.ORDER_PICKUP_MAX_HOURS, "reservations_enabled": config.RESERVATIONS_ENABLED,
             "pin_digits": [config.CUSTOMER_PIN_MIN, config.CUSTOMER_PIN_MAX],
             "remember_days": config.CUSTOMER_REMEMBER_DAYS, "max_addresses": config.CUSTOMER_MAX_ADDRESSES,
-            "chat_ttl_hours": config.CHAT_SESSION_TTL_HOURS, "max_message_chars": config.CHAT_MAX_INPUT_CHARS}
+            "chat_ttl_hours": config.CHAT_SESSION_TTL_HOURS, "max_message_chars": config.CHAT_MAX_INPUT_CHARS,
+            "restaurant_phone": config.RESTAURANT_PHONE or None}

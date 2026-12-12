@@ -31,3 +31,22 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Run the tests
         run: pytest -q -p no:warnings
+
+  # The customer app (React, web/): it must still build. A red cross here = the app has an error.
+  web-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        run: npm run build

@@ -1,0 +1,240 @@
+// The app's MEMORY while it is open: the chat, the cart, who is logged in, which screen is showing.
+// Every screen reads it with useApp() and changes it ONLY through the actions below.
+// (React "context": one shared object that any component can read, instead of passing it down by hand.)
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError, store } from "./api.js";
+
+const AppContext = createContext(null);
+export const useApp = () => useContext(AppContext);
+
+// ---------------------------------------------------------------- screens = the part of the address after "#"
+// #/  #/menu  #/menu/BBQ  #/checkout  #/order/ORD-2026-000001  #/login  #/account
+// Using the address means the phone's BACK button works and a screen can be shared or reloaded.
+function readRoute() {
+  const parts = decodeURIComponent(window.location.hash.replace(/^#\/?/, "")).split("/").filter(Boolean);
+  return { name: parts[0] || "home", param: parts[1] || null };
+}
+
+export const embedded = new URLSearchParams(window.location.search).has("embed");   // inside the website widget
+
+export function AppProvider({ children }) {
+  const [route, setRoute] = useState(readRoute);
+  const [s, setS] = useState({
+    ready: false, fatal: null,
+    settings: null, branches: [],
+    sid: null, cart: { branch: null, lines: [], items_count: 0, subtotal_pkr: 0 }, orders: [], account: null,
+    messagesLeft: null, reviewWaiting: false,
+    messages: [], suggestions: { quick_replies: [], upsell: null },
+    sending: false, busy: false,
+    menus: {}, me: null, toast: null, cartOpen: false,
+  });
+  const ref = useRef(s);           // the latest state, for actions that run after an await
+  ref.current = s;
+  const patch = useCallback((changes) => setS((old) => ({ ...old, ...(typeof changes === "function" ? changes(old) : changes) })), []);
+
+  useEffect(() => {
+    const onHash = () => { setRoute(readRoute()); window.scrollTo(0, 0); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const go = useCallback((path) => { window.location.hash = path; }, []);
+
+  const toast = useCallback((text, kind = "info") => {
+    patch({ toast: { text, kind, at: Date.now() } });
+  }, [patch]);
+  useEffect(() => {
+    if (!s.toast) return undefined;
+    const timer = setTimeout(() => patch({ toast: null }), s.toast.kind === "info" ? 2400 : 4500);
+    return () => clearTimeout(timer);
+  }, [s.toast, patch]);
+
+  // Most API answers carry the whole picture (cart, orders, account ...): copy it into memory.
+  const applyView = useCallback((data) => {
+    if (!data) return;
+    patch((old) => ({
+      sid: data.sid || old.sid,
+      cart: data.cart || old.cart,
+      orders: data.orders || old.orders,
+      account: data.account !== undefined ? data.account : old.account,
+      messagesLeft: data.messages_left ?? old.messagesLeft,
+      reviewWaiting: data.review_waiting ?? old.reviewWaiting,
+      suggestions: data.suggestions || old.suggestions,
+    }));
+    if (data.sid) store.set("ut_sid", data.sid);
+    (data.notices || []).forEach((n) => toast(n, "warn"));
+  }, [patch, toast]);
+
+  // ---------------------------------------------------------------- starting up
+  const loadMe = useCallback(async () => {
+    if (!store.get("ut_token")) { patch({ me: null }); return null; }
+    try {
+      const me = await api.me();
+      patch({ me });
+      return me;
+    } catch (e) {
+      if (e.status === 401) store.set("ut_token", null);
+      patch({ me: null });
+      return null;
+    }
+  }, [patch]);
+
+  const startChat = useCallback(async (sid) => {
+    let data;
+    try {
+      data = await api.startChat(sid);
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      store.set("ut_token", null);             // the login expired: carry on as a guest
+      data = await api.startChat(sid);
+    }
+    applyView(data);
+    patch({ messages: data.messages || [] });
+    return data;
+  }, [applyView, patch]);
+
+  const init = useCallback(async () => {
+    patch({ fatal: null });
+    try {
+      const [settings, branches] = await Promise.all([api.settings(), api.branches()]);
+      patch({ settings, branches });
+      await startChat(store.get("ut_sid"));
+      await loadMe();
+      patch({ ready: true });
+    } catch (e) {
+      patch({ fatal: e.message || "The app could not start." });
+    }
+  }, [patch, startChat, loadMe]);
+  const started = useRef(false);                 // React's development mode runs effects twice: start only once
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    init();
+  }, [init]);
+
+  // A chat that expired (24 hours after its last message) is simply replaced by a new one.
+  const recover = useCallback(async (e) => {
+    if (e instanceof ApiError && e.status === 404 && /chat was not found/i.test(e.message)) {
+      await startChat(null);
+      toast("Purani chat khatam ho gayi thi, nayi chat shuru ho gayi hai.", "warn");
+      return true;
+    }
+    return false;
+  }, [startChat, toast]);
+
+  // ---------------------------------------------------------------- the chat
+  const send = useCallback(async (text) => {
+    const clean = (text || "").trim();
+    if (!clean || ref.current.sending) return;
+    patch((old) => ({ sending: true, messages: [...old.messages, { role: "user", text: clean }],
+                      suggestions: { quick_replies: [], upsell: null } }));
+    try {
+      const data = await api.send(ref.current.sid, clean);
+      patch((old) => ({ messages: [...old.messages, { role: "assistant", ...data.reply }] }));
+      applyView(data);
+    } catch (e) {
+      if (await recover(e)) return;
+      const state = e.status === 429 ? "limit" : e.status === 0 ? "offline" : "error";
+      patch((old) => ({ messages: [...old.messages, { role: "assistant", text: e.message, state }] }));
+    } finally {
+      patch({ sending: false });
+    }
+  }, [patch, applyView, recover]);
+
+  // ---------------------------------------------------------------- cart buttons (no AI)
+  const cartStep = useCallback(async (call, { quiet = false } = {}) => {
+    if (ref.current.busy) return null;
+    patch({ busy: true });
+    try {
+      const before = ref.current.suggestions;
+      const data = await call(ref.current.sid);
+      const offer = before.upsell;
+      if (offer && !data.suggestions?.upsell && !data.cart?.lines.some((l) => l.menu_id === offer.menu_id)) {
+        data.suggestions = before;                // the customer has not answered the suggestion yet: keep it
+      }
+      applyView(data);
+      if (data.message && !(quiet === true || (typeof quiet === "function" && quiet(data.message)))) toast(data.message);
+      return data;
+    } catch (e) {
+      if (!(await recover(e))) toast(e.message, "error");
+      return null;
+    } finally {
+      patch({ busy: false });
+    }
+  }, [patch, applyView, toast, recover]);
+
+  const setBranch = useCallback((branch) => cartStep((sid) => api.setBranch(sid, branch)), [cartStep]);
+  // A plain "Added 1 × ..." needs no message (the - n + shows it); a warning about stock or size does.
+  const add = useCallback((menuId, qty = 1) => cartStep((sid) => api.add(sid, menuId, qty),
+                                                        { quiet: (m) => /^Added [^.]*\.$/.test(m) }), [cartStep]);
+  const setQty = useCallback((lineId, qty) => cartStep((sid) => api.setQty(sid, lineId, qty), { quiet: true }), [cartStep]);
+  const clearCart = useCallback(() => cartStep((sid) => api.clearCart(sid)), [cartStep]);
+  const reorder = useCallback(async (orderNo) => {
+    const data = await cartStep((sid) => api.reorder(sid, orderNo));
+    if (data) patch({ cartOpen: true });
+  }, [cartStep, patch]);
+
+  // How many of a dish are in the cart, and the - / + of the menu cards.
+  const qtyOf = useCallback((menuId) => s.cart.lines.filter((l) => l.menu_id === menuId).reduce((n, l) => n + l.qty, 0), [s.cart]);
+  const less = useCallback((menuId) => {
+    const line = [...ref.current.cart.lines].reverse().find((l) => l.menu_id === menuId);
+    if (line) setQty(line.line_id, line.qty - 1);
+  }, [setQty]);
+
+  const menuFor = useCallback(async (branchId) => {
+    const key = branchId || "all";
+    if (ref.current.menus[key]) return ref.current.menus[key];
+    const menu = await api.menu(branchId);
+    patch((old) => ({ menus: { ...old.menus, [key]: menu } }));
+    return menu;
+  }, [patch]);
+  const refreshMenu = useCallback((branchId) => {      // stock changes: fetch again after an order
+    patch((old) => { const menus = { ...old.menus }; delete menus[branchId || "all"]; return { menus }; });
+  }, [patch]);
+
+  // What a quick-reply button does when it is tapped (see docs/APP_API.md, section 3).
+  const quick = useCallback((q) => {
+    if (q.action === "send") send(q.value);
+    else if (q.action === "add") add(q.value);
+    else if (q.action === "branch") setBranch(q.value);
+    else if (q.action === "menu") go("/menu");
+    else if (q.action === "checkout") go("/checkout");
+    else if (q.action === "track") go(`/order/${q.value}`);
+    else if (q.action === "dismiss") patch((old) => ({ suggestions: { ...old.suggestions, upsell: null, quick_replies: [] } }));
+  }, [send, add, setBranch, go, patch]);
+
+  // ---------------------------------------------------------------- logging in and out
+  const afterLogin = useCallback(async (result) => {
+    store.set("ut_token", result.token);
+    await loadMe();
+    await startChat(ref.current.sid);             // the chat now knows who is logged in
+  }, [loadMe, startChat]);
+  const login = useCallback(async (phone, pin, remember) => afterLogin(await api.login(phone, pin, remember)), [afterLogin]);
+  const register = useCallback(async (phone, name, pin, remember) =>
+    afterLogin(await api.register(phone, name, pin, remember)), [afterLogin]);
+  const logout = useCallback(async () => {
+    try { await api.logout(); } catch { /* already gone */ }
+    store.set("ut_token", null);
+    patch({ me: null });
+    await startChat(ref.current.sid);
+  }, [patch, startChat]);
+  const forgetMe = useCallback(async (pin) => {
+    await api.forget(pin);
+    store.set("ut_token", null);
+    patch({ me: null });
+    await startChat(ref.current.sid);
+  }, [patch, startChat]);
+  const newChat = useCallback(async () => {
+    const old = ref.current.sid;
+    await startChat(null);
+    if (old) api.deleteChat(old).catch(() => {});
+  }, [startChat]);
+
+  const value = useMemo(() => ({
+    // app.toast("...") shows a message; app.toastMessage is the one showing now.
+    ...s, toastMessage: s.toast, route, go, patch, toast, applyView, init, startChat, loadMe, recover,
+    send, setBranch, add, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
+    login, register, logout, forgetMe, newChat,
+  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, setBranch, add, setQty, less, qtyOf,
+       clearCart, reorder, menuFor, refreshMenu, quick, login, register, logout, forgetMe, newChat]);
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}

@@ -1,0 +1,79 @@
+// ONE place that talks to the API (FastAPI). Every screen calls these functions instead of using fetch() itself.
+// See docs/APP_API.md for what each request does.
+
+export const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+// The browser remembers two things between visits (only on this phone):
+//   ut_sid    the chat's key, so the chat and cart are still there when the customer comes back
+//   ut_token  the login, when the customer chose to log in
+// localStorage can fail (private mode, blocked storage), so every use is wrapped in try/catch.
+export const store = {
+  get(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  },
+  set(key, value) {
+    try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* not saved */ }
+  },
+};
+
+// An error the customer can read: the API's "detail" message, plus the HTTP status (401, 429 ...).
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request(method, path, body) {
+  const headers = { "Content-Type": "application/json" };
+  const token = store.get("ut_token");
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let response;
+  try {
+    response = await fetch(API_URL + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError("Restaurant se connect nahi ho pa raha. Internet check karein aur dobara koshish karein.", 0);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    let message = data.detail;
+    if (Array.isArray(message)) message = "Please check what you typed and try again.";   // a form check (422) failed
+    throw new ApiError(message || "Kuch ghalat ho gaya. Please try again.", response.status);
+  }
+  return data;
+}
+
+// Pictures come from the API as "/chat/images/MENU001": add the API's address in front.
+export const imageUrl = (path) => (path ? API_URL + path : null);
+
+export const api = {
+  settings: () => request("GET", "/chat/settings"),
+  branches: () => request("GET", "/chat/branches"),
+  menu: (branch) => request("GET", `/chat/menu${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
+
+  startChat: (sid) => request("POST", "/chat/session", { sid: sid || null }),
+  send: (sid, text) => request("POST", `/chat/${sid}/message`, { text }),
+  setBranch: (sid, branch) => request("POST", `/chat/${sid}/cart/branch`, { branch }),
+  add: (sid, menuId, quantity = 1) => request("POST", `/chat/${sid}/cart/add`, { menu_id: menuId, quantity }),
+  setQty: (sid, lineId, quantity) => request("POST", `/chat/${sid}/cart/set`, { line_id: lineId, quantity }),
+  clearCart: (sid) => request("DELETE", `/chat/${sid}/cart`),
+  reorder: (sid, orderNo) => request("POST", `/chat/${sid}/reorder`, { order_no: orderNo }),
+  review: (sid, details) => request("POST", `/chat/${sid}/checkout/review`, details),
+  place: (sid, token, newPin, remember) =>
+    request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember }),
+  order: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}`),
+  cancel: (sid, orderNo) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/cancel`),
+  deleteChat: (sid) => request("DELETE", `/chat/${sid}`),
+
+  register: (phone, name, pin, remember) => request("POST", "/customer/register", { phone, name, pin, remember }),
+  login: (phone, pin, remember) => request("POST", "/customer/login", { phone, pin, remember }),
+  logout: () => request("POST", "/customer/logout"),
+  me: () => request("GET", "/customer/me"),
+  addAddress: (address) => request("POST", "/customer/me/addresses", address),
+  removeAddress: (id) => request("DELETE", `/customer/me/addresses/${id}`),
+  changePin: (oldPin, newPin) => request("POST", "/customer/me/pin", { old_pin: oldPin, new_pin: newPin }),
+  forget: (pin) => request("POST", "/customer/me/forget", { pin }),
+};
+
+// Rs 1,380 - prices are whole rupees in Pakistan.
+export const rs = (amount) => `Rs ${Math.round(Number(amount) || 0).toLocaleString("en-PK")}`;

@@ -22,6 +22,7 @@ questions about the restaurant's own numbers, and a **FastAPI** backend, all on 
 | [docs/BACKUP.md](docs/BACKUP.md) | go-live safety: nightly encrypted database backups, restore, and tests run by GitHub |
 | [docs/EVALS.md](docs/EVALS.md) | AI evaluation: scoring both assistants with the real Gemini model |
 | [docs/PROTECTION.md](docs/PROTECTION.md) | abuse protection: message limits, order caps per phone, 📞 call-to-confirm |
+| [web/README.md](web/README.md) | **the customer app (React)**: run it, put it on your phone, add the widget to a website |
 | [docs/APP_API.md](docs/APP_API.md) | the API behind the customer app: chat, cart buttons, checkout, tracking, customer accounts |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
@@ -283,6 +284,7 @@ app/
   main.py          FastAPI app
   common.py        tiny shared helpers (timestamps, text cleaning, branch lookup)
 data/json/         the two JSON files
+web/               the customer app (React + Vite): phone app, website widget        -> see web/README.md
 chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see docs/CHATBOT.md
                    webchat.py (the app's chat, one request at a time), suggest.py (quick replies, upsell)
 docs/              the step-by-step guides
