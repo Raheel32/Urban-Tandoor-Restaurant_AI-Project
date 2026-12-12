@@ -27,6 +27,14 @@ class ImageStore:
             log.warning("Could not count pictures: %s", exc)
             return None
 
+    def ids(self) -> set:
+        """The menu_ids that have a picture (empty when unknown). Lets the app API send picture links only where one exists."""
+        try:
+            return {d["_id"] for d in self.col.find({}, {"_id": 1})}
+        except Exception as exc:
+            log.warning("Could not list pictures: %s", exc)
+            return set()
+
     def get(self, menu_id: str) -> bytes | None:
         """The picture's bytes, or None. Never raises."""
         if menu_id in self._cache:

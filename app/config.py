@@ -117,3 +117,20 @@ ASSISTANT_DAILY_LIMIT = int(os.getenv("ASSISTANT_DAILY_LIMIT", "100"))  # questi
 ASSISTANT_MAX_STEPS = int(os.getenv("ASSISTANT_MAX_STEPS", "8"))        # look-up rounds allowed per question
 ASSISTANT_MAX_TURNS = int(os.getenv("ASSISTANT_MAX_TURNS", "6"))        # earlier questions kept as context
 ASSISTANT_MAX_INPUT_CHARS = int(os.getenv("ASSISTANT_MAX_INPUT_CHARS", "500"))
+
+# ---- Customer app: accounts and the /chat API for the React app (see docs/APP_API.md) ----
+CUSTOMER_PIN_MIN = int(os.getenv("CUSTOMER_PIN_MIN", "4"))                  # customers' PINs are 4 to 6 digits
+CUSTOMER_PIN_MAX = int(os.getenv("CUSTOMER_PIN_MAX", "6"))
+CUSTOMER_MAX_FAILED_LOGINS = int(os.getenv("CUSTOMER_MAX_FAILED_LOGINS", "5"))   # wrong PINs in a row before a pause
+CUSTOMER_LOCK_MINUTES = int(os.getenv("CUSTOMER_LOCK_MINUTES", "15"))
+CUSTOMER_REMEMBER_DAYS = int(os.getenv("CUSTOMER_REMEMBER_DAYS", "30"))     # "remember me on this phone"
+CUSTOMER_SESSION_HOURS = int(os.getenv("CUSTOMER_SESSION_HOURS", "12"))     # without "remember me"
+CUSTOMER_MAX_ADDRESSES = int(os.getenv("CUSTOMER_MAX_ADDRESSES", "3"))      # saved delivery addresses per account
+CUSTOMER_LOGIN_TRIES_PER_IP_HOUR = int(os.getenv("CUSTOMER_LOGIN_TRIES_PER_IP_HOUR", "30"))   # 0 = no limit
+CUSTOMER_SIGNUPS_PER_IP_DAY = int(os.getenv("CUSTOMER_SIGNUPS_PER_IP_DAY", "10"))             # 0 = no limit
+CHAT_MAX_MESSAGES_PER_SESSION = int(os.getenv("MAX_USER_MESSAGES_PER_SESSION", "40"))   # same setting as the Streamlit chat
+CHAT_REVIEW_MINUTES = int(os.getenv("CHAT_REVIEW_MINUTES", "15"))           # an order summary must be confirmed within this
+UPSELL_MIN_PKR = float(os.getenv("UPSELL_MIN_PKR", "200"))                  # never suggest water / tea as the upsell
+APP_CORS_ORIGINS = [o.strip() for o in os.getenv("APP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+                    if o.strip()]                                           # web addresses allowed to call the API
+API_TRUST_PROXY = os.getenv("API_TRUST_PROXY", "false").lower() in ("1", "true", "yes")   # read X-Forwarded-For (behind a proxy)

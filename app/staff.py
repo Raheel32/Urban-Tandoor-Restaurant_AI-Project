@@ -66,6 +66,8 @@ PERMISSIONS = {
     "catalog.edit": "Change menu, deals, ingredients, suppliers and branches through the data API",
     # Phase 6: the AI manager assistant (docs/ASSISTANT.md). It only sees what the person's other permissions allow.
     "assistant.use": "Ask the AI manager assistant (it can only read, and prepare draft purchase orders)",
+    # Customer app accounts (docs/APP_API.md)
+    "customers.manage": "See customer app accounts, reset a customer's PIN, delete an account",
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added

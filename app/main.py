@@ -5,9 +5,11 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from pymongo.errors import PyMongoError
 
+from . import config
 from .db import close_client, get_db
 from .indexes import ensure_indexes
 from .routers.crud import all_crud_routers
@@ -19,6 +21,8 @@ from .routers.auth import activity_router, auth_router, staff_router
 from .routers.reports import router as reports_router
 from .routers.inventory import counts_router, po_router, router as inventory_router
 from .routers.assistant import router as assistant_router
+from .routers.chat import account_router as customer_account_router, router as chat_router
+from .routers.customers import router as customers_router
 
 log = logging.getLogger("api")
 
@@ -41,6 +45,9 @@ CRUD API for the **Urban Tandoor** restaurant data stored in MongoDB.
   (suggested orders, approve, send, receive). See docs/INVENTORY.md.
 * `/assistant/ask` answers managers' questions in plain English or Roman Urdu from the reports, stock and Day Close data
   their role may see, and can prepare DRAFT purchase orders. See docs/ASSISTANT.md.
+* `/chat` and `/customer` are the public API of the customer app (React): chat, cart buttons, checkout, live order
+  tracking, the menu with pictures, and customer accounts (phone + PIN). `/customers` lets staff reset a customer's PIN.
+  See docs/APP_API.md.
 """
 
 
@@ -73,6 +80,14 @@ app.include_router(inventory_router)
 app.include_router(counts_router)
 app.include_router(po_router)
 app.include_router(assistant_router)
+app.include_router(chat_router)
+app.include_router(customer_account_router)
+app.include_router(customers_router)
+
+# The customer app runs on another address (Vite: http://localhost:5173, later Vercel), so browsers need CORS permission.
+# Only the addresses in APP_CORS_ORIGINS are allowed. No cookies are used: logins travel in the Authorization header.
+app.add_middleware(CORSMiddleware, allow_origins=config.APP_CORS_ORIGINS, allow_credentials=False,
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 
 @app.exception_handler(PyMongoError)

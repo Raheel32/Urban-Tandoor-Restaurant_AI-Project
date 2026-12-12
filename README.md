@@ -22,6 +22,7 @@ questions about the restaurant's own numbers, and a **FastAPI** backend, all on 
 | [docs/BACKUP.md](docs/BACKUP.md) | go-live safety: nightly encrypted database backups, restore, and tests run by GitHub |
 | [docs/EVALS.md](docs/EVALS.md) | AI evaluation: scoring both assistants with the real Gemini model |
 | [docs/PROTECTION.md](docs/PROTECTION.md) | abuse protection: message limits, order caps per phone, 📞 call-to-confirm |
+| [docs/APP_API.md](docs/APP_API.md) | the API behind the customer app: chat, cart buttons, checkout, tracking, customer accounts |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
 
@@ -238,6 +239,11 @@ ordering, ignoring tricks, no made-up numbers. See **docs/EVALS.md**.
 phone number, and marks first-time or unusual orders 📞 *call to confirm* so staff phone the customer before cooking.
 See **docs/PROTECTION.md**.
 
+**Customer app API:** `/chat` and `/customer` serve the new customer app (React): chat, – / + cart buttons, a
+Checkout screen that needs no AI call, live order tracking, the picture menu, quick replies and an upsell, and customer
+accounts (phone + their own PIN, saved addresses, "Dobara"). Staff reset a forgotten PIN on the **Customers** screen.
+See **docs/APP_API.md**.
+
 ## 6. Project layout
 ```
 app/
@@ -272,19 +278,22 @@ app/
   abuse.py         message limits, order/booking caps per phone, call-to-confirm  -> see docs/PROTECTION.md
   backup.py        encrypted database backups: create, verify, test-restore, restore  -> see docs/BACKUP.md
   routers/assistant.py  /assistant  /assistant/ask
+  customers.py     customer app accounts: phone + PIN, lockout, saved addresses, forget me   -> see docs/APP_API.md
+  routers/chat.py  /chat  /customer  (the customer app's API)      routers/customers.py  /customers (staff)
   main.py          FastAPI app
   common.py        tiny shared helpers (timestamps, text cleaning, branch lookup)
 data/json/         the two JSON files
 chatbot/           the chat assistant (agent, tools, cart, Gemini adapter)  -> see docs/CHATBOT.md
+                   webchat.py (the app's chat, one request at a time), suggest.py (quick replies, upsell)
 docs/              the step-by-step guides
 assets/            pictures used by the README and guides
 check_mongo.py     python check_mongo.py : test your Atlas login (hidden password) and get a correctly encoded URI
 streamlit_app.py   the customer chat page
 staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
-                   stock, purchasing, stock count, reports, Ask AI, activity, staff
+                   stock, purchasing, stock count, reports, Ask AI, customers, activity, staff
 .github/workflows/ tests.yml (pytest on every pull request), backup.yml (nightly backup), evals.yml (AI evaluation)
 evals/             the AI evaluation: cases/*.yaml, checks.py, scenario.py, run.py  -> see docs/EVALS.md
-tests/             pytest -q  (457 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (483 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.

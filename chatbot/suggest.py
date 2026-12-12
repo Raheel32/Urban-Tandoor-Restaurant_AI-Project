@@ -1,0 +1,107 @@
+"""
+QUICK REPLIES and the UPSELL for the customer app (see docs/APP_API.md). Plain rules, no AI call, so they are free, fast and
+always the same for the same cart.
+
+Quick replies are buttons under the last answer. Each one says what the app should do when it is tapped:
+    {"label": "Checkout", "action": "checkout"}
+    {"label": "Haan, place karo", "action": "send", "value": "Haan, place karo"}   send the text as a chat message
+    {"label": "Haan, add karo", "action": "add", "value": "MENU029"}               add this dish (no AI call)
+    {"label": "PECHS", "action": "branch", "value": "UTG-KHI-001"}                 choose this branch
+    actions: send | add | branch | menu | checkout | track | dismiss
+
+The upsell is ONE suggestion after something was added: a drink when the cart has food but no drink, else a dessert when it
+has food and a drink but no dessert. It is a dish that can really be ordered right now at that branch, costs at least
+UPSELL_MIN_PKR (so not water or tea), and is the branch's best seller of that kind over the last 30 days (cheapest first
+when there are no sales yet). At most one drink and one dessert are suggested per chat, so "Nahi shukriya" is respected.
+"""
+from collections import Counter
+from datetime import timedelta
+
+from app import config
+from app.orders import ORDERS
+from . import cards
+from .clock import now_pkt
+
+DRINK_WORDS = ("bever", "drink")
+DESSERT_WORDS = ("dessert", "sweet")
+UPSELL_TEXT = {"drink": "Saath mein kuch peene ko?", "dessert": "Meetha bhi ho jaye?"}
+
+
+def kind_of(category: str | None) -> str:
+    name = str(category or "").lower()
+    if any(w in name for w in DRINK_WORDS):
+        return "drink"
+    if any(w in name for w in DESSERT_WORDS):
+        return "dessert"
+    return "food"
+
+
+def best_sellers(db, branch_id: str | None, days: int = 30, now_fn=now_pkt) -> Counter:
+    """{menu_id: portions sold} at this branch over the last `days` days (cancelled and rejected orders do not count)."""
+    since = (now_fn() - timedelta(days=days)).date().isoformat()
+    query = {"business_date": {"$gte": since}, "status": {"$nin": ["CANCELLED", "REJECTED"]}}
+    if branch_id:
+        query["branch_id"] = branch_id
+    sold: Counter = Counter()
+    for order in db[ORDERS].find(query, {"lines.menu_id": 1, "lines.qty": 1}).limit(3000):
+        for ln in order.get("lines") or []:
+            sold[ln.get("menu_id")] += int(ln.get("qty") or 0)
+    return sold
+
+
+def popular(db, sections: list, branch_id: str | None, limit: int = 4, now_fn=now_pkt) -> list:
+    """menu_ids for "Popular right now": best sellers that can be ordered now; topped up in menu order."""
+    orderable = [i for s in sections for i in s["items"] if i["can_add"] or not branch_id and i["status"] == "AVAILABLE"]
+    sold = best_sellers(db, branch_id, now_fn=now_fn)
+    ranked = sorted(orderable, key=lambda i: -sold.get(i["menu_id"], 0))
+    return [i["menu_id"] for i in ranked[:limit]]
+
+
+def upsell(db, catalog, cart, offered=(), now_fn=now_pkt) -> dict | None:
+    """The one dish to suggest now, or None. `offered` = menu_ids already suggested in this chat."""
+    if not cart.branch_id or not cart.lines:
+        return None
+    in_cart = {ln.menu_id for ln in cart.lines}
+    kinds = {kind_of((catalog.get(m) or {}).get("category")) for m in in_cart}
+    if "food" not in kinds:
+        return None
+    want = "drink" if "drink" not in kinds else "dessert" if "dessert" not in kinds else None
+    if want is None or want in {kind_of((catalog.get(m) or {}).get("category")) for m in offered}:
+        return None                                  # at most ONE drink and ONE dessert suggestion per chat
+    sections = cards.menu_sections(catalog, db, cart.branch_id)
+    choices = [i for s in sections if kind_of(s["category"]) == want for i in s["items"]
+               if i["can_add"] and i["menu_id"] not in in_cart and i["menu_id"] not in set(offered)
+               and float(i["price_pkr"] or 0) >= config.UPSELL_MIN_PKR]
+    if not choices:
+        return None
+    sold = best_sellers(db, cart.branch_id, now_fn=now_fn)
+    best = sorted(choices, key=lambda i: (-sold.get(i["menu_id"], 0), float(i["price_pkr"] or 0), i["name"]))[0]
+    return {"menu_id": best["menu_id"], "name": best["name"], "price_pkr": best["price_pkr"], "kind": want,
+            "text": UPSELL_TEXT[want]}
+
+
+def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, card: dict | None = None,
+                  upsell_offer: dict | None = None, has_orders: bool = False) -> list:
+    """The buttons for under the latest answer (at most 4)."""
+    kind = (card or {}).get("kind")
+    if kind == "review":
+        return [{"label": "Haan, place karo", "action": "send", "value": "Haan, place karo"},
+                {"label": "Kuch change karna hai", "action": "send", "value": "Kuch change karna hai"}]
+    if kind == "order":
+        return [{"label": "Order track karein", "action": "track", "value": card.get("order_no")},
+                {"label": "Menu dikhao", "action": "menu"}]
+    if not branch_id:
+        return [{"label": b["branch_name"], "action": "branch", "value": b["_id"]} for b in branches][:4]
+    if upsell_offer:
+        return [{"label": "Haan, add karo", "action": "add", "value": upsell_offer["menu_id"]},
+                {"label": "Nahi shukriya", "action": "dismiss"},
+                {"label": "Checkout", "action": "checkout"}]
+    if cart_summary.get("lines"):
+        return [{"label": "Checkout", "action": "checkout"}, {"label": "Menu dekhein", "action": "menu"}]
+    replies = [{"label": "Menu dikhao", "action": "menu"}, {"label": "Deals kya hain?", "action": "send",
+                                                            "value": "Deals kya hain?"}]
+    if config.RESERVATIONS_ENABLED:
+        replies.append({"label": "Table book karni hai", "action": "send", "value": "Table book karni hai"})
+    if has_orders:
+        replies.append({"label": "Mera order kahan hai?", "action": "send", "value": "Mera order kahan hai?"})
+    return replies[:4]

@@ -36,6 +36,9 @@ ACTION_TEXT = {
     "assistant.asked": "Asked the AI assistant",
     "chat.limited": "Chat message limit reached", "order.limited": "Chat order refused (limit)",
     "reservation.limited": "Chat booking refused (limit)", "order.transfer": "Online transfer received",
+    "customer.registered": "Customer account made", "customer.login_failed": "Customer login failed",
+    "customer.pin_reset": "Customer PIN reset", "customer.deleted": "Customer account deleted",
+    "customer.limited": "Customer login/sign-up refused (limit)",
 }
 
 
