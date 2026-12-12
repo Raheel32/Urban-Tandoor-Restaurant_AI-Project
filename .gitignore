@@ -23,3 +23,7 @@ Thumbs.db
 # database backups (python -m app.backup): encrypted, but they never belong in git
 backups/
 *.utbak
+
+# AI evaluation (python -m evals.run): reports and the remembered menu embeddings
+evals/reports/
+evals/.cache/

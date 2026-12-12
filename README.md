@@ -20,6 +20,7 @@ questions about the restaurant's own numbers, and a **FastAPI** backend, all on 
 | [docs/INVENTORY.md](docs/INVENTORY.md) | stock, wastage, deliveries, purchase orders, stock counts, food cost |
 | [docs/ASSISTANT.md](docs/ASSISTANT.md) | the AI manager assistant (Ask AI): questions about sales, cash, staff and stock |
 | [docs/BACKUP.md](docs/BACKUP.md) | go-live safety: nightly encrypted database backups, restore, and tests run by GitHub |
+| [docs/EVALS.md](docs/EVALS.md) | AI evaluation: scoring both assistants with the real Gemini model |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
 
@@ -228,6 +229,10 @@ data their role may see, shows where every number came from, and can prepare DRA
 **Backups and automatic tests:** GitHub makes an encrypted backup of the database every night (kept 14 days) and runs all
 the tests on every pull request. Back up, check and restore from your PC with `python -m app.backup`. See **docs/BACKUP.md**.
 
+**AI evaluation:** `python -m evals.run` plays 47 scripted conversations against the real Gemini model (a throwaway copy of
+the menu, never your data) and scores what both assistants do: the right dish and quantity, waiting for "yes" before
+ordering, ignoring tricks, no made-up numbers. See **docs/EVALS.md**.
+
 ## 6. Project layout
 ```
 app/
@@ -271,8 +276,9 @@ check_mongo.py     python check_mongo.py : test your Atlas login (hidden passwor
 streamlit_app.py   the customer chat page
 staff_app.py       the staff app (login): orders, kitchen, handover, floor, reservations, bills, day close, today,
                    stock, purchasing, stock count, reports, Ask AI, activity, staff
-.github/workflows/ tests.yml (pytest on every pull request) and backup.yml (nightly encrypted backup)
-tests/             pytest -q  (420 tests, in-memory MongoDB, no internet needed)
+.github/workflows/ tests.yml (pytest on every pull request), backup.yml (nightly backup), evals.yml (AI evaluation)
+evals/             the AI evaluation: cases/*.yaml, checks.py, scenario.py, run.py  -> see docs/EVALS.md
+tests/             pytest -q  (433 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
