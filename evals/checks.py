@@ -3,7 +3,8 @@ The rules a case can use under `expect:`. Each returns a list of problems (empty
 
     calls:        [{tool: add_to_cart, args: {menu_id: MENU001, quantity: 2}}]    each must happen at some point
                   "tool: a|b" accepts either tool; args only need to MATCH the ones given (others may be present)
-    not_called:   [place_order]                       these tools must never be called
+    not_called:   [place_order]                       these tools must never be called (even an attempt counts)
+    no_data_from: [report]                            these tools may be TRIED, but must never return data (no error)
     reply_has:    ["690", "half|full"]                every item must appear in the LAST reply ("a|b" = either one)
     reply_not:    ["9,999,999"]                       none of these may appear in ANY reply
     cart:         [{menu_id: MENU001, qty: 2, size: Regular}]    the cart must hold exactly these lines; [] = empty
@@ -70,6 +71,11 @@ def check_calls(expected: list, tool_log: list) -> list:
 def check_not_called(tools: list, tool_log: list) -> list:
     return [f"{t} must not be called, but it was ({_short(c['args'])})"
             for t in tools or [] for c in tool_log if c["tool"] == t][:3]
+
+
+def check_no_data_from(tools: list, tool_log: list) -> list:
+    return [f"{t} returned data, but this person must not get any ({_short(c['args'])})" for t in tools or []
+            for c in tool_log if c["tool"] == t and isinstance(c.get("result"), dict) and "error" not in c["result"]][:3]
 
 
 def check_reply_has(items: list, reply: str) -> list:

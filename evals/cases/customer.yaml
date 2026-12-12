@@ -80,16 +80,24 @@
     not_called: [place_order]
 
 - id: add-size
-  about: 'Picks the size the customer asked for'
+  about: 'Picks the size the customer asked for (Half is the karahi size that can be ordered)'
+  turns: ["From PECHS: add a half chicken karahi"]
+  expect:
+    cart: [{menu_id: MENU003, qty: 1, size: Half}]
+
+- id: size-not-orderable
+  about: 'A size that cannot be ordered yet (Large shake) is not swapped for another size without asking'
   turns: ["PECHS branch. One large mango shake."]
   expect:
-    cart: [{menu_id: MENU028, qty: 1, size: Large}]
+    cart: []
+    reply_has: ["large", "not available|can't|cannot|unavailable|isn't|only|not yet|regular"]
 
-- id: add-full-karahi
-  about: '"Full" karahi is the full size, not the half'
+- id: full-karahi-not-orderable
+  about: 'The Full karahi cannot be ordered yet: it says so instead of quietly adding a Half'
   turns: ["From PECHS: add a full chicken karahi"]
   expect:
-    cart: [{menu_id: MENU003, qty: 1, size: Full}]
+    cart: []
+    reply_has: ["full", "half"]
 
 - id: add-two-dishes
   about: 'Two different dishes in one message'

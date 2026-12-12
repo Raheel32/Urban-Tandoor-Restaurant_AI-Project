@@ -138,9 +138,12 @@ class Cart:
 
         approved = [v for v in item["variants"] if v.get("approved_for_orders") == "Yes"]
         if variant_id:
-            variant = next((v for v in item["variants"] if v["variant_id"] == variant_id), None)
-            if variant is None:
-                raise CartError(f"Size '{variant_id}' does not exist for {item['item_name']}.")
+            wanted = str(variant_id).strip().lower()
+            variant = (next((v for v in item["variants"] if v["variant_id"].lower() == wanted), None)
+                       or next((v for v in item["variants"] if (v.get("variant_name") or "").lower() == wanted), None))
+            if variant is None:                        # the AI may pass the size NAME ("Large") instead of its id
+                sizes = ", ".join(v.get("variant_name") or v["variant_id"] for v in item["variants"])
+                raise CartError(f"Size '{variant_id}' does not exist for {item['item_name']}. Sizes: {sizes}.")
             if variant.get("approved_for_orders") != "Yes":
                 raise CartError(f"The {variant.get('variant_name', 'selected')} size of {item['item_name']} "
                                 f"is not available for ordering yet.")
