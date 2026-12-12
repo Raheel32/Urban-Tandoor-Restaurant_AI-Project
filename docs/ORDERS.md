@@ -126,6 +126,31 @@ Every change is added to the order's `status_history` with the time, who did it 
   that exists and is in use at that branch for dine-in (Phase 2: a dine-in order is linked to the guests seated at that table). Phone numbers are stored as `+923XXXXXXXXX` and shown masked to the customer.
 * **A customer can only see and cancel orders from their own chat**, and cancel only while the order is `PENDING`.
 
+### 5a. The extra details the chat collects
+After the name, phone and address, the AI asks one short question for each extra, skipping anything the customer already said:
+
+| Order type | Extra | Stored as | Shown to staff |
+|---|---|---|---|
+| Delivery | **nearest landmark** (optional, "no landmark" is fine) | `delivery.landmark` | 📍 *Landmark: …* under the address |
+| Delivery | **instructions for the rider** (optional), e.g. "call at the gate" | `delivery.instructions` | 🛵 blue box *For the rider: …* |
+| Pickup | **when**: as soon as possible, or a time later today (`19:30`, `7:30 pm`) | `pickup_at` | ⏰ *ready by 19:30* |
+| Pickup and delivery | **how they pay**: cash, card, or online transfer (`PAYMENT_CHOICES`) | `payment.choice` | the payment line; the Bills screen starts on that method |
+
+Landmark and rider instructions are asked in **one** question, so ordering does not feel like a form. A kitchen note
+("less spicy") still goes into the separate `note`.
+
+The rules, in the code: a later pickup must be at least `ORDER_PICKUP_MIN_LEAD_MINUTES` (20) away and at most
+`ORDER_PICKUP_MAX_HOURS` (12) ahead; a time that has already passed today means tomorrow (so "1 am" late at night works);
+a way of paying that is not in `PAYMENT_CHOICES` is refused ("JazzCash", "Easypaisa" and "bank" all mean online transfer).
+
+**Online transfer.** After the order is placed, the customer gets the account details from `PAYMENT_ONLINE_DETAILS`
+(for example `JazzCash 0300 1234567 (Urban Tandoor)`) with the order number as the reference, or, if that setting is empty,
+*"The restaurant will call you with the account details."*. The kitchen can cook straight away, but the order card shows
+💳 **Online transfer: check that PKR … arrived before the food leaves**. **Out for delivery** (or **Handed over** for
+pickup) stays grey until a cashier or the hand-over person presses **Transfer received** (API:
+`POST /orders/{no}/transfer-received`, permission `bills.manage` or `orders.handover`). Who checked it is saved and logged.
+A bill paid in full also counts as checked.
+
 ---------------------------------------------------------------------------------------------------
 
 ## 6. Settings
@@ -137,6 +162,10 @@ Every change is added to the order's `status_history` with the time, who did it 
 | `ORDER_AUTO_ACCEPT` | `false` | `true` sends chat orders straight to the kitchen (no Accept step) |
 | `DELIVERY_FEE_PKR` | empty | empty = not configured (the restaurant confirms by phone); a number = added to delivery orders |
 | `MIN_DELIVERY_ORDER_PKR` | empty | empty = no minimum |
+| `PAYMENT_CHOICES` | `cash,card,online` | the ways of paying the chat offers for pickup and delivery |
+| `PAYMENT_ONLINE_DETAILS` | empty | the account customers send online transfers to; empty = staff give it when they call |
+| `ORDER_PICKUP_MIN_LEAD_MINUTES` | `20` | a later pickup must be at least this many minutes away |
+| `ORDER_PICKUP_MAX_HOURS` | `12` | and at most this many hours ahead |
 | `STAFF_ACCESS_CODE` | empty | code to open the staff app |
 | `STAFF_API_KEY` | empty | if set, `/orders` needs the header `X-Staff-Key` |
 | `STAFF_REFRESH_SECONDS` | `10` | how often the staff screens refresh themselves; `0` = only when you click |

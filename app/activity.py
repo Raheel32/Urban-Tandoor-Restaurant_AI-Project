@@ -35,7 +35,7 @@ ACTION_TEXT = {
     "po.closed": "Purchase order closed", "po.cancelled": "Purchase order cancelled",
     "assistant.asked": "Asked the AI assistant",
     "chat.limited": "Chat message limit reached", "order.limited": "Chat order refused (limit)",
-    "reservation.limited": "Chat booking refused (limit)",
+    "reservation.limited": "Chat booking refused (limit)", "order.transfer": "Online transfer received",
 }
 
 

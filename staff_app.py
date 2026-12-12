@@ -232,6 +232,20 @@ def act(order_no: str, status: str, reason_key: str | None = None) -> None:
         flash("error", str(exc))
 
 
+TRANSFER_PERMS = ("bills.manage", "orders.handover")      # who may say "the online transfer arrived"
+
+
+def transfer_received(order_no: str) -> None:
+    ss = st.session_state
+    try:
+        if not any(stf.can(ss.db, ss.get("me"), p, ss.get("branch_id")) for p in TRANSFER_PERMS):
+            raise stf.StaffError("Your role cannot confirm payments.")
+        svc.confirm_transfer(ss.db, order_no, by=_staff())
+        flash("success", f"{order_no}: online transfer received.")
+    except (svc.OrderError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
 def _reason(key: str) -> str | None:
     ss = st.session_state
     choice, extra = ss.get(f"{key}_choice") or "", (ss.get(f"{key}_text") or "").strip()
@@ -318,9 +332,21 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
         st.markdown(f"**{TYPE_ICON.get(kind, '')} {no}** · {svc.ORDER_TYPE_LABELS[kind]} · "
                     f"{svc.status_label(order)} · {age if age is not None else '?'} min ago")
         who = order["customer"]["name"] + (f" · {order['customer']['phone']}" if order["customer"].get("phone") else "")
-        where = {"dine_in": f"Table {order.get('table_no')}", "delivery": (order.get("delivery") or {}).get("address", ""),
-                 "pickup": "Pickup at counter"}[kind]
+        drop = order.get("delivery") or {}
+        where = {"dine_in": f"Table {order.get('table_no')}",
+                 "delivery": drop.get("address", "") + (f"  \n📍 Landmark: {drop['landmark']}" if drop.get("landmark") else ""),
+                 "pickup": "Pickup at counter" + (f" · ⏰ ready by **{order['pickup_at'][11:16]}**" if order.get("pickup_at")
+                                                  else "")}[kind]
         st.caption(f"{who}  \n{where}")
+        if drop.get("instructions"):
+            st.info(f"🛵 For the rider: {drop['instructions']}")
+        paying_online = svc.needs_transfer(order)
+        if paying_online:
+            st.warning(f"💳 **Online transfer**: check that PKR {order['total_pkr']:,} arrived before the food leaves.")
+            if any(allowed(p) for p in TRANSFER_PERMS):
+                st.button("Transfer received", key=f"{no}_transfer", on_click=transfer_received, args=(no,))
+        elif (order.get("payment") or {}).get("transfer", {}).get("received_by"):
+            st.caption(f"💳 Transfer checked by {order['payment']['transfer']['received_by']}.")
         calling = order["status"] == svc.PENDING and svc.needs_call(order)
         if calling:                                     # abuse protection (docs/PROTECTION.md)
             st.warning(f"📞 **Call to confirm** before accepting: {', '.join(order['call_to_confirm']['reasons'])}.")
@@ -341,8 +367,10 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
             st.checkbox("I called the customer and they confirmed", key=f"{no}_called")
         cols = st.columns(max(len(buttons), 1))
         for col, (label, status) in zip(cols, buttons):
+            leaving = status == (svc.OUT_FOR_DELIVERY if kind == "delivery" else svc.COMPLETED) and order["status"] == svc.READY
             col.button(label, key=f"{no}_{status}", on_click=act, args=(no, status), type="primary",
-                       disabled=calling and status == svc.CONFIRMED and not st.session_state.get(f"{no}_called"))
+                       disabled=(calling and status == svc.CONFIRMED and not st.session_state.get(f"{no}_called"))
+                       or (paying_online and leaving))
         for show, status, title in ((reject, svc.REJECTED, "Reject"), (cancel, svc.CANCELLED, "Cancel order")):
             if show:
                 with st.expander(title):
@@ -597,6 +625,15 @@ def approval_fields(key: str, permission: str) -> None:
     b.text_input("Manager PIN", type="password", key=f"{key}_pin")
 
 
+def _bill_payment_index(bill: dict) -> int:
+    """Start the payment method on what the customer chose in the chat (cash / card / online)."""
+    try:
+        choices = {(svc.get_order(st.session_state.db, n).get("payment") or {}).get("choice") for n in bill.get("order_nos", [])}
+    except Exception:
+        return 0
+    return {"card": 1, "online": 2}.get(choices.pop(), 0) if len(choices) == 1 else 0
+
+
 def bill_panel(bill: dict, day_open: bool) -> None:
     no = bill["bill_no"]
     left, right = st.columns([5, 4])
@@ -625,7 +662,8 @@ def bill_panel(bill: dict, day_open: bool) -> None:
         if not day_open:
             st.warning("Start Day (Day Close screen) before taking payments.")
         else:
-            method = st.radio("Payment method", ["Cash", "Card", "Online"], key=f"{no}_method", horizontal=True)
+            method = st.radio("Payment method", ["Cash", "Card", "Online"], key=f"{no}_method", horizontal=True,
+                              index=_bill_payment_index(bill))
             amount = st.number_input("Amount towards the bill (PKR)", min_value=0.0, max_value=float(bill["balance"]),
                                      value=float(bill["balance"]), step=10.0, key=f"{no}_amount")
             tips = ["No tip", *[f"{p}%" for p in config.TIP_PRESETS], "Other amount"]

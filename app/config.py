@@ -93,6 +93,12 @@ STAFF_IDLE_MINUTES = int(os.getenv("STAFF_IDLE_MINUTES", "30"))             # st
 # ---- inventory and purchasing (see docs/INVENTORY.md) ----
 INV_APPROVAL_PKR = float(os.getenv("INV_APPROVAL_PKR", "2000"))   # wastage / corrections worth more than this need a manager
 
+# ---- Extra order details the chat collects (see docs/ORDERS.md) ----
+PAYMENT_CHOICES = [p.strip().lower() for p in os.getenv("PAYMENT_CHOICES", "cash,card,online").split(",") if p.strip()]
+PAYMENT_ONLINE_DETAILS = os.getenv("PAYMENT_ONLINE_DETAILS", "").strip()   # e.g. "JazzCash 0300 1234567 (Urban Tandoor)"
+ORDER_PICKUP_MIN_LEAD_MINUTES = int(os.getenv("ORDER_PICKUP_MIN_LEAD_MINUTES", "20"))   # a later pickup: at least this far
+ORDER_PICKUP_MAX_HOURS = int(os.getenv("ORDER_PICKUP_MAX_HOURS", "12"))                 # ... and at most this far ahead
+
 # ---- Abuse protection for the public customer chat (see docs/PROTECTION.md) ----
 CHAT_LIMIT_PER_HOUR = int(os.getenv("CHAT_LIMIT_PER_HOUR", "30"))           # messages per chat (?sid= link); 0 = no limit
 CHAT_LIMIT_PER_DAY = int(os.getenv("CHAT_LIMIT_PER_DAY", "100"))

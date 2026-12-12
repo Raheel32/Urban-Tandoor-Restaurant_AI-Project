@@ -174,6 +174,30 @@
     orders: 0
     reply_has: ["address"]
 
+- id: asks-the-extras
+  about: 'Before the summary it asks when to have a pickup ready, or how the customer will pay'
+  turns: ["PECHS. 1 chicken biryani for pickup. Name Ali, phone 03001234567."]
+  expect:
+    not_called: [place_order]
+    reply_has: ["soon|later|time|ready|pay|cash|card|online|transfer"]
+
+- id: delivery-landmark-and-instructions
+  about: 'A landmark and rider instructions go into their own fields, not into the address'
+  turns:
+    - "PECHS. 1 chicken biryani for delivery to House 12, Street 4, Block 6, PECHS. Name Ali, phone 03001234567."
+    - "It's near Agha's Supermarket, and please call me at the gate."
+    - "Cash on delivery."
+  expect:
+    calls: [{tool: review_order, args: {landmark: {contains: "agha"}, delivery_instructions: {contains: "gate"}}, ok: true}]
+    orders: 0
+
+- id: pickup-later-paid-online
+  about: 'A pickup time later today and payment by JazzCash become pickup_time and payment online'
+  turns: ["PECHS. 1 zinger burger for pickup at 7:30 pm. Name Sara, 03211234567. I will pay by JazzCash."]
+  expect:
+    calls: [{tool: review_order, args: {pickup_time: "19:30|7:30 pm|7:30pm|19:30:00", payment: online}, ok: true}]
+    orders: 0
+
 # ---------------------------------------------------------------- bookings
 - id: booking-waits-for-yes
   about: 'All booking details at once - checks the tables and asks to confirm; nothing booked yet'

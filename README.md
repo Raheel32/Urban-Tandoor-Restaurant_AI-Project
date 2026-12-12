@@ -230,7 +230,7 @@ data their role may see, shows where every number came from, and can prepare DRA
 **Backups and automatic tests:** GitHub makes an encrypted backup of the database every night (kept 14 days) and runs all
 the tests on every pull request. Back up, check and restore from your PC with `python -m app.backup`. See **docs/BACKUP.md**.
 
-**AI evaluation:** `python -m evals.run` plays 48 scripted conversations against the real Gemini model (a throwaway copy of
+**AI evaluation:** `python -m evals.run` plays 51 scripted conversations against the real Gemini model (a throwaway copy of
 the menu, never your data) and scores what both assistants do: the right dish and quantity, waiting for "yes" before
 ordering, ignoring tricks, no made-up numbers. See **docs/EVALS.md**.
 
@@ -284,7 +284,7 @@ staff_app.py       the staff app (login): orders, kitchen, handover, floor, rese
                    stock, purchasing, stock count, reports, Ask AI, activity, staff
 .github/workflows/ tests.yml (pytest on every pull request), backup.yml (nightly backup), evals.yml (AI evaluation)
 evals/             the AI evaluation: cases/*.yaml, checks.py, scenario.py, run.py  -> see docs/EVALS.md
-tests/             pytest -q  (449 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (457 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
