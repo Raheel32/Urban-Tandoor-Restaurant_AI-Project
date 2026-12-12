@@ -21,6 +21,7 @@ questions about the restaurant's own numbers, and a **FastAPI** backend, all on 
 | [docs/ASSISTANT.md](docs/ASSISTANT.md) | the AI manager assistant (Ask AI): questions about sales, cash, staff and stock |
 | [docs/BACKUP.md](docs/BACKUP.md) | go-live safety: nightly encrypted database backups, restore, and tests run by GitHub |
 | [docs/EVALS.md](docs/EVALS.md) | AI evaluation: scoring both assistants with the real Gemini model |
+| [docs/PROTECTION.md](docs/PROTECTION.md) | abuse protection: message limits, order caps per phone, 📞 call-to-confirm |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
 
@@ -233,6 +234,10 @@ the tests on every pull request. Back up, check and restore from your PC with `p
 the menu, never your data) and scores what both assistants do: the right dish and quantity, waiting for "yes" before
 ordering, ignoring tricks, no made-up numbers. See **docs/EVALS.md**.
 
+**Abuse protection:** the public chat limits messages per chat and per internet address, caps chat orders and bookings per
+phone number, and marks first-time or unusual orders 📞 *call to confirm* so staff phone the customer before cooking.
+See **docs/PROTECTION.md**.
+
 ## 6. Project layout
 ```
 app/
@@ -264,6 +269,7 @@ app/
   inventory.py     ALL stock rules: wastage, corrections, deliveries, purchase orders, blind counts   -> see docs/INVENTORY.md
   routers/inventory.py  /inventory  /stock-counts  /purchase-orders
   assistant.py     the AI manager assistant: permission-checked look-up tools, number check, daily limit -> see docs/ASSISTANT.md
+  abuse.py         message limits, order/booking caps per phone, call-to-confirm  -> see docs/PROTECTION.md
   backup.py        encrypted database backups: create, verify, test-restore, restore  -> see docs/BACKUP.md
   routers/assistant.py  /assistant  /assistant/ask
   main.py          FastAPI app
@@ -278,7 +284,7 @@ staff_app.py       the staff app (login): orders, kitchen, handover, floor, rese
                    stock, purchasing, stock count, reports, Ask AI, activity, staff
 .github/workflows/ tests.yml (pytest on every pull request), backup.yml (nightly backup), evals.yml (AI evaluation)
 evals/             the AI evaluation: cases/*.yaml, checks.py, scenario.py, run.py  -> see docs/EVALS.md
-tests/             pytest -q  (435 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (449 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.

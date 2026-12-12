@@ -30,6 +30,7 @@ from pymongo.errors import DuplicateKeyError
 from chatbot.cart import Cart, CartError, pkr
 from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
+from . import abuse
 from . import activity
 from . import config
 from .common import iso
@@ -280,17 +281,26 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
         if existing:                                          # pressed twice: same order, nothing reserved twice
             return public(existing)
     draft = prepare_order(db, now_fn=now_fn, **details)
+    call = []
+    if source in abuse.CUSTOMER_SOURCES:                    # the public: limits per phone / chat, and the 📞 check
+        try:
+            abuse.check_new_order(db, phone=draft["customer"]["phone"], session_id=session_id, now_fn=now_fn)
+        except abuse.LimitReached as exc:
+            raise OrderError(str(exc), 429)
+        call = abuse.call_reasons(db, phone=draft["customer"]["phone"], total_pkr=draft["total_pkr"], now_fn=now_fn)
     needs = draft.pop("_needs")
     reserved = _reserve(db, draft["branch_id"], needs)
     now = now_fn()
     history = [{"status": PENDING, "at": iso(now), "by": by, "note": f"placed via {source}"}]
     status = PENDING
-    if config.ORDER_AUTO_ACCEPT:
+    if config.ORDER_AUTO_ACCEPT and not call:               # a 📞 order always waits for a person
         status = CONFIRMED
         history.append({"status": CONFIRMED, "at": iso(now), "by": "system", "note": "accepted automatically (ORDER_AUTO_ACCEPT)"})
     doc = {**draft, "status": status, "status_history": history, "reserved_stock": reserved, "stock_state": "reserved",
            "source": source, "session_id": session_id, "client_key": client_key,
            "business_date": now.date().isoformat(), "created_at": iso(now), "updated_at": iso(now)}
+    if call:
+        doc["call_to_confirm"] = {"reasons": call, "confirmed_by": None, "confirmed_at": None}
     for key in ("session_id", "client_key"):              # leave these OUT when empty: the unique index skips missing keys
         if doc[key] is None:
             del doc[key]
@@ -313,13 +323,21 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
             log.exception("Could not link order %s to a reservation", doc["order_no"])
     log.info("Order %s placed (%s, %s, PKR %s)", doc["order_no"], doc["order_type"], doc["branch_id"], doc["total_pkr"])
     activity.log(db, "order.placed", by=by, branch_id=doc["branch_id"], ref=doc["order_no"], now=now,
-                 detail=f"{ORDER_TYPE_LABELS.get(doc['order_type'], doc['order_type'])} via {source}, PKR {doc['total_pkr']:,}")
+                 detail=f"{ORDER_TYPE_LABELS.get(doc['order_type'], doc['order_type'])} via {source}, PKR {doc['total_pkr']:,}"
+                 + (f"; call to confirm: {', '.join(call)}" if call else ""))
     return public(doc)
+
+
+def needs_call(order: dict) -> bool:
+    """A 📞 order that nobody has phoned yet."""
+    flag = order.get("call_to_confirm")
+    return bool(flag) and not flag.get("confirmed_by")
 
 
 # ------------------------------------------------------------------ changing the status
 def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reason: str | None = None,
-                  now_fn=now_pkt) -> dict:
+                  phone_confirmed: bool = False, now_fn=now_pkt) -> dict:
+    """phone_confirmed: the person accepting a 📞 order says they called the customer (required to accept one)."""
     order = db[ORDERS].find_one({"_id": order_no})
     if order is None:
         raise OrderError(f"Order {order_no} was not found.", 404)
@@ -335,9 +353,16 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
     reason = " ".join(str(reason or "").split())[:200] or None
     if new_status in NEEDS_REASON and not reason:
         raise OrderError(f"Please give a reason to mark the order {new_status.lower()}.")
+    calling = new_status == CONFIRMED and needs_call(order)
+    if calling and not phone_confirmed:
+        raise OrderError(f"Call the customer first ({', '.join(order['call_to_confirm']['reasons'])}). When they confirm, "
+                         "accept with 'I called the customer' ticked.", 409)
 
     now = now_fn()
     to_set = {"status": new_status, "updated_at": iso(now)}
+    if calling:
+        to_set["call_to_confirm.confirmed_by"] = " ".join(str(by or "staff").split())[:60]
+        to_set["call_to_confirm.confirmed_at"] = iso(now)
     if new_status in (REJECTED, CANCELLED):
         to_set["stock_state"] = "released"
     if new_status == COMPLETED:
@@ -357,7 +382,8 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
         elif new_status == COMPLETED:
             _consume(db, order, now)
     activity.log(db, "order.status", by=entry["by"], branch_id=order["branch_id"], ref=order_no, now=now,
-                 detail=f"{current} -> {new_status}" + (f": {reason}" if reason else ""))
+                 detail=f"{current} -> {new_status}" + (f": {reason}" if reason else "")
+                 + (" (customer called to confirm)" if calling else ""))
     return get_order(db, order_no)
 
 
@@ -426,4 +452,6 @@ def customer_view(order: dict) -> dict:
     if order["status"] in (REJECTED, CANCELLED):
         last = (order.get("status_history") or [{}])[-1]
         view["reason"] = last.get("note")
+    if order["status"] == PENDING and needs_call(order):
+        view["phone_check"] = "The restaurant will call this number to confirm the order before cooking it."
     return view

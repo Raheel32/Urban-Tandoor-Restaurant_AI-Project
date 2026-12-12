@@ -37,6 +37,7 @@ Atlas → **Security → Database Access → Add New Database User**
      `ORDERS_ENABLED = "false"` if the online chat should only show cart previews.
   4. **For table bookings (RESERVATIONS.md):** also `readWrite` on `reservations` and `table_slots`. Or set
      `RESERVATIONS_ENABLED = "false"`.
+  5. **For the message limits (PROTECTION.md):** `readWrite` on `chat_limits`. Without it the chat works, but unlimited.
 - **Add User**.
 
 Prefer no saved chats? Use a user with only the first privilege and set `CHAT_PERSIST_SESSIONS = "false"` in the secrets. The page

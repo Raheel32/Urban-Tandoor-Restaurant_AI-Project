@@ -14,6 +14,7 @@ import logging
 import secrets
 import time
 
+from app import abuse
 from app import config
 from app import orders as order_service
 from app import reservations as booking_service
@@ -439,6 +440,11 @@ class ToolBox:
                    "address": address, "table_no": table_no, "note": note}
         draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn, **details)
         draft.pop("_needs", None)
+        try:                                       # limits per phone and per chat: tell the customer now, not after "yes"
+            abuse.check_new_order(self.db, phone=draft["customer"]["phone"], session_id=self.session_id, now_fn=self.now_fn)
+        except abuse.LimitReached as exc:
+            return {"error": f"{exc} Tell the customer this politely; do not try to place the order."}
+        call = abuse.call_reasons(self.db, phone=draft["customer"]["phone"], total_pkr=draft["total_pkr"], now_fn=self.now_fn)
         self.review = {"token": secrets.token_urlsafe(12), "turn": self.turn, "cart": self._cart_fingerprint(),
                        "details": details}
         summary = {"order_type": order_service.ORDER_TYPE_LABELS[order_type], "branch": draft["branch_name"],
@@ -455,6 +461,8 @@ class ToolBox:
             summary["delivery_address"] = draft["delivery"]["address"]
         if draft["warnings"]:
             summary["warnings"] = draft["warnings"]
+        if call:
+            summary["phone_check"] = "After the order is placed, the restaurant will call this number to confirm it before cooking."
         return {"review": summary, "status": "NOT SENT YET",
                 "next_step": "Show this summary to the customer and ask them to confirm. Call place_order only after they "
                              "say yes in their next message. If they want changes, change the cart or details and review again."}

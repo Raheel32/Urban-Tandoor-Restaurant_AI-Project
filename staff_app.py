@@ -225,7 +225,8 @@ def act(order_no: str, status: str, reason_key: str | None = None) -> None:
         reason = reason.strip(": ") or None
     try:
         guard(stf.order_status_permission(svc.get_order(ss.db, order_no)["status"], status))
-        svc.change_status(ss.db, order_no, status, by=_staff(), reason=reason)
+        svc.change_status(ss.db, order_no, status, by=_staff(), reason=reason,
+                          phone_confirmed=bool(ss.get(f"{order_no}_called")))
         flash("success", f"{order_no}: {status.replace('_', ' ').lower()}.")
     except (svc.OrderError, stf.StaffError) as exc:
         flash("error", str(exc))
@@ -320,6 +321,11 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
         where = {"dine_in": f"Table {order.get('table_no')}", "delivery": (order.get("delivery") or {}).get("address", ""),
                  "pickup": "Pickup at counter"}[kind]
         st.caption(f"{who}  \n{where}")
+        calling = order["status"] == svc.PENDING and svc.needs_call(order)
+        if calling:                                     # abuse protection (docs/PROTECTION.md)
+            st.warning(f"📞 **Call to confirm** before accepting: {', '.join(order['call_to_confirm']['reasons'])}.")
+        elif (order.get("call_to_confirm") or {}).get("confirmed_by"):
+            st.caption(f"📞 Customer called by {order['call_to_confirm']['confirmed_by']}.")
         for ln in order["lines"]:
             extras = f" + {', '.join(a['name'] for a in ln['add_ons'])}" if ln.get("add_ons") else ""
             st.markdown(f"- **{ln['qty']} × {ln['item_name']}**{svc.size_suffix(ln.get('size'))}{extras}" + (f"  \n  _{ln['notes']}_" if ln.get("notes") else ""))
@@ -331,9 +337,12 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
                 st.error(f"Late: cooking for {cooking} min (estimate {order['estimated_minutes']} min)")
         fee = f" + delivery PKR {order['delivery_fee_pkr']:,}" if order.get("delivery_fee_pkr") is not None else ""
         st.caption(f"PKR {order['subtotal_pkr']:,}{fee} · {order.get('payment', {}).get('method', '')}")
+        if calling:
+            st.checkbox("I called the customer and they confirmed", key=f"{no}_called")
         cols = st.columns(max(len(buttons), 1))
         for col, (label, status) in zip(cols, buttons):
-            col.button(label, key=f"{no}_{status}", on_click=act, args=(no, status), type="primary")
+            col.button(label, key=f"{no}_{status}", on_click=act, args=(no, status), type="primary",
+                       disabled=calling and status == svc.CONFIRMED and not st.session_state.get(f"{no}_called"))
         for show, status, title in ((reject, svc.REJECTED, "Reject"), (cancel, svc.CANCELLED, "Cancel order")):
             if show:
                 with st.expander(title):

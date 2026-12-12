@@ -93,6 +93,18 @@ STAFF_IDLE_MINUTES = int(os.getenv("STAFF_IDLE_MINUTES", "30"))             # st
 # ---- inventory and purchasing (see docs/INVENTORY.md) ----
 INV_APPROVAL_PKR = float(os.getenv("INV_APPROVAL_PKR", "2000"))   # wastage / corrections worth more than this need a manager
 
+# ---- Abuse protection for the public customer chat (see docs/PROTECTION.md) ----
+CHAT_LIMIT_PER_HOUR = int(os.getenv("CHAT_LIMIT_PER_HOUR", "30"))           # messages per chat (?sid= link); 0 = no limit
+CHAT_LIMIT_PER_DAY = int(os.getenv("CHAT_LIMIT_PER_DAY", "100"))
+CHAT_IP_LIMIT_PER_HOUR = int(os.getenv("CHAT_IP_LIMIT_PER_HOUR", "120"))    # per internet address (a home shares one)
+CHAT_IP_LIMIT_PER_DAY = int(os.getenv("CHAT_IP_LIMIT_PER_DAY", "400"))
+CHAT_GLOBAL_LIMIT_PER_DAY = int(os.getenv("CHAT_GLOBAL_LIMIT_PER_DAY", "0"))  # the whole site; a ceiling for the AI bill
+ORDER_MAX_OPEN_PER_PHONE = int(os.getenv("ORDER_MAX_OPEN_PER_PHONE", "2"))  # chat orders still in progress per phone
+CHAT_MAX_ORDERS_PER_CHAT = int(os.getenv("CHAT_MAX_ORDERS_PER_CHAT", "3"))  # orders one chat may place per day
+RES_MAX_ACTIVE_PER_PHONE = int(os.getenv("RES_MAX_ACTIVE_PER_PHONE", "2"))  # upcoming chat bookings per phone
+ORDER_CALL_TO_CONFIRM = os.getenv("ORDER_CALL_TO_CONFIRM", "true").lower() in ("1", "true", "yes")   # the 📞 flag
+ORDER_CALL_ABOVE_PKR = float(os.getenv("ORDER_CALL_ABOVE_PKR", "5000"))      # chat orders this big always get a call
+
 # ---- AI manager assistant (see docs/ASSISTANT.md) ----
 ASSISTANT_MODEL = os.getenv("ASSISTANT_MODEL", "").strip() or GEMINI_CHAT_MODEL   # empty = the same model as the customer chat
 ASSISTANT_DAILY_LIMIT = int(os.getenv("ASSISTANT_DAILY_LIMIT", "100"))  # questions per person per day (0 = no limit)

@@ -399,6 +399,12 @@ def prepare_booking(db, *, branch, date, time, party_size, guest_name=None, phon
     guest = _check_guest(guest_name, phone, phone_required=True)
     if not staff and guest_no_shows(db, guest["phone"], now) >= config.RES_NO_SHOW_LIMIT:
         raise ReservationError("We could not book this online. Please call the restaurant to book.", 403)
+    if not staff:                                    # abuse protection: upcoming bookings per phone (docs/PROTECTION.md)
+        from .abuse import LimitReached, check_new_booking
+        try:
+            check_new_booking(db, phone=guest["phone"], now_fn=now_fn)
+        except LimitReached as exc:
+            raise ReservationError(str(exc), 429)
     stay = stay_minutes(party)
     hold_until = start + timedelta(minutes=stay + config.RES_GAP_MINUTES)
     tables = list_tables(db, b["_id"], active_only=True)
