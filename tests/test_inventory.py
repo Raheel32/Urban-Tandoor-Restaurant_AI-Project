@@ -340,7 +340,7 @@ def test_inventory_api_permissions(client, db, team):
 # ------------------------------------------------------------------ the staff screens
 def test_kitchen_records_wastage_on_the_stock_screen(monkeypatch, db, team):
     at = open_staff_app(monkeypatch, db, username="imran", role="kitchen")
-    assert at.sidebar.radio(key="view").options == ["Kitchen", "Today", "Stock", "Purchasing", "Stock count"]
+    assert at.sidebar.radio(key="view").options == ["Kitchen", "Kitchen display", "Today", "Stock", "Purchasing", "Stock count"]
     at.sidebar.radio(key="view").set_value("Stock").run()
     assert not at.exception and {m.label for m in at.metric} >= {"Stock value (PKR)", "Low: reorder"}
     at.selectbox(key="iw_ing").set_value("ING001")

@@ -281,6 +281,40 @@ password can run them.
 
 ---------------------------------------------------------------------------------------------------
 
+## 6a. Live: 🔔 sound alerts and the kitchen tablet
+
+**Sound alerts.** Whatever screen is open, the staff app checks for news every `STAFF_REFRESH_SECONDS` (10):
+
+| Who hears it | When | Sound |
+|---|---|---|
+| people who can **accept** orders | a new order is waiting for Accept | ding-dong (twice) + pop-up |
+| the same | that order is *still* waiting after `STAFF_ALERT_REPEAT_SECONDS` (120) | rings again, until someone accepts |
+| **kitchen-only** accounts (the tablet) | an order arrives in the kitchen (accepted, or `ORDER_AUTO_ACCEPT=true`) | ding-dong + pop-up |
+| people who manage **bookings / the floor** | a customer booked a table in the chat or app | one soft tone + pop-up |
+
+* Right after logging in, orders that are already there do **not** ring (only new ones do).
+* **Browsers only play sound after you tap the page once.** Logging in counts. If you don't hear anything, press
+  **▶ Test** next to the **🔔 Sound alerts** switch once. The switch mutes this screen only. The pop-ups still show.
+* Turn the volume up on the PC or tablet. Keep the staff app open in a tab: a closed tab cannot ring.
+
+**The kitchen tablet.** A screen made for a tablet on the kitchen wall:
+
+1. On the tablet (same Wi-Fi as the PC), open `http://<PC address>:8502/?screen=kitchen`.
+   Find `<PC address>` with `ipconfig` → "IPv4 Address", and start the staff app with
+   `streamlit run staff_app.py --server.port 8502 --server.address 0.0.0.0`.
+2. Log in with a **kitchen** account (make one on the Staff screen, role *kitchen*). The sidebar starts closed and the
+   **Kitchen display** opens.
+3. Each order is a big tile, oldest first. The coloured edge shows the cooking time against the estimate:
+   🟩 on time, 🟧 75% of the estimate gone, 🟥 late. One big **✅ Ready** button. "Still to make" adds up every dish
+   still cooking, so the cook can make all the biryani in one go.
+4. Tap **▶ Test** once after logging in, so the tablet is allowed to play sound.
+
+The tablet logs out only after `STAFF_TABLET_IDLE_MINUTES` (720 = 12 hours) without a tap, not the normal 30 minutes,
+so a quiet hour does not leave it on a login screen. Anyone can open `?screen=kitchen`, so use it only on the kitchen
+tablet. The same **Kitchen display** is also in the sidebar on any PC.
+
+---------------------------------------------------------------------------------------------------
+
 ## 7. Putting it online
 
 * **Staff app Atlas user:** add `readWrite` on `staff_users`, `staff_roles`, `staff_sessions` and `activity_log`.

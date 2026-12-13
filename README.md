@@ -245,6 +245,10 @@ Checkout screen that needs no AI call, live order tracking, the picture menu, qu
 accounts (phone + their own PIN, saved addresses, "Dobara"). Staff reset a forgotten PIN on the **Customers** screen.
 See **docs/APP_API.md**.
 
+**Live staff screens:** 🔔 a ding-dong for every new order on whatever staff screen is open, ringing again while an order
+waits for Accept, and a soft tone for new customer bookings. The **Kitchen display** is made for a tablet on the kitchen
+wall (`?screen=kitchen`): big tiles, colours by cooking time and one big **Ready** button. See **docs/STAFF.md**, 6a.
+
 ## 6. Project layout
 ```
 app/
@@ -295,7 +299,7 @@ staff_app.py       the staff app (login): orders, kitchen, handover, floor, rese
                    stock, purchasing, stock count, reports, Ask AI, customers, activity, staff
 .github/workflows/ tests.yml (pytest on every pull request), backup.yml (nightly backup), evals.yml (AI evaluation)
 evals/             the AI evaluation: cases/*.yaml, checks.py, scenario.py, run.py  -> see docs/EVALS.md
-tests/             pytest -q  (504 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (513 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.
