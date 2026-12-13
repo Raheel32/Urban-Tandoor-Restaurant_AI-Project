@@ -62,6 +62,7 @@ export const api = {
   place: (sid, token, newPin, remember) =>
     request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember }),
   order: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}`),
+  receipt: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/receipt`),
   cancel: (sid, orderNo) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/cancel`),
   deleteChat: (sid) => request("DELETE", `/chat/${sid}`),
 

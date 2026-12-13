@@ -299,7 +299,7 @@ staff_app.py       the staff app (login): orders, kitchen, handover, floor, rese
                    stock, purchasing, stock count, reports, Ask AI, customers, activity, staff
 .github/workflows/ tests.yml (pytest on every pull request), backup.yml (nightly backup), evals.yml (AI evaluation)
 evals/             the AI evaluation: cases/*.yaml, checks.py, scenario.py, run.py  -> see docs/EVALS.md
-tests/             pytest -q  (513 tests, in-memory MongoDB, no internet needed)
+tests/             pytest -q  (519 tests, in-memory MongoDB, no internet needed)
 ```
 **Adding a collection later:** add a model + `Coll(...)` in `schemas.py`, build its documents in `transform.py`, and add one
 `CrudConfig` in `routers/crud.py`.

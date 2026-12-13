@@ -10,8 +10,10 @@ import Checkout from "./screens/Checkout.jsx";
 import Tracking from "./screens/Tracking.jsx";
 import Login from "./screens/Login.jsx";
 import Account from "./screens/Account.jsx";
+import Receipt from "./screens/Receipt.jsx";
 
-const SCREENS = { home: Home, menu: Menu, checkout: Checkout, order: Tracking, login: Login, account: Account };
+const SCREENS = { home: Home, menu: Menu, checkout: Checkout, order: Tracking, receipt: Receipt, login: Login,
+                  account: Account };
 
 function Frame() {
   const app = useApp();
