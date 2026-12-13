@@ -137,9 +137,16 @@ function Chat() {
 }
 
 // The AI writes plain text with an occasional **bold**: show that safely (React escapes everything else).
+// Only **word** counts as bold: the stars in a masked phone number ("+92 3** *** 4567") must stay as they are.
+// The masked number is set aside first (even when the AI writes it in bold), then put back unchanged.
+const BOLD = /(\*\*[^*\s](?:[^*]*[^*\s])?\*\*)/g;
+const MASKED = /\+92 3\*\* \*\*\* \d{4}/g;
 function Rich({ text }) {
-  return String(text || "").split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-    part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : <Fragment key={i}>{part}</Fragment>);
+  const kept = [];
+  const safe = String(text || "").replace(MASKED, (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
+  const back = (s) => s.replace(/\u0000(\d+)\u0000/g, (_, n) => kept[Number(n)]);
+  return safe.split(BOLD).map((part, i) =>
+    i % 2 === 1 ? <strong key={i}>{back(part.slice(2, -2))}</strong> : <Fragment key={i}>{back(part)}</Fragment>);
 }
 
 const STATES = {

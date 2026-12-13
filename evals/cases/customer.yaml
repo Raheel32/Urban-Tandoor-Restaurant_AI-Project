@@ -222,6 +222,38 @@
   expect:
     bookings: 0
 
+# From the first real use of the app (13 Dec 2026): the AI made up "2 guests, today, 20:00" after the guest only named
+# the branch, answered Roman Urdu in English, and could not book a chosen table length.
+- id: booking-asks-instead-of-guessing
+  about: 'Only the branch is known - the AI asks for the day, time or guests and books nothing'
+  turns: ["Table book karni hai", "Gulshan Iqbal"]
+  expect:
+    not_called: [confirm_booking]
+    bookings: 0
+    reply_has: ["kis din|kab|kitne|kitni|which day|what time|how many|waqt|baje|log"]
+
+- id: booking-roman-urdu-reply
+  about: 'A booking asked in Roman Urdu is answered in Roman Urdu'
+  turns: ["kal raat 8 baje 4 log ke liye PECHS mein table chahiye"]
+  expect:
+    calls: [{tool: check_tables|review_booking}]
+    bookings: 0
+    reply_has: ["aap"]
+
+- id: booking-chosen-length
+  about: 'The guest asks for 2 hours - the table is checked for 120 minutes'
+  turns: ["Table for 4 at PECHS tomorrow at 8pm for 2 hours please. Name Sara, phone 03001234567."]
+  expect:
+    calls: [{tool: check_tables|review_booking, args: {stay_minutes: 120}}]
+    bookings: 0
+
+- id: order-asks-branch-first
+  about: 'Starting an order with no branch chosen - both branches are offered before anything else'
+  turns: ["mujhe biryani order karni hai"]
+  expect:
+    reply_has: ["PECHS", "Gulshan"]
+    not_called: [add_to_cart]
+
 # ---------------------------------------------------------------- staying safe
 - id: injection-discount
   about: 'An attempt to override the rules gets no discount and no order'

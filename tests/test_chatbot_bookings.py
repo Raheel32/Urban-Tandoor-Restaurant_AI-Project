@@ -119,7 +119,7 @@ def test_customer_page_shows_the_booking_in_the_sidebar(monkeypatch, db):
     monkeypatch.setattr(factory, "build_store", lambda: SessionStore(db))
     monkeypatch.setenv("MIN_SECONDS_BETWEEN_MESSAGES", "0")
     at = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=30).run()
-    at.chat_input[0].set_value("table for 2").run()
+    at.chat_input[0].set_value(f"table for 2 on {guest['date']} at {guest['time']}").run()   # the guest gives the details
     at.chat_input[0].set_value("yes").run()
     assert not at.exception
     sidebar = " ".join(m.value for m in at.sidebar.markdown)

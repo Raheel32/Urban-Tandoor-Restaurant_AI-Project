@@ -81,8 +81,11 @@ def upsell(db, catalog, cart, offered=(), now_fn=now_pkt) -> dict | None:
 
 
 def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, card: dict | None = None,
-                  upsell_offer: dict | None = None, has_orders: bool = False) -> list:
-    """The buttons for under the latest answer (at most 4)."""
+                  upsell_offer: dict | None = None, has_orders: bool = False, choices: list | None = None,
+                  booking_review: bool = False, booking_talk: bool = False) -> list:
+    """The buttons for under the latest answer (at most 4). In order of priority:
+    an order summary or receipt > a booking summary > the AI's own answer buttons ([[choices: ...]]) > choose a branch >
+    the upsell > cart buttons > general buttons."""
     kind = (card or {}).get("kind")
     if kind == "review":
         return [{"label": "Haan, place karo", "action": "send", "value": "Haan, place karo"},
@@ -90,6 +93,11 @@ def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, 
     if kind == "order":
         return [{"label": "Order track karein", "action": "track", "value": card.get("order_no")},
                 {"label": "Menu dikhao", "action": "menu"}]
+    if booking_review:
+        return [{"label": "Haan, book karo", "action": "send", "value": "Haan, book karo"},
+                {"label": "Kuch change karna hai", "action": "send", "value": "Kuch change karna hai"}]
+    if choices:                                   # the AI asked a question with fixed answers: tapping sends the answer
+        return [{"label": c, "action": "send", "value": c} for c in choices[:4]]
     if not branch_id:
         return [{"label": b["branch_name"], "action": "branch", "value": b["_id"]} for b in branches][:4]
     if upsell_offer:
@@ -100,7 +108,7 @@ def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, 
         return [{"label": "Checkout", "action": "checkout"}, {"label": "Menu dekhein", "action": "menu"}]
     replies = [{"label": "Menu dikhao", "action": "menu"}, {"label": "Deals kya hain?", "action": "send",
                                                             "value": "Deals kya hain?"}]
-    if config.RESERVATIONS_ENABLED:
+    if config.RESERVATIONS_ENABLED and not booking_talk:      # not while a booking is already being talked about
         replies.append({"label": "Table book karni hai", "action": "send", "value": "Table book karni hai"})
     if has_orders:
         replies.append({"label": "Mera order kahan hai?", "action": "send", "value": "Mera order kahan hai?"})

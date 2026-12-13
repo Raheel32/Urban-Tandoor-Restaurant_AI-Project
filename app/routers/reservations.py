@@ -52,6 +52,7 @@ class BookingIn(BaseModel):
     phone: str = Field(..., description="Pakistani mobile number")
     note: str | None = Field(None, max_length=200)
     table_nos: list[int] | None = Field(None, description="Leave empty to let the system choose")
+    stay_minutes_wanted: int | None = Field(None, description="60, 90 or 120 (RES_STAY_CHOICES). Empty = by group size")
     booked_by: str = Field("staff", max_length=60)
 
 
@@ -108,11 +109,14 @@ def update_table(table_id: str, body: TableUpdate, db: Database = Depends(get_db
 
 # ------------------------------------------------------------------ reservations (fixed paths before /{reservation_no})
 @router.get("/availability", summary="Is a table free? If not, which nearby times are")
-def availability(branch: str, date: str, time: str, party_size: int = Query(..., ge=1), db: Database = Depends(get_db),
+def availability(branch: str, date: str, time: str, party_size: int = Query(..., ge=1),
+                 stay_minutes: int | None = Query(None, description="60 / 90 / 120; empty = by group size"),
+                 db: Database = Depends(get_db),
                  user: dict = Depends(current_staff)):
     check_branch(user, branch_id_of(db, branch))
     try:
-        return svc.availability(db, branch=branch, date=date, time=time, party_size=party_size, staff=True)
+        return svc.availability(db, branch=branch, date=date, time=time, party_size=party_size,
+                                stay_minutes_wanted=stay_minutes, staff=True)
     except svc.ReservationError as exc:
         _fail(exc)
 
