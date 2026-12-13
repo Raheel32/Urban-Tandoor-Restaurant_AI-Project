@@ -8,6 +8,10 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
 
     New orders  : accept or reject what customers placed (PENDING)
     Kitchen     : what is cooking (CONFIRMED) and what is ready (READY); "Ready", "Undo", "Cancel"
+    Kitchen display : the same for a TABLET on the kitchen wall: big tiles, colours by waiting time, one big "Ready" button.
+                  Open it straight away with  http://<PC address>:8502/?screen=kitchen   (the sidebar starts closed)
+    🔔 Sound    : a ding-dong for every new order (and a soft tone for new bookings) on whatever screen is open;
+                  it rings again while an order waits for Accept (STAFF_ALERT_REPEAT_SECONDS). See docs/STAFF.md
     Pickup & delivery : hand over pickup / dine-in orders, send delivery orders out, mark them delivered
     Today       : every order of the day with totals
     Floor       : every table now (free / reserved soon / occupied); seat bookings and walk-ins, clear tables
@@ -52,6 +56,7 @@ from app import staff as stf                            # noqa: E402
 from app import inventory as inv                        # noqa: E402
 from app import assistant as ai                         # noqa: E402
 from app import customers as cus                        # noqa: E402
+from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
 from chatbot import health                              # noqa: E402
@@ -61,7 +66,8 @@ from chatbot.clock import now_pkt                       # noqa: E402
 REFRESH_SECONDS = int(os.getenv("STAFF_REFRESH_SECONDS", "10"))     # 0 = no automatic refresh
 REJECT_REASONS = ["Item not available", "Kitchen too busy", "Could not reach the customer", "Outside delivery area",
                   "Duplicate order", "Other"]
-VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Pickup & delivery": "orders.handover",
+VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen display": "kitchen.update",
+         "Pickup & delivery": "orders.handover",
          "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
@@ -75,7 +81,19 @@ STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied"
 CANCEL_REASONS = ["Guest called to cancel", "Restaurant closed", "Booked by mistake", "Other"]
 TYPE_ICON = {"pickup": "🛍️", "dine_in": "🍽️", "delivery": "🛵"}
 
-st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳", layout="wide")
+TABLET = st.query_params.get("screen", "").lower() == "kitchen"    # ?screen=kitchen: the kitchen tablet
+st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳", layout="wide",
+                   initial_sidebar_state="collapsed" if TABLET else "auto")
+# The alert sound plays from a hidden audio player; the kitchen tiles get big text and big buttons for fingers.
+st.markdown("""<style>
+[data-testid="stAudio"], .stAudio { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+[class*="st-key-kds_"] p, [class*="st-key-kds_"] li { font-size: 1.15rem; }
+[class*="st-key-kds_"] h3 { font-size: 1.6rem; margin: 0; }
+[class*="st-key-kds_"] [data-testid="stElementContainer"]:has(button), [class*="st-key-kds_"] .stButton,
+[class*="st-key-kds_"] button { width: 100% !important; }
+[class*="st-key-kds_"] button { min-height: 3.6rem; font-size: 1.25rem; font-weight: 700; }
+.st-key-kds_bar p { font-size: 1.3rem; font-weight: 700; }
+</style>""", unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------- access
@@ -161,7 +179,9 @@ def sign_in(db) -> dict:
         st.button("Create admin and log in", key="fa_go", on_click=do_first_admin, type="primary")
         st.stop()
     user = stf.get_user(db, ss["staff_user"]) if ss.get("staff_user") else None
-    idle = config.STAFF_IDLE_MINUTES
+    # The kitchen tablet (?screen=kitchen) hangs on the wall and may go untouched for an hour in quiet times: it gets its own,
+    # longer limit (a shift), so it keeps showing and ringing instead of sitting on a login screen.
+    idle = config.STAFF_TABLET_IDLE_MINUTES if TABLET else config.STAFF_IDLE_MINUTES
     if user and not user["active"]:
         do_logout("Your account was switched off. Ask a manager.")
         user = None
@@ -1594,21 +1614,131 @@ def change_my_pin() -> None:
 VIEW_FUNCTIONS = {}            # filled below, after every view function exists
 
 
+# ---------------------------------------------------------------- 🔔 sound alerts (app/live.py)
+def alert_watch() -> str:
+    """Which orders ring for this person: new ones to accept, or (kitchen-only accounts, or ORDER_AUTO_ACCEPT on) new ones
+    arriving in the kitchen."""
+    if config.ORDER_AUTO_ACCEPT:
+        return "kitchen" if allowed("orders.accept") or allowed("kitchen.update") else ""
+    return "accept" if allowed("orders.accept") else "kitchen" if allowed("kitchen.update") else ""
+
+
+def alerts(db, branch_id) -> None:
+    """Checks for new orders / bookings, shows a pop-up and plays the sound. Runs every STAFF_REFRESH_SECONDS on its own,
+    whatever screen is open (a Streamlit "fragment": only this small part refreshes)."""
+    ss = st.session_state
+    memory = ss.get("live_memory")
+    if not memory or memory["branch"] != branch_id:
+        memory = ss["live_memory"] = live.new_memory(branch_id)
+    watch = alert_watch()
+    bookings = allowed("reservations.manage") or allowed("floor.manage")
+    if not watch and not bookings:
+        return
+    events = live.check(db, memory, watch=watch, bookings=bookings)
+    left, right = st.columns([3, 2], vertical_alignment="center")
+    sound_on = left.toggle("🔔 Sound alerts", value=config.STAFF_ALERT_SOUND, key="alert_sound",
+                           help="A ding-dong for every new order, a soft tone for new bookings. Keep this screen open.")
+    for e in events:
+        st.toast(e["text"])
+    if events:
+        ss["last_alert"] = f"{now_pkt():%H:%M} · {events[-1]['text']}"
+        if sound_on:
+            kind = "order" if any(e["sound"] == "order" for e in events) else "booking"
+            st.audio(live.fresh_sound(kind, memory["rings"]), format="audio/wav", autoplay=True)
+    if right.button("▶ Test", key="alert_test",
+                    help="Tap once after opening the app: browsers only play sounds after you have tapped the page."):
+        st.audio(live.fresh_sound("order", int(time.time())), format="audio/wav", autoplay=True)
+    if ss.get("last_alert"):
+        st.caption(f"Last alert: {ss['last_alert']}")
+
+
+def run_alerts(db, branch_id) -> None:
+    if REFRESH_SECONDS > 0:
+        st.fragment(run_every=f"{max(REFRESH_SECONDS, 3)}s")(alerts)(db, branch_id)
+    else:
+        alerts(db, branch_id)
+
+
+# ---------------------------------------------------------------- kitchen display (tablet)
+KDS_COLOURS = {"ok": ("#2DA44E", "#F3FBF5"), "soon": ("#E8A33D", "#FDF3E2"), "late": ("#B42318", "#FBEAE7")}
+
+
+def kds_tile(order: dict, now, styles: list) -> None:
+    no, kind = order["order_no"], order["order_type"]
+    key = "kds_" + no.replace("-", "_")
+    cooking = accepted_minutes(order, now) or 0
+    estimate = order.get("estimated_minutes") or 20
+    level = "late" if cooking > estimate else "soon" if cooking >= 0.75 * estimate else "ok"
+    edge, fill = KDS_COLOURS[level]
+    styles.append(f".st-key-{key} {{ border-left: 12px solid {edge} !important; background: {fill}; }}")
+    with st.container(border=True, key=key):
+        st.markdown(f"### {TYPE_ICON.get(kind, '')} #{no[-4:]} · {cooking} min")
+        where = {"dine_in": f"Table {order.get('table_no')}", "delivery": "Delivery",
+                 "pickup": "Pickup" + (f" · ready by {order['pickup_at'][11:16]}" if order.get("pickup_at") else "")}[kind]
+        st.caption(f"{no} · {where} · {order['customer']['name'].split(' ')[0]} · estimate {estimate} min")
+        lines = []
+        for ln in order["lines"]:
+            extras = f" + {', '.join(a['name'] for a in ln['add_ons'])}" if ln.get("add_ons") else ""
+            lines.append(f"- **{ln['qty']} ×** {ln['item_name']}{svc.size_suffix(ln.get('size'))}{extras}"
+                         + (f"  \n  ⚠️ _{ln['notes']}_" if ln.get("notes") else ""))
+        st.markdown("\n".join(lines))
+        if order.get("note"):
+            st.warning(f"Note: {order['note']}")
+        if level == "late":
+            st.error(f"Late by {cooking - estimate} min")
+        st.button("✅ Ready", key=f"{key}_ready", on_click=act, args=(no, svc.READY), type="primary")
+
+
+def view_kds(db, branch_id, now) -> None:
+    """The kitchen tablet: big tiles, oldest first, coloured by how long they have been cooking."""
+    cooking = svc.list_orders(db, branch_id=branch_id, statuses=[svc.CONFIRMED], oldest_first=True)
+    ready = svc.list_orders(db, branch_id=branch_id, statuses=[svc.READY], oldest_first=True)
+    to_make = Counter()
+    for order in cooking:
+        for ln in order["lines"]:
+            to_make[ln["item_name"]] += ln["qty"]
+    with st.container(key="kds_bar"):
+        st.markdown(f"🍳 Cooking **{len(cooking)}** · ✅ Ready **{len(ready)}** · 🕐 {now:%H:%M}")
+        if to_make:
+            st.markdown("Still to make: " + " · ".join(f"**{qty} ×** {name}" for name, qty in to_make.most_common()))
+    if not cooking:
+        st.info("Nothing to cook right now. New orders appear here by themselves.")
+    styles: list = []
+    per_row = 3
+    for start in range(0, len(cooking), per_row):
+        for col, order in zip(st.columns(per_row), cooking[start:start + per_row]):
+            with col:
+                kds_tile(order, now, styles)
+    if styles:
+        st.markdown("<style>" + "\n".join(styles) + "</style>", unsafe_allow_html=True)
+    if ready:
+        st.subheader(f"Ready ({len(ready)})")
+        recent = ready[-8:]
+        for col, order in zip(st.columns(4) * 2, recent):
+            with col.container(border=True, key=f"kds_ready_{order['order_no'].replace('-', '_')}"):
+                st.markdown(f"**{TYPE_ICON.get(order['order_type'], '')} #{order['order_no'][-4:]}** · "
+                            f"{order['customer']['name'].split(' ')[0]}")
+                st.button("↩ Undo", key=f"kds_{order['order_no']}_undo", on_click=act,
+                          args=(order["order_no"], svc.CONFIRMED))
+
+
 def render(db, branch_id, view) -> None:
     now = now_pkt()
     show_flashes()
-    counts = Counter(o["status"] for o in svc.list_orders(db, branch_id=branch_id, statuses=svc.OPEN_STATUSES, limit=500))
-    st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
-               f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
+    if view != "Kitchen display":                       # the tablet has its own bar with the counts
+        counts = Counter(o["status"] for o in svc.list_orders(db, branch_id=branch_id, statuses=svc.OPEN_STATUSES, limit=500))
+        st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
+                   f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
     VIEW_FUNCTIONS[view](db, branch_id, now)
 
 
-VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Pickup & delivery": view_handover, "Floor": view_floor,
+VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen display": view_kds,
+                       "Pickup & delivery": view_handover, "Floor": view_floor,
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Activity": view_activity, "Staff": view_staff})
-LIVE_VIEWS = ("New orders", "Kitchen", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
+LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
 
 # ---------------------------------------------------------------- page
@@ -1629,10 +1759,15 @@ with st.sidebar:
     if not my_views:
         st.warning("Your role has no screens yet. Ask an admin.")
         st.stop()
+    if TABLET and not st.session_state.get("_tablet_view") and "Kitchen display" in my_views:
+        st.session_state["view"] = "Kitchen display"            # ?screen=kitchen opens the tablet screen first
+        st.session_state["_tablet_view"] = True
     if st.session_state.get("view") not in my_views:
         st.session_state["view"] = my_views[0]
     view = st.radio("Screen", my_views, key="view")
     auto = st.toggle("Refresh automatically", value=REFRESH_SECONDS > 0, disabled=REFRESH_SECONDS <= 0, key="auto")
+    if view != "Kitchen display":
+        run_alerts(db, names[branch_name])
     open_day = dys.current_day(db, names[branch_name])
     st.caption(f"💰 Day open since {open_day['opened_at'][11:16]} ({open_day['day_no']})" if open_day
                else "💰 Day not started: payments are blocked until Start Day.")
@@ -1644,7 +1779,13 @@ with st.sidebar:
         st.text_input("New PIN again", type="password", key="my_new2")
         st.button("Change PIN", key="my_pin_go", on_click=change_my_pin)
 
-st.title(f"{view} · {branch_name}")
+if view == "Kitchen display":                               # the tablet: orders first; a small heading + sound controls
+    head, sound_box = st.columns([3, 2], vertical_alignment="center")
+    head.markdown(f"#### 🍳 Kitchen · {branch_name}")
+    with sound_box:
+        run_alerts(db, names[branch_name])
+else:
+    st.title(f"{view} · {branch_name}")
 if auto and REFRESH_SECONDS > 0 and view in LIVE_VIEWS:
     st.fragment(run_every=f"{REFRESH_SECONDS}s")(render)(db, names[branch_name], view)
 else:
