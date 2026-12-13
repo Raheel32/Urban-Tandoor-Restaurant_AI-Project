@@ -245,6 +245,12 @@ def order(sid: str, order_no: str, svc: ChatService = Depends(service), account:
     return run(svc.order, sid, order_no, account)
 
 
+@router.get("/{sid}/orders/{order_no}/receipt", summary="The bill / receipt of an order from this chat or your account")
+def receipt(sid: str, order_no: str, svc: ChatService = Depends(service),
+            account: dict | None = Depends(current_customer)):
+    return run(svc.receipt, sid, order_no, account)
+
+
 @router.post("/{sid}/orders/{order_no}/cancel", summary="Cancel an order while it still waits for the restaurant")
 def cancel(sid: str, order_no: str, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
     return run(svc.cancel, sid, order_no, account)

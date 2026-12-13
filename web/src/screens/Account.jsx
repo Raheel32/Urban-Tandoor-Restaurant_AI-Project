@@ -85,7 +85,13 @@ export default function Account() {
                       onClick={() => app.go(`/order/${o.order_no}`)}>
                 <strong>{o.items.slice(0, 2).join(", ")}{o.items.length > 2 ? "…" : ""}</strong><br />
                 <span className="muted">{day(o.placed_at)} · {rs(o.total_pkr)} · {o.status_text}</span>
+                {o.bill && <><br /><span className="muted">🧾 Bill {o.bill.status_label.toLowerCase()}</span></>}
               </button>
+              {o.bill && (
+                <button className="pill-add" style={{ background: "var(--bubble)" }} onClick={() => app.go(`/receipt/${o.order_no}`)}>
+                  Receipt
+                </button>
+              )}
               <button className="pill-add" onClick={() => { app.reorder(o.order_no); }} disabled={app.busy}>Dobara</button>
             </div>
           ))}

@@ -138,6 +138,7 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 | `POST /chat/{sid}/checkout/review` | `{"order_type", "name"?, "phone"?, "address"?, "address_id"?, "landmark"?, "delivery_instructions"?, "pickup_time"?, "payment"?, "note"?, "table_no"?}` | **nothing is sent**; returns the summary + `token` |
 | `POST /chat/{sid}/checkout/place` | `{"token", "new_pin"?, "remember"?}` | sends the order; `new_pin` makes an account |
 | `GET /chat/{sid}/orders/{order_no}` | | live status + `steps` for the tracking screen; poll every `poll_seconds` (15) |
+| `GET /chat/{sid}/orders/{order_no}/receipt` | | the bill as a receipt (see below) |
 | `POST /chat/{sid}/orders/{order_no}/cancel` | | only while the order still waits for the restaurant |
 | `DELETE /chat/{sid}` | | deletes the saved chat |
 
@@ -167,6 +168,22 @@ way the same `place_order` runs. If the cart changes after the summary, placing 
 | `GET /customers?q=0300` | accounts with their full number |
 | `POST /customers/{phone}/reset-pin` | `{"temporary_pin": "583920"}` |
 | `DELETE /customers/{phone}` | |
+
+### The bill / receipt
+
+As soon as staff make the bill on the **Bills** screen, the order's tracking answer carries `bill` (`bill_no`,
+`status`: UNPAID / PARTIALLY_PAID / PAID, `total_pkr`, `balance_pkr`) and the app shows "🧾 Bill · Unpaid · Rs X due".
+`GET .../receipt` gives the whole receipt: dishes, subtotal, discount, tax (only when `TAX_PERCENT` is set), delivery,
+total, payments (method, tip, change), balance, and `text` (a plain-text copy used by the app's **Share** button).
+
+* It is the **same bill** the staff see (same code, same amounts), without what is only for staff: who made it or took
+  the money, who approved a discount, the discount's reason, card or transfer references.
+* Only the customer whose order it is can see it (from the same chat, or logged in to the account that placed it).
+  A table bill that also covers **someone else's** order is not shown (403): the restaurant hands that one out.
+* A voided bill disappears; the new bill appears when staff make it. The receipt screen refreshes every 15 seconds, so
+  "Unpaid" turns into "Paid" by itself.
+* **Download PDF** uses the phone's own print → "Save as PDF" (only the receipt is printed). **Share** opens the phone's
+  share menu (WhatsApp, email…); on a laptop it copies the receipt or opens WhatsApp Web.
 
 ---
 

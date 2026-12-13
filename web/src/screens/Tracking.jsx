@@ -95,13 +95,21 @@ export default function Tracking() {
               {order.delivery_address && <div style={{ fontWeight: 800 }}>{order.delivery_address}</div>}
               {order.table_no && <div style={{ fontWeight: 800 }}>Table {order.table_no}</div>}
               <div className="muted">
-                {order.landmark ? `📍 ${order.landmark} · ` : ""}{order.items.length} items · {rs(order.total_pkr)}
+                {order.landmark ? `📍 ${order.landmark} · ` : ""}{order.items.length} {order.items.length === 1 ? "item" : "items"} · {rs(order.total_pkr)}
                 {order.payment ? ` · ${order.payment}` : ""}
               </div>
               <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
                 {order.items.map((it) => <li key={it}>{it}</li>)}
               </ul>
             </section>
+            {order.bill && (
+              <button className="bill-row" onClick={() => app.go(`/receipt/${order.order_no}`)}>
+                <span>🧾 <strong>Bill {order.bill.bill_no}</strong></span>
+                <span className={`stamp ${order.bill.status.toLowerCase()}`}>
+                  {order.bill.status === "PAID" ? "Paid" : `${order.bill.status_label} · ${rs(order.bill.balance_pkr)} due`}
+                </span>
+              </button>
+            )}
             {order.phone_check && <div className="note">📞 {order.phone_check}</div>}
             {order.transfer_details && <div className="note"><strong>Online transfer:</strong> {order.transfer_details}</div>}
 

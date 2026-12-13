@@ -316,8 +316,9 @@ def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, 
 
 
 # ------------------------------------------------------------------ receipt
-def receipt_text(bill: dict) -> str:
-    """A plain-text receipt (shown on screen and downloadable)."""
+def receipt_text(bill: dict, for_customer: bool = False) -> str:
+    """A plain-text receipt (shown on screen and downloadable). for_customer=True leaves out what is only for staff
+    (the discount's reason, the "tax not configured" note)."""
     a = {k: money(bill[k]) for k in ("subtotal", "tax", "total", "paid", "tips", "balance")}
     w = 40
     rows = ["URBAN TANDOOR & GRILL".center(w), bill["branch_name"].center(w), "-" * w,
@@ -336,7 +337,8 @@ def receipt_text(bill: dict) -> str:
     row("Subtotal", f"{out(a['subtotal']):,}")
     if bill.get("discount"):
         row("Discount", f"-{bill['discount']['amount']:,}")
-        rows.append(f"  ({bill['discount']['reason'][:w - 4]})")
+        if not for_customer:
+            rows.append(f"  ({bill['discount']['reason'][:w - 4]})")
     if bill.get("tax_percent") is not None:
         row(f"{bill.get('tax_label') or 'Tax'} {bill['tax_percent']:g}%", f"{out(a['tax']):,}")
     if money(bill.get("delivery_fee") or 0):
@@ -352,7 +354,51 @@ def receipt_text(bill: dict) -> str:
         rows.append("*** VOID ***".center(w))
     elif a["balance"] > 0:
         row("BALANCE DUE", f"{out(a['balance']):,}")
-    if bill.get("tax_percent") is None:
+    if bill.get("tax_percent") is None and not for_customer:
         rows.append("Tax not included (not configured).")
     rows += ["-" * w, "Thank you! Shukriya!".center(w)]
     return "\n".join(rows)
+
+
+# ------------------------------------------------------------------ what the CUSTOMER may see (the customer app)
+STATUS_LABELS = {UNPAID: "Unpaid", PARTIALLY_PAID: "Partly paid", PAID: "Paid", VOID: "Cancelled"}
+
+
+def bill_for_order(db, order_no: str) -> dict | None:
+    """The bill an order is on (with amounts), or None: not billed yet, or its bill was voided."""
+    order = db[ORDERS].find_one({"_id": str(order_no or "").strip().upper()}, {"bill_no": 1})
+    if not order or not order.get("bill_no"):
+        return None
+    bill = db[BILLS].find_one({"_id": order["bill_no"]})
+    return _with_amounts(bill) if bill and bill["status"] != VOID else None
+
+
+def bill_summary(bill: dict | None) -> dict | None:
+    """The one-line version for the tracking screen and the account's order list."""
+    if not bill:
+        return None
+    return {"bill_no": bill["bill_no"], "status": bill["status"], "status_label": STATUS_LABELS[bill["status"]],
+            "total_pkr": bill["total"], "balance_pkr": bill["balance"], "orders": len(bill["order_nos"])}
+
+
+def customer_receipt(bill: dict) -> dict:
+    """A bill as the CUSTOMER sees it: no staff names, approvals, discount reasons or payment references."""
+    lines = [{"qty": ln["qty"], "item": ln["item_name"], "size": ln.get("size"),
+              "add_ons": [a["name"] for a in ln.get("add_ons") or []], "line_total_pkr": ln["line_total_pkr"]}
+             for ln in bill["lines"]]
+    refunded = {r["payment_id"] for r in bill.get("refunds", [])}
+    payments = [{"method": METHODS[p["method"]], "amount_pkr": p["amount"], "tip_pkr": p.get("tip") or 0,
+                 "change_pkr": p.get("change") or 0, "at": p["at"]}
+                for p in bill.get("payments", []) if p["payment_id"] not in refunded]
+    tax = ({"label": bill.get("tax_label") or "Tax", "percent": bill["tax_percent"], "amount_pkr": bill["tax"]}
+           if bill.get("tax_percent") is not None else None)
+    return {"bill_no": bill["bill_no"], "status": bill["status"], "status_label": STATUS_LABELS[bill["status"]],
+            "restaurant": "Urban Tandoor & Grill", "branch": bill["branch_name"], "customer": bill["customer"],
+            "order_nos": bill["order_nos"], "table_nos": bill.get("table_nos"),
+            "created_at": bill["created_at"], "paid_at": bill.get("paid_at"), "lines": lines,
+            "subtotal_pkr": bill["subtotal"],
+            "discount_pkr": (bill.get("discount") or {}).get("amount") or 0,
+            "tax": tax, "delivery_fee_pkr": bill.get("delivery_fee") or 0,
+            "total_pkr": bill["total"], "paid_pkr": bill["paid"], "tips_pkr": bill["tips"], "balance_pkr": bill["balance"],
+            "payments": payments, "text": receipt_text(bill, for_customer=True)}
+

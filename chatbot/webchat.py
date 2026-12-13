@@ -25,6 +25,7 @@ import time
 from dataclasses import dataclass, field
 
 from app import abuse, config, customers
+from app import bills as bill_service
 from app import orders as order_service
 from app.common import find_branch
 from app.embeddings import get_embedder
@@ -408,8 +409,29 @@ class ChatService:
             steps.append({"status": code, "label": label, "state": state, "at": reached.get(code)})
         lines = [{**ln, "image": self.image_url(ln.get("menu_id"))} for ln in cards.order_lines(order)]
         ended = order["status"] in (order_service.REJECTED, order_service.CANCELLED)
-        return {**view, "lines": lines, "steps": steps, "ended": ended,
+        bill = bill_service.bill_summary(bill_service.bill_for_order(self.db, order["order_no"])) if order.get("bill_no") else None
+        return {**view, "lines": lines, "steps": steps, "ended": ended, "bill": bill,
                 "can_cancel": order["status"] == order_service.PENDING, "poll_seconds": 15}
+
+    # ------------------------------------------------------------------ 4b. the bill / receipt
+    def receipt(self, sid, order_no: str, account: dict | None = None) -> dict:
+        """The bill of one of the customer's orders, as a receipt. A bill that also covers orders that are NOT theirs
+        (e.g. a table where friends ordered separately) is not shown: only the restaurant can hand that one out."""
+        ctx = self.open(sid, account)
+        number = str(order_no or "").strip().upper()
+        own = set(self._own_orders(ctx, number))
+        if number not in own:
+            raise ChatError("That order was not placed from this chat or your account.", 404)
+        bill = bill_service.bill_for_order(self.db, number)
+        if bill is None:
+            raise ChatError("The bill for this order has not been made yet. It appears here as soon as the restaurant "
+                            "makes it.", 404)
+        acc = ctx.agent.toolbox.account
+        others = [n for n in bill["order_nos"] if n not in own and not (acc and customers.owns_order(self.db, acc["_id"], n))]
+        if others:
+            raise ChatError("This order was billed together with other orders at your table. Please ask the "
+                            "restaurant for that receipt.", 403)
+        return bill_service.customer_receipt(bill)
 
     # ------------------------------------------------------------------ 5. menu, branches, settings (no chat needed)
     def branch_id(self, ref) -> str | None:
