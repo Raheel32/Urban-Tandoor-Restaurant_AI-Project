@@ -303,7 +303,7 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         else:
             notes.append("The delivery charge is not set up yet: the restaurant will confirm it when they call.")
 
-    dishes = [p["menu_id"] for ln in cart.lines for p in ln.deal["parts"]] if any(ln.deal for ln in cart.lines) else []
+    dishes = [p["menu_id"] for ln in cart.lines if ln.deal for p in ln.deal["parts"]]     # what is inside the deals
     prep = [(cart.catalog.get(m) or {}).get("prep_time_min") for m in [ln.menu_id for ln in cart.lines if not ln.deal] + dishes]
     prep = [p for p in prep if p]
     lines = []

@@ -337,11 +337,11 @@ def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, 
 
 
 # ------------------------------------------------------------------ receipt
-def receipt_text(bill: dict, for_customer: bool = False) -> str:
-    """A plain-text receipt (shown on screen and downloadable). for_customer=True leaves out what is only for staff
-    (the discount's reason, the "tax not configured" note)."""
+def receipt_text(bill: dict, for_customer: bool = False, width: int = 40) -> str:
+    """A plain-text receipt (shown on screen, downloadable, printed: app/tickets.py). for_customer=True leaves out what is
+    only for staff (the discount's reason, the "tax not configured" note). width = characters per line (32 on 58 mm paper)."""
     a = {k: money(bill[k]) for k in ("subtotal", "tax", "total", "paid", "tips", "balance")}
-    w = 40
+    w = max(28, int(width))
     rows = ["URBAN TANDOOR & GRILL".center(w), bill["branch_name"].center(w), "-" * w,
             f"Bill: {bill['bill_no']}", f"Date: {bill['created_at'][:16].replace('T', ' ')}",
             f"Customer: {bill['customer']}"]
