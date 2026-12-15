@@ -51,11 +51,15 @@ export const api = {
   branches: () => request("GET", "/chat/branches"),
   menu: (branch) => request("GET", `/chat/menu${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
   deliveryAreas: () => request("GET", "/chat/delivery/areas"),
+  deals: (branch) => request("GET", `/chat/deals${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
 
   startChat: (sid) => request("POST", "/chat/session", { sid: sid || null }),
   send: (sid, text) => request("POST", `/chat/${sid}/message`, { text }),
   setBranch: (sid, branch, move = false) => request("POST", `/chat/${sid}/cart/branch`, { branch, move }),
   add: (sid, menuId, quantity = 1) => request("POST", `/chat/${sid}/cart/add`, { menu_id: menuId, quantity }),
+  addDeal: (sid, dealId, choices = [], quantity = 1) =>
+    request("POST", `/chat/${sid}/cart/deal`, { deal_id: dealId, quantity, choices }),
+  switchDeal: (sid, dealId) => request("POST", `/chat/${sid}/cart/deal/switch`, { deal_id: dealId }),
   setQty: (sid, lineId, quantity) => request("POST", `/chat/${sid}/cart/set`, { line_id: lineId, quantity }),
   clearCart: (sid) => request("DELETE", `/chat/${sid}/cart`),
   reorder: (sid, orderNo) => request("POST", `/chat/${sid}/reorder`, { order_no: orderNo }),

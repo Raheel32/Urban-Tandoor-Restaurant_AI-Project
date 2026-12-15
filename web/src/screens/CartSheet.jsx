@@ -42,6 +42,7 @@ export default function CartSheet() {
               <Thumb src={ln.image} alt={ln.item} small />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="dish-name">{ln.item}</div>
+                {ln.includes && <div className="muted" style={{ fontSize: 13 }}>{ln.includes.join(" + ")}</div>}
                 <div className="muted">
                   {[realSize(ln.size), ...(ln.add_ons || [])].filter(Boolean).join(" · ")}
                   {realSize(ln.size) || ln.add_ons?.length ? " · " : ""}
@@ -60,6 +61,13 @@ export default function CartSheet() {
               )}
             </div>
           ))}
+          {suggestions.deal_hint && cart.lines.length > 0 && (
+            <div className="upsell" style={{ marginTop: 14 }}>
+              <div className="text"><strong>{suggestions.deal_hint.text}</strong><br />
+                <span className="muted">{suggestions.deal_hint.name} · {rs(suggestions.deal_hint.price_pkr)}</span></div>
+              <button className="pill-add" onClick={() => app.switchDeal(suggestions.deal_hint.deal_id)} disabled={app.busy}>Switch</button>
+            </div>
+          )}
           {offer && cart.lines.length > 0 && (
             <div className="upsell" style={{ marginTop: 14 }}>
               <div className="text"><strong>{offer.text}</strong><br /><span className="muted">{offer.name} · {rs(offer.price_pkr)}</span></div>

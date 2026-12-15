@@ -307,3 +307,10 @@ a { color: var(--red); }
   .screen, .scroll { overflow: visible !important; height: auto !important; }
   .receipt { border: none; padding: 0; }
 }
+
+/* deals (Menu > Deals) */
+.deal-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--saffron-tint); }
+.deal-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.deal-save { flex-shrink: 0; background: var(--red); color: #fff; font-weight: 800; font-size: 12px; padding: 4px 8px; border-radius: 10px; }
+.deal-includes { font-weight: 600; }
+.deal-card .price-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

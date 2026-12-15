@@ -26,7 +26,8 @@ from .transform import build_collections
 
 log = logging.getLogger("ingest")
 SIGNATURES = {"menu": "Menu_Items", "inventory": "Branch_Stock"}
-SEED_ONLY = ("branch_stock", "stock_movements")          # live data: add missing rows, never overwrite (see above)
+STOCK = ("branch_stock", "stock_movements")              # live data: add missing rows, never overwrite (see above)
+SEED_ONLY = STOCK + ("deals",)                             # deals too: the staff page's Deals screen owns them
 
 
 def load_workbooks(folder: Path):
@@ -88,8 +89,8 @@ def ingest(db, menu: dict, inventory: dict, *, prune=False, dry_run=False, skip_
     stats: dict = {"collections": {}}
     try:
         for name, docs in collections.items():
-            seed_only = name in SEED_ONLY and not reset_stock
-            if name in SEED_ONLY and reset_stock:
+            seed_only = name in SEED_ONLY and not (reset_stock and name in STOCK)
+            if name in STOCK and reset_stock:
                 db[name].delete_many({})                  # start stock over from the JSON (asked for explicitly)
             r = upsert_collection(db[name], docs, prune, seed_only=seed_only)
             stats["collections"][name] = r

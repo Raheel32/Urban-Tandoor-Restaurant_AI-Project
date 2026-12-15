@@ -150,7 +150,7 @@ export function AppProvider({ children }) {
       const data = await call(ref.current.sid);
       const offer = before.upsell;
       if (offer && !data.suggestions?.upsell && !data.cart?.lines.some((l) => l.menu_id === offer.menu_id)) {
-        data.suggestions = before;                // the customer has not answered the suggestion yet: keep it
+        data.suggestions = { ...before, deal_hint: data.suggestions?.deal_hint || null };   // keep the unanswered upsell
       }
       applyView(data);
       if (data.message && !(quiet === true || (typeof quiet === "function" && quiet(data.message)))) toast(data.message);
@@ -168,6 +168,8 @@ export function AppProvider({ children }) {
   // A plain "Added 1 × ..." needs no message (the - n + shows it); a warning about stock or size does.
   const add = useCallback((menuId, qty = 1) => cartStep((sid) => api.add(sid, menuId, qty),
                                                         { quiet: (m) => /^Added [^.]*\.$/.test(m) }), [cartStep]);
+  const addDeal = useCallback((dealId, choices) => cartStep((sid) => api.addDeal(sid, dealId, choices)), [cartStep]);
+  const switchDeal = useCallback((dealId) => cartStep((sid) => api.switchDeal(sid, dealId)), [cartStep]);
   const setQty = useCallback((lineId, qty) => cartStep((sid) => api.setQty(sid, lineId, qty), { quiet: true }), [cartStep]);
   const clearCart = useCallback(() => cartStep((sid) => api.clearCart(sid)), [cartStep]);
   const reorder = useCallback(async (orderNo) => {
@@ -234,9 +236,10 @@ export function AppProvider({ children }) {
   const value = useMemo(() => ({
     // app.toast("...") shows a message; app.toastMessage is the one showing now.
     ...s, toastMessage: s.toast, route, go, patch, toast, applyView, init, startChat, loadMe, recover,
-    send, setBranch, add, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
+    send, setBranch, add, addDeal, switchDeal, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
     login, register, logout, forgetMe, newChat,
-  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, setBranch, add, setQty, less, qtyOf,
+  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, setBranch, add, addDeal, switchDeal,
+      setQty, less, qtyOf,
        clearCart, reorder, menuFor, refreshMenu, quick, login, register, logout, forgetMe, newChat]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

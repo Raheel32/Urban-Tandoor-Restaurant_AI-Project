@@ -129,7 +129,7 @@ def test_input_is_trimmed_and_empty_input_rejected(db):
 def test_system_prompt_contains_time_branches_categories_and_rules(db):
     agent, _ = agent_with(db, [])
     prompt = agent.system_prompt()
-    for needle in ("PECHS", "Gulshan-e-Iqbal", "BBQ", "Pakistan time", "UNVERIFIED", "subtotal", "PREVIEW", "DEALS are drafts"):
+    for needle in ("PECHS", "Gulshan-e-Iqbal", "BBQ", "Pakistan time", "UNVERIFIED", "subtotal", "PREVIEW", "Planned deals are not on offer"):
         assert needle in prompt, needle
 
 

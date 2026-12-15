@@ -58,6 +58,7 @@ from app import assistant as ai                         # noqa: E402
 from app import customers as cus                        # noqa: E402
 from app import delivery as dlv                         # noqa: E402
 from app import hours as hrs                            # noqa: E402
+from app import deals as dls                            # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
@@ -74,6 +75,7 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
+         "Deals": "store.manage",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
@@ -379,7 +381,9 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
             st.caption(f"📞 Customer called by {order['call_to_confirm']['confirmed_by']}.")
         for ln in order["lines"]:
             extras = f" + {', '.join(a['name'] for a in ln['add_ons'])}" if ln.get("add_ons") else ""
-            st.markdown(f"- **{ln['qty']} × {ln['item_name']}**{svc.size_suffix(ln.get('size'))}{extras}" + (f"  \n  _{ln['notes']}_" if ln.get("notes") else ""))
+            st.markdown(f"- **{ln['qty']} × {ln['item_name']}**{svc.size_suffix(ln.get('size'))}{extras}"
+                        + "".join(f"  \n  ↳ {p['qty'] * ln['qty']} × {p['item_name']}" for p in ln.get("parts") or [])
+                        + (f"  \n  _{ln['notes']}_" if ln.get("notes") else ""))
         if order.get("note"):
             st.warning(f"Note: {order['note']}")
         if order["status"] == svc.CONFIRMED and order.get("estimated_minutes"):
@@ -1828,6 +1832,119 @@ def view_hours(db, branch_id, now) -> None:
     st.button("Add closed date", key="hours_add_date", on_click=hours_add_date)
 
 
+# ---------------------------------------------------------------- deals and combos (app/deals.py)
+def deal_status(deal_id: str, status: str) -> None:
+    ss = st.session_state
+    try:
+        d = dls.set_status(ss.db, Catalog(ss.db), deal_id, status, by=_staff())
+        flash("success", f"{d['deal_name']} is now {status}." + (" Customers can order it." if status == dls.APPROVED else ""))
+    except dls.DealError as exc:
+        flash("error", str(exc))
+
+
+def deal_delete(deal_id: str) -> None:
+    ss = st.session_state
+    if not ss.get(f"deal_sure_{deal_id}"):
+        flash("error", "Tick 'Yes, delete this deal' first.")
+        return
+    try:
+        dls.delete_deal(ss.db, Catalog(ss.db), deal_id, by=_staff())
+        ss.pop("deal_pick", None)
+        flash("success", "Deal deleted.")
+    except dls.DealError as exc:
+        flash("error", str(exc))
+
+
+def view_deals(db, branch_id, now) -> None:
+    st.caption("Combos and family deals. Only **Approved** deals can be ordered (chat and app); **Draft** = being prepared, "
+               "**Paused** = switched off for now. A deal can be ordered only when every dish in it can be ordered at the "
+               "branch; stock is checked for every dish. Customers are offered a switch when their cart is cheaper as a deal.")
+    catalog = Catalog(db)
+    branch = catalog.branch(branch_id)
+    all_deals = sorted(catalog.deals(), key=lambda d: d["_id"])
+    since = (now - timedelta(days=30)).date().isoformat()
+    if all_deals:
+        rows = []
+        for d in all_deals:
+            v = dls.view(catalog, d, branch, now)
+            sold = dls.sales(db, d["_id"], since)
+            rows.append({"Deal": f"{d['deal_name']} ({d['_id']})", "Price": v["price_pkr"],
+                         "Dishes alone": v["normal_price_pkr"], "Status": v["status"],
+                         "Orderable here now": "✅ yes" if v["can_order"] else f"no: {v['note']}",
+                         "When": v["when"] or "always", "Sold (30 days)": sold["qty"]})
+        st.dataframe(rows, hide_index=True)
+    ids = ["__new__"] + [d["_id"] for d in all_deals]
+    pick = st.selectbox("Deal", ids, key="deal_pick",
+                        format_func=lambda i: "➕ New deal" if i == "__new__" else
+                        next(f"{d['deal_name']} ({d['_id']})" for d in all_deals if d["_id"] == i))
+    deal = None if pick == "__new__" else dls.get(db, pick)
+    if deal:
+        a, b, c = st.columns(3)
+        for col, status, label in ((a, dls.APPROVED, "✅ Approve (on offer)"), (b, dls.PAUSED, "⏸ Pause"),
+                                   (c, dls.DRAFT, "📝 Back to draft")):
+            if (deal.get("approval_status") or dls.DRAFT) != status:
+                col.button(label, key=f"deal_{status}_{pick}", on_click=deal_status, args=(pick, status))
+    dish_names = {f"{i['item_name']} ({i['menu_id']})": i["menu_id"] for i in catalog.items()}
+    by_id = {v: k for k, v in dish_names.items()}
+    branch_names = [b["branch_name"] for b in catalog.branches()]
+    d = deal or {}
+    with st.form(f"deal_form_{pick}"):
+        a, b = st.columns([3, 1])
+        name = a.text_input("Name", value=d.get("deal_name", ""), max_chars=60, placeholder="Family Deal")
+        price = b.number_input("Deal price (PKR)", min_value=0, max_value=100_000, step=10,
+                               value=int(d.get("deal_price_pkr") or 0))
+        description = st.text_input("Description (customers see it)", value=d.get("description") or "", max_chars=200)
+        st.markdown("**Always in the deal**")
+        items = st.data_editor([{"Dish": by_id.get(i["menu_id"], i["menu_id"]), "Qty": int(i.get("qty") or 1)}
+                                for i in d.get("items") or []] or [{"Dish": None, "Qty": 1}],
+                               num_rows="dynamic", hide_index=True, key=f"deal_items_{pick}",
+                               column_config={"Dish": st.column_config.SelectboxColumn("Dish", options=list(dish_names)),
+                                              "Qty": st.column_config.NumberColumn("Qty", min_value=1, max_value=20)})
+        st.markdown("**The customer chooses** (optional, e.g. which drink)")
+        groups = list(d.get("choice_groups") or [])
+        picked_groups = []
+        for n in range(2):
+            g = groups[n] if n < len(groups) else {}
+            x, y, z = st.columns([2, 1, 4])
+            label = x.text_input(f"Choice {n + 1}", value=g.get("label", ""), placeholder="Drink", key=f"deal_g{n}_label_{pick}")
+            qty = y.number_input("Qty", min_value=1, max_value=20, value=int(g.get("qty") or 1), key=f"deal_g{n}_qty_{pick}")
+            options = z.multiselect("Options", list(dish_names), key=f"deal_g{n}_opts_{pick}",
+                                    default=[by_id[o["menu_id"]] for o in g.get("options") or [] if o["menu_id"] in by_id])
+            picked_groups.append({"label": label, "qty": qty, "options": [dish_names[o] for o in options]})
+        a, b = st.columns(2)
+        current = str(d.get("branches") or "Both")
+        default_branches = branch_names if current.lower() in ("both", "all", "") else \
+            [n for n in branch_names if n.lower() in {w.strip().lower() for w in current.split(",")}]
+        where = a.multiselect("Branches", branch_names, default=default_branches)
+        days = b.multiselect("Days (empty = every day)", list(dls.DAYS), default=[x for x in d.get("days") or []],
+                             format_func=dls.DAY_LABELS.get)
+        window = str(d.get("service_window") or "All")
+        start_end = window.split("-") if "-" in window else ["", ""]
+        a, b, c = st.columns(3)
+        start = a.text_input("From time (optional)", value=start_end[0].strip(), placeholder="12:00")
+        end = b.text_input("To time (optional)", value=start_end[1].strip(), placeholder="16:00")
+        until = c.text_input("Last day (optional)", value=d.get("valid_until") or "", placeholder="2027-01-31")
+        status = st.selectbox("Status", list(dls.STATUSES), index=list(dls.STATUSES).index(d.get("approval_status") or dls.DRAFT))
+        if st.form_submit_button("💾 Save deal", type="primary"):
+            rows = items.to_dict("records") if hasattr(items, "to_dict") else list(items)
+            try:
+                saved = dls.save_deal(
+                    db, catalog, deal_id=deal["_id"] if deal else None, name=name, price_pkr=price, description=description,
+                    items=[{"menu_id": dish_names.get(r.get("Dish")), "qty": r.get("Qty") or 1} for r in rows if r.get("Dish")],
+                    choice_groups_in=[g for g in picked_groups if g["options"]],
+                    branches="Both" if set(where) == set(branch_names) or not where else ", ".join(where),
+                    days=days, start_time=start.strip() or None, end_time=end.strip() or None,
+                    valid_until=until.strip() or None, status=status, by=_staff())
+                st.session_state["deal_saved"] = saved["_id"]
+                st.success(f"{saved['deal_name']} saved ({saved['_id']}, {saved['approval_status']}).")
+            except dls.DealError as exc:
+                st.error(str(exc))
+    if deal:
+        a, b = st.columns([3, 1])
+        a.checkbox("Yes, delete this deal", key=f"deal_sure_{pick}")
+        b.button("Delete deal", key=f"deal_del_{pick}", on_click=deal_delete, args=(pick,))
+
+
 # ---------------------------------------------------------------- my PIN
 def change_my_pin() -> None:
     ss = st.session_state
@@ -1911,6 +2028,7 @@ def kds_tile(order: dict, now, styles: list) -> None:
         for ln in order["lines"]:
             extras = f" + {', '.join(a['name'] for a in ln['add_ons'])}" if ln.get("add_ons") else ""
             lines.append(f"- **{ln['qty']} ×** {ln['item_name']}{svc.size_suffix(ln.get('size'))}{extras}"
+                         + "".join(f"  \n  ↳ **{p['qty'] * ln['qty']} ×** {p['item_name']}" for p in ln.get("parts") or [])
                          + (f"  \n  ⚠️ _{ln['notes']}_" if ln.get("notes") else ""))
         st.markdown("\n".join(lines))
         if order.get("note"):
@@ -1968,7 +2086,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
-                       "Delivery areas": view_delivery, "Opening hours": view_hours,
+                       "Delivery areas": view_delivery, "Opening hours": view_hours, "Deals": view_deals,
                        "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 

@@ -61,7 +61,8 @@ def upsell(db, catalog, cart, offered=(), now_fn=now_pkt) -> dict | None:
     """The one dish to suggest now, or None. `offered` = menu_ids already suggested in this chat."""
     if not cart.branch_id or not cart.lines:
         return None
-    in_cart = {ln.menu_id for ln in cart.lines}
+    in_cart = {ln.menu_id for ln in cart.lines if not ln.deal} | {p["menu_id"] for ln in cart.lines if ln.deal
+                                                                   for p in ln.deal["parts"]}   # a deal's drink counts
     kinds = {kind_of((catalog.get(m) or {}).get("category")) for m in in_cart}
     if "food" not in kinds:
         return None
@@ -78,6 +79,27 @@ def upsell(db, catalog, cart, offered=(), now_fn=now_pkt) -> dict | None:
     best = sorted(choices, key=lambda i: (-sold.get(i["menu_id"], 0), float(i["price_pkr"] or 0), i["name"]))[0]
     return {"menu_id": best["menu_id"], "name": best["name"], "price_pkr": best["price_pkr"], "kind": want,
             "text": UPSELL_TEXT[want]}
+
+
+def deal_hint(catalog, cart, now_fn=now_pkt) -> dict | None:
+    """'These dishes are cheaper as a deal': the best APPROVED deal the dishes already in the cart could become, if it
+    saves at least Rs 1. Only offered; the cart changes only when the customer taps "Switch" (Cart.swap_into_deal)."""
+    from app import deals as deal_service
+    if not cart.branch_id or sum(ln.qty for ln in cart.lines if not ln.deal) < 2:
+        return None
+    branch, now, best = catalog.branch(cart.branch_id), now_fn(), None
+    for deal in catalog.deals():
+        if deal_service.check_orderable(catalog, deal, branch, now):
+            continue
+        cover = cart.deal_cover(deal)
+        if cover is None:
+            continue
+        saving = float(cover["normal"]) - float(deal["deal_price_pkr"])
+        if saving >= 1 and (best is None or saving > best["saving_pkr"]):
+            best = {"deal_id": deal["_id"], "name": deal["deal_name"], "price_pkr": deal_service._num(deal["deal_price_pkr"]),
+                    "saving_pkr": deal_service._num(round(saving, 2)),
+                    "text": f"Yeh dishes {deal['deal_name']} mein Rs {int(saving):,} sasti hain. Deal mein switch karein?"}
+    return best
 
 
 def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, card: dict | None = None,

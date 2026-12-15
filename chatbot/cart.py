@@ -41,6 +41,7 @@ class CartLine:
     qty: int
     addons: list = field(default_factory=list)       # [{addon_id, name, price}]
     notes: str | None = None
+    deal: dict | None = None                          # a deal line: {"deal_id", "parts": [...], "choices": [...]}
 
     @property
     def unit_total(self) -> Decimal:
@@ -83,6 +84,14 @@ class Cart:
     def _needs(self, lines: list) -> dict:
         total: dict = {}
         for ln in lines:
+            if ln.deal:                                   # a deal needs what each of its parts needs
+                for p in ln.deal["parts"]:
+                    item = self.catalog.get(p["menu_id"])
+                    variant = next((v for v in item["variants"] if v["variant_id"] == p.get("variant_id")), {})
+                    for ing, qty in ingredient_needs(item, p["qty"] * ln.qty,
+                                                     variant.get("recipe_multiplier_est") or 1, []).items():
+                        total[ing] = total.get(ing, Decimal(0)) + qty
+                continue
             item = self.catalog.get(ln.menu_id)
             variant = next((v for v in item["variants"] if v["variant_id"] == ln.variant_id), {})
             addon_docs = [a for a in item["addons"] if a["addon_id"] in {x["addon_id"] for x in ln.addons}]
@@ -96,7 +105,7 @@ class Cart:
         short = [ing for ing, qty in needed.items() if qty > available.get(ing, Decimal(0))]
         if not short:
             return
-        item = self.catalog.get(candidate.menu_id)
+        item = {"item_name": candidate.item_name} if candidate.deal else self.catalog.get(candidate.menu_id)
         # how many of this line can be made in total, and so how many MORE than the cart already holds?
         used_by_others = self._needs(existing)
         one = self._needs([CartLine(**{**candidate.__dict__, "qty": 1})])
@@ -196,6 +205,112 @@ class Cart:
         self.lines.append(candidate)
         return candidate, warnings
 
+    def add_deal(self, deal_id: str, quantity=1, choices=None, notes: str | None = None) -> tuple:
+        """Add a deal (app/deals.py) as ONE line holding its parts. Same rules as a dish: the branch, the deal is on offer
+        here and now, every part can be ordered, and live stock covers the whole cart. Returns (line, warnings)."""
+        from app import deals as deal_service
+        if not self.branch_id:
+            raise CartError("Please choose a branch first (ask the customer which branch they want).")
+        try:
+            qty = int(quantity)
+            if qty != float(quantity):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise CartError("Quantity must be a whole number.")
+        if not 1 <= qty <= MAX_QTY_PER_LINE:
+            raise CartError(f"Quantity must be between 1 and {MAX_QTY_PER_LINE}.")
+        deal = next((d for d in self.catalog.deals() if d["_id"] == str(deal_id or "").strip().upper()), None)
+        if deal is None:
+            raise CartError(f"Deal '{deal_id}' was not found. Use get_deals to see the deals.")
+        branch = self.catalog.branch(self.branch_id)
+        why = deal_service.check_orderable(self.catalog, deal, branch, self.now_fn())
+        if why:
+            raise CartError(f"{deal['deal_name']} cannot be ordered: {why}.")
+        try:
+            inside = deal_service.parts(deal, choices)
+        except deal_service.DealError as exc:
+            raise CartError(str(exc))
+        for p in inside:
+            problem = deal_service.part_problem(self.catalog, p, self.branch_id)
+            if problem:
+                raise CartError(f"{deal['deal_name']}: {problem}.")
+        picked = [p["menu_id"] for p in inside[len(inside) - len(deal_service.choice_groups(deal)):]] \
+            if deal_service.choice_groups(deal) else []
+        candidate = CartLine("", deal["_id"], deal["deal_name"], "DEAL", "Deal", Decimal(str(deal["deal_price_pkr"])), qty,
+                             [], (notes or "").strip()[:200] or None,
+                             {"deal_id": deal["_id"], "parts": inside, "choices": picked})
+        twin = next((ln for ln in self.lines if ln.deal and ln.deal["deal_id"] == deal["_id"]
+                     and ln.deal["choices"] == picked and ln.notes == candidate.notes), None)
+        others = [ln for ln in self.lines if ln is not twin]
+        merged_qty = qty + (twin.qty if twin else 0)
+        if merged_qty > MAX_QTY_PER_LINE:
+            raise CartError(f"At most {MAX_QTY_PER_LINE} of one deal can be added; the cart already has {twin.qty}.")
+        self._check_stock(CartLine(**{**candidate.__dict__, "qty": merged_qty}), others, twin.qty if twin else 0)
+        if twin:
+            twin.qty = merged_qty
+            return twin, []
+        self._seq += 1
+        candidate.line_id = f"L{self._seq}"
+        self.lines.append(candidate)
+        return candidate, []
+
+    def deal_cover(self, deal: dict) -> dict | None:
+        """Could dishes ALREADY in the cart be one of this deal? -> {"take": [(line, qty)], "choices", "normal"} with what
+        those dishes cost now, or None. Only plain lines count (no add-ons, no notes): those are the customer's own."""
+        from app import deals as deal_service
+        plain = [ln for ln in self.lines if not ln.deal and not ln.addons and not ln.notes]
+        left = {id(ln): ln.qty for ln in plain}
+        take, choices, normal = [], [], Decimal(0)
+
+        def grab(menu_ids: set, qty: int, variant_id=None) -> str | None:
+            nonlocal normal
+            found = [ln for ln in plain if ln.menu_id in menu_ids and left[id(ln)] > 0
+                     and (variant_id is None or ln.variant_id == variant_id)]
+            if sum(left[id(ln)] for ln in found) < qty:
+                return None
+            need, first = qty, found[0].menu_id
+            for ln in found:
+                n = min(need, left[id(ln)])
+                if n:
+                    left[id(ln)] -= n
+                    take.append((ln, n))
+                    normal += ln.unit_total * n
+                    need -= n
+                if not need:
+                    break
+            return first
+
+        for i in deal.get("items") or []:
+            if not grab({i["menu_id"]}, int(i.get("qty") or 1), i.get("variant_id")):
+                return None
+        for g in deal_service.choice_groups(deal):
+            picked = grab({o["menu_id"] for o in g["options"]}, int(g.get("qty") or 1))
+            if not picked:
+                return None
+            choices.append(picked)
+        return {"take": take, "choices": choices, "normal": normal} if take else None
+
+    def swap_into_deal(self, deal_id: str) -> tuple:
+        """The customer said yes to "switch to the deal": take those dishes out and add the deal instead. All or nothing.
+        Returns (deal line, saving in PKR)."""
+        deal = next((d for d in self.catalog.deals() if d["_id"] == str(deal_id or "").strip().upper()), None)
+        if deal is None:
+            raise CartError(f"Deal '{deal_id}' was not found.")
+        cover = self.deal_cover(deal)
+        if cover is None:
+            raise CartError(f"The cart does not have the dishes of {deal['deal_name']}.")
+        before = [CartLine(**ln.__dict__) for ln in self.lines]
+        seq = self._seq
+        for ln, n in cover["take"]:
+            ln.qty -= n
+        self.lines = [ln for ln in self.lines if ln.qty > 0]
+        try:
+            line, _ = self.add_deal(deal["_id"], 1, cover["choices"])
+        except CartError:
+            self.lines, self._seq = before, seq          # put the cart back exactly as it was
+            raise
+        return line, cover["normal"] - Decimal(str(deal["deal_price_pkr"]))
+
     def remove(self, line_id: str, quantity=None) -> str:
         line = next((ln for ln in self.lines if ln.line_id.lower() == str(line_id).strip().lower()), None)
         if line is None:
@@ -238,14 +353,18 @@ class Cart:
         """Only ids, quantities and notes are saved. Prices are NOT: they are looked up again on restore."""
         return {"branch_id": self.branch_id,
                 "lines": [{"menu_id": ln.menu_id, "item_name": ln.item_name, "variant_id": ln.variant_id,
-                           "addon_ids": [a["addon_id"] for a in ln.addons], "qty": ln.qty, "notes": ln.notes}
+                           "addon_ids": [a["addon_id"] for a in ln.addons], "qty": ln.qty, "notes": ln.notes,
+                           **({"deal_id": ln.deal["deal_id"], "choices": ln.deal["choices"]} if ln.deal else {})}
                           for ln in self.lines]}
 
     def _add_saved(self, saved: dict, notices: list) -> None:
         """Add one saved line back through the normal rules; a line that no longer fits becomes a notice."""
         try:
-            self.add_item(saved["menu_id"], saved["qty"], saved.get("variant_id"), saved.get("addon_ids"),
-                          saved.get("notes"))
+            if saved.get("deal_id"):
+                self.add_deal(saved["deal_id"], saved["qty"], saved.get("choices"), saved.get("notes"))
+            else:
+                self.add_item(saved["menu_id"], saved["qty"], saved.get("variant_id"), saved.get("addon_ids"),
+                              saved.get("notes"))
         except CartError as exc:
             notices.append(f"{saved.get('item_name') or saved.get('menu_id')} was removed from your cart: {exc}")
         except (KeyError, TypeError, ValueError):
@@ -304,7 +423,10 @@ class Cart:
             "lines": [{"line_id": ln.line_id, "menu_id": ln.menu_id, "item": ln.item_name, "size": ln.variant_name,
                        "add_ons": [a["name"] for a in ln.addons], "qty": ln.qty,
                        "unit_price_pkr": pkr(ln.unit_total), "line_total_pkr": pkr(ln.line_total),
-                       "notes": ln.notes} for ln in self.lines],
+                       "notes": ln.notes,
+                       **({"deal_id": ln.deal["deal_id"], "includes": [f"{p['qty']} x {p['item_name']}" for p in
+                                                                       ln.deal["parts"]]} if ln.deal else {})}
+                      for ln in self.lines],
             "items_count": sum(ln.qty for ln in self.lines),
             "subtotal_pkr": pkr(self.subtotal()),
             "order_status": "NOT PLACED YET - this cart has not been sent to the restaurant (use review_order, then place_order)",

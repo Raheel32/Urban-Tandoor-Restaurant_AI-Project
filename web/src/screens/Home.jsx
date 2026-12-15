@@ -225,6 +225,7 @@ function ReviewCard({ card }) {
           <div style={{ flex: 1 }}>
             <div className="dish-name">{ln.qty} × {ln.item}</div>
             {(realSize(ln.size) || ln.add_ons?.length > 0) && <div className="muted">{[realSize(ln.size), ...(ln.add_ons || [])].filter(Boolean).join(" · ")}</div>}
+            {ln.includes && <div className="muted">{ln.includes.join(" + ")}</div>}
           </div>
           <strong>{rs(ln.line_total_pkr)}</strong>
         </div>

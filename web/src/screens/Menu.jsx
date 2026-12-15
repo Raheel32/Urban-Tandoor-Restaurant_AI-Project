@@ -1,6 +1,6 @@
 // The picture menu: search, category pills, a 2-column grid with Add / - n +. Prices and stock are the branch's own.
 import { useEffect, useMemo, useState } from "react";
-import { rs } from "../api.js";
+import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { AddOrStep, CartBar, Thumb, TitleBar } from "../components/ui.jsx";
 
@@ -19,8 +19,16 @@ export default function Menu() {
     return () => { alive = false; };
   }, [branchId, app.menuFor]);       // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [deals, setDeals] = useState([]);                       // approved deals (app/deals.py)
+  useEffect(() => {
+    let alive = true;
+    api.deals(branchId).then((d) => alive && setDeals(d)).catch(() => alive && setDeals([]));
+    return () => { alive = false; };
+  }, [branchId]);
   const sections = menu?.sections || [];
-  const current = category && sections.some((s) => s.category === category) ? category : sections[0]?.category;
+  const dealsOn = deals.length > 0;
+  const current = category === "Deals" && dealsOn ? "Deals"
+    : category && sections.some((s) => s.category === category) ? category : dealsOn ? "Deals" : sections[0]?.category;
   const words = query.trim().toLowerCase();
   const shown = useMemo(() => {
     if (words) {                                              // searching looks through the whole menu
@@ -52,6 +60,10 @@ export default function Menu() {
                onChange={(e) => setQuery(e.target.value)} />
         {!words && (
           <div className="pills" role="tablist" aria-label="Categories">
+            {dealsOn && (
+              <button role="tab" aria-selected={current === "Deals"} className={`pill${current === "Deals" ? " on" : ""}`}
+                      onClick={() => setCategory("Deals")}>🔥 Deals</button>
+            )}
             {sections.map((s) => (
               <button key={s.category} role="tab" aria-selected={s.category === current}
                       className={`pill${s.category === current ? " on" : ""}`} onClick={() => setCategory(s.category)}>
@@ -62,7 +74,12 @@ export default function Menu() {
         )}
         {error && <div className="alert" role="alert">{error}</div>}
         {!menu && !error && <div className="center"><div className="spinner" aria-label="Loading" /></div>}
-        {menu && ready.length === 0 && <p className="muted">{words ? "Is naam ka koi dish nahi mila." : "Is category mein abhi kuch nahi."}</p>}
+        {!words && current === "Deals" && (
+          <div className="stack">
+            {deals.map((d) => <DealCard key={d.deal_id} deal={d} branchId={branchId} />)}
+          </div>
+        )}
+        {menu && ready.length === 0 && current !== "Deals" && <p className="muted">{words ? "Is naam ka koi dish nahi mila." : "Is category mein abhi kuch nahi."}</p>}
         <div className="grid">
           {ready.map((item) => (
             <article className="dish-card" key={item.menu_id}>
@@ -84,5 +101,45 @@ export default function Menu() {
       </main>
       <CartBar bottom />
     </div>
+  );
+}
+
+
+// One deal: what is inside, the price against the dishes on their own, and its choices (e.g. which drink) before Add.
+function DealCard({ deal, branchId }) {
+  const app = useApp();
+  const [picks, setPicks] = useState(deal.choices.map((c) => c.options[0]?.menu_id || ""));
+  const inCart = app.cart.lines.filter((l) => l.deal_id === deal.deal_id).reduce((n, l) => n + l.qty, 0);
+  return (
+    <article className="deal-card" aria-label={deal.name}>
+      <div className="deal-top">
+        <div>
+          <div className="dish-name">{deal.name}</div>
+          {deal.description && <div className="muted">{deal.description}</div>}
+        </div>
+        {deal.saving_pkr > 0 && <span className="deal-save">{rs(deal.saving_pkr)} bachat</span>}
+      </div>
+      <div className="deal-includes">{deal.includes.join(" + ")}{deal.choices.map((c) => ` + ${c.qty} ${c.label}`).join("")}</div>
+      {deal.choices.map((c, n) => (
+        <label className="field" key={c.label}>{c.label} chunein
+          <select className="input" value={picks[n]} onChange={(e) => setPicks(picks.map((p, k) => (k === n ? e.target.value : p)))}>
+            {c.options.map((o) => <option key={o.menu_id} value={o.menu_id}>{o.name}</option>)}
+          </select>
+        </label>
+      ))}
+      {deal.when && <div className="muted" style={{ fontSize: 13 }}>⏰ {deal.when}</div>}
+      <div className="price-row">
+        <span>
+          <span className="price">{rs(deal.price_pkr)}</span>
+          {deal.normal_price_pkr > deal.price_pkr && <s className="muted" style={{ marginLeft: 8 }}>{rs(deal.normal_price_pkr)}</s>}
+        </span>
+        {deal.can_order && branchId ? (
+          <button className="pill-add" onClick={() => app.addDeal(deal.deal_id, picks)} disabled={app.busy}
+                  aria-label={`Add ${deal.name}`}>{inCart ? `Add · ${inCart} cart mein` : "Add"}</button>
+        ) : (
+          <span className="muted" style={{ fontSize: 13 }}>{branchId ? deal.note : "Pehle branch chunein"}</span>
+        )}
+      </div>
+    </article>
   );
 }

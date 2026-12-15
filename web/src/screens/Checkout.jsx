@@ -304,7 +304,7 @@ export default function Checkout() {
 
         <section className="box warm" aria-label="Cart">
           {app.cart.lines.map((ln) => (
-            <div className="line-sum" key={ln.line_id}><span>{ln.qty} × {ln.item}</span><span>{rs(ln.line_total_pkr)}</span></div>
+            <div className="line-sum" key={ln.line_id}><span>{ln.qty} × {ln.item}{ln.includes ? ` (${ln.includes.join(" + ")})` : ""}</span><span>{rs(ln.line_total_pkr)}</span></div>
           ))}
           <div className="divider" />
           <div className="line-sum" style={{ fontWeight: 800 }}><span>Subtotal</span><span>{rs(app.cart.subtotal_pkr)}</span></div>
