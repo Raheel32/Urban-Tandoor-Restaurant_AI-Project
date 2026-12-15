@@ -30,7 +30,8 @@ def card_for_turn(tool_log: list, cart_summary: dict | None = None) -> dict | No
         r = review["result"]["review"]
         return {"kind": "review", "order_type": r.get("order_type"), "branch": r.get("branch"),
                 "lines": [{"menu_id": ln.get("menu_id"), "item": ln["item"], "qty": ln["qty"], "size": ln.get("size"),
-                           "add_ons": ln.get("add_ons") or [], "line_total_pkr": ln["line_total_pkr"]}
+                           "add_ons": ln.get("add_ons") or [], "line_total_pkr": ln["line_total_pkr"],
+                           **({"includes": ln["includes"]} if ln.get("includes") else {})}
                           for ln in cart_summary["lines"]],
                 "subtotal_pkr": r.get("subtotal_pkr"), "delivery_fee_pkr": r.get("delivery_fee_pkr"),
                 "total_pkr": r.get("total_pkr")}
@@ -56,7 +57,9 @@ def clean_card(card) -> dict | None:
             lines.append({"menu_id": str(ln.get("menu_id") or "")[:20] or None, "item": str(ln["item"])[:80],
                           "qty": int(ln.get("qty") or 1), "size": str(ln.get("size") or "")[:40],
                           "add_ons": [str(a)[:40] for a in (ln.get("add_ons") or [])][:10],
-                          "line_total_pkr": float(ln.get("line_total_pkr") or 0)})
+                          "line_total_pkr": float(ln.get("line_total_pkr") or 0),
+                          **({"includes": [str(x)[:60] for x in ln["includes"]][:12]}
+                             if isinstance(ln.get("includes"), list) else {})})
     if not lines:
         return None
     return {"kind": "review", "order_type": str(card.get("order_type") or "")[:20], "branch": str(card.get("branch") or "")[:40],
@@ -122,5 +125,6 @@ def find_category(sections: list, text: str | None) -> str | None:
 def order_lines(order: dict) -> list:
     """The placed order's lines in the same shape as a review card's lines."""
     return [{"menu_id": ln.get("menu_id"), "item": ln["item_name"], "qty": ln["qty"], "size": ln.get("size") or "",
-             "add_ons": [a["name"] for a in ln.get("add_ons") or []], "line_total_pkr": ln["line_total_pkr"]}
+             "add_ons": [a["name"] for a in ln.get("add_ons") or []], "line_total_pkr": ln["line_total_pkr"],
+             **({"includes": [f"{p['qty']} x {p['item_name']}" for p in ln["parts"]]} if ln.get("parts") else {})}
             for ln in order.get("lines", [])]

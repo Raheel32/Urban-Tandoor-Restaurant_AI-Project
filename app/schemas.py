@@ -89,6 +89,19 @@ class DealItem(Base):
     qty: int | None = Field(None, ge=0)
 
 
+class DealChoiceOption(Base):
+    menu_id: str
+    variant_id: str | None = None
+    item_name: str | None = None
+
+
+class DealChoiceGroup(Base):
+    """'1 drink: Soft Drink Can / Mint Margarita' - the customer picks ONE option, which comes `qty` times."""
+    label: str | None = None
+    qty: int | None = Field(None, ge=1)
+    options: list[DealChoiceOption] = Field(default_factory=list)
+
+
 # ----------------------------------------------------------------------------- top-level collections
 class MenuItem(TopLevel):
     menu_id: str
@@ -138,6 +151,12 @@ class Deal(TopLevel):
     stack_bank_discount: str | None = None
     policy_notes: str | None = None
     items: list[DealItem] = Field(default_factory=list)
+    # set on the staff page's Deals screen (app/deals.py)
+    choice_groups: list[DealChoiceGroup] = Field(default_factory=list)
+    days: list[str] = Field(default_factory=list)          # mon..sun; empty = every day
+    valid_from: str | None = None
+    valid_until: str | None = None
+    updated_by: str | None = None
 
 
 class AllergenGuide(TopLevel):

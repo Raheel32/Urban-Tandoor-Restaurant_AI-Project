@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 
 from app import abuse, config, customers, delivery, hours
 from app import bills as bill_service
+from app import deals as deal_service
 from app import orders as order_service
 from app.common import find_branch
 from app.embeddings import get_embedder
@@ -152,7 +153,9 @@ class ChatService:
         c = ctx.agent.cart.summary()
         return {"branch": {"id": ctx.agent.cart.branch_id, "name": c["branch"]} if ctx.agent.cart.branch_id else None,
                 "lines": [{**{k: ln[k] for k in ("line_id", "menu_id", "item", "size", "add_ons", "qty", "unit_price_pkr",
-                                                  "line_total_pkr", "notes")}, "image": self.image_url(ln["menu_id"])}
+                                                  "line_total_pkr", "notes")},
+                           **({"deal_id": ln["deal_id"], "includes": ln["includes"]} if ln.get("deal_id") else {}),
+                           "image": None if ln.get("deal_id") else self.image_url(ln["menu_id"])}
                           for ln in c["lines"]],
                 "items_count": c["items_count"], "subtotal_pkr": c["subtotal_pkr"],
                 "not_included": c["not_included"]}
@@ -198,7 +201,12 @@ class ChatService:
             re.search(r"\b(book|booking|table|reserv)", user_text or "", re.I))
         if choices or reviewed:
             offer = None                             # a question is waiting: no upsell in between
-        return {"quick_replies": suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
+        try:
+            hint = suggest.deal_hint(self.catalog, cart, now_fn=self.now_fn)
+        except Exception:                                # a suggestion must never break the chat
+            log.exception("deal hint failed")
+            hint = None
+        return {"deal_hint": hint, "quick_replies": suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
                                                        branch_id=cart.branch_id, card=card, upsell_offer=offer,
                                                        has_orders=bool(ctx.agent.toolbox.orders), choices=choices,
                                                        booking_review=reviewed, booking_talk=booking_talk),
@@ -268,6 +276,19 @@ class ChatService:
             return " ".join([f"Added {quantity} × {line.item_name}."] + warnings)
         return self._cart_step(sid, account, act, offer_after=True)
 
+    def add_deal(self, sid, deal_id: str, quantity=1, choices=None, account=None) -> dict:
+        def act(cart):
+            line, _ = cart.add_deal(deal_id, quantity, choices)
+            return f"Added {quantity} × {line.item_name}."
+        return self._cart_step(sid, account, act)
+
+    def switch_to_deal(self, sid, deal_id: str, account=None) -> dict:
+        """The customer tapped "Switch" on the deal hint: those dishes become the deal (Cart.swap_into_deal)."""
+        def act(cart):
+            line, saving = cart.swap_into_deal(deal_id)
+            return f"Switched to {line.item_name}: you save Rs {int(saving):,}."
+        return self._cart_step(sid, account, act)
+
     def set_quantity(self, sid, line_id: str, quantity: int, account=None) -> dict:
         return self._cart_step(sid, account, lambda cart: cart.set_quantity(line_id, quantity))
 
@@ -297,8 +318,11 @@ class ChatService:
         added, notices = 0, []
         for ln in old["lines"]:
             try:
-                cart.add_item(ln["menu_id"], ln["qty"], ln.get("variant_id"),
-                              [a["addon_id"] for a in ln.get("add_ons") or []], ln.get("notes"))
+                if ln.get("deal_id"):
+                    cart.add_deal(ln["deal_id"], ln["qty"], ln.get("choices"), ln.get("notes"))
+                else:
+                    cart.add_item(ln["menu_id"], ln["qty"], ln.get("variant_id"),
+                                  [a["addon_id"] for a in ln.get("add_ons") or []], ln.get("notes"))
                 added += 1
             except CartError as exc:
                 notices.append(f"{ln['item_name']}: {exc}")
@@ -467,6 +491,12 @@ class ChatService:
                         "open": (b.get("status") or "Active") == "Active" and h["accepting"],
                         "opens_at": h["opens_at"], "closes_at": h["closes_at"]})
         return out
+
+    def deals(self, branch=None) -> list:
+        """The deals on offer (approved), with what is inside, the choices, the saving and whether they can be ordered now
+        at this branch (app/deals.py). Planned (draft) deals are not listed in the app."""
+        bid = self.branch_id(branch)
+        return deal_service.list_for_branch(self.db, self.catalog, self.catalog.branch(bid) if bid else None, self.now_fn())
 
     def delivery_areas(self) -> dict:
         """The areas the app's checkout offers, per branch (app/delivery.py). enabled=False: no areas are set up, any

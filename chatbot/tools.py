@@ -16,13 +16,14 @@ import time
 
 from app import abuse
 from app import config
+from app import deals as deal_service
 from app import delivery
 from app import hours
 from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
 from app.search import search_documents
-from . import booking_guard, cards
+from . import booking_guard, cards, suggest
 from .cart import Cart, CartError, pkr
 from .catalog import Catalog, is_vegetarian_hint, keyword_score
 from .clock import now_pkt
@@ -67,9 +68,23 @@ TOOL_SPECS = [
      "parameters": {"type": "object", "properties": {
          "category": {"type": "string", "description": "Optional category to open first, e.g. BBQ, Pizza, Desserts"}}}},
     {"name": "get_deals",
-     "description": "List combo / family deals with contents, deal price and what the same items cost separately. "
-                    "All deals are currently DRAFTS (not confirmed) and cannot be added to the cart.",
+     "description": "List the combo / family deals: contents, choices (e.g. which drink), deal price, what the same dishes "
+                    "cost separately, and whether each can be ordered now at the chosen branch (can_order). Deals marked "
+                    "planned are not on offer yet.",
      "parameters": {"type": "object", "properties": {}}},
+    {"name": "add_deal_to_cart",
+     "description": "Add a deal (deal_id from get_deals) to the cart as one line. If the deal has choices, pass the customer's "
+                    "pick for each choice, in order, as menu_ids in `choices` (ask them first). Stock is checked.",
+     "parameters": {"type": "object", "properties": {
+         "deal_id": {"type": "string", "description": "e.g. DEAL007"},
+         "quantity": {"type": "integer", "description": "How many of the deal, default 1"},
+         "choices": {"type": "array", "items": {"type": "string"},
+                     "description": "One menu_id per choice of the deal, in order, e.g. ['MENU029'] for the drink"}},
+         "required": ["deal_id"]}},
+    {"name": "switch_to_deal",
+     "description": "Replace dishes already in the cart with a deal that contains them and costs less (view_cart / the "
+                    "cart result says deal_saving). Call ONLY after the customer said yes to switching.",
+     "parameters": {"type": "object", "properties": {"deal_id": {"type": "string"}}, "required": ["deal_id"]}},
     {"name": "get_restaurant_info",
      "description": "Branches (addresses, opening hours, seating) and house rules: opening hours, breakfast window, pre-orders, "
                     "bank promotion, tax, minimum delivery order. Use for any question about the restaurant itself.",
@@ -382,27 +397,45 @@ class ToolBox:
                 "note": "Live figures change as stock is used; the cart re-checks stock when items are added."}
 
     def tool_get_deals(self) -> dict:
+        branch = self.catalog.branch(self.cart.branch_id) if self.cart.branch_id else None
+        offers = deal_service.list_for_branch(self.db, self.catalog, branch, self.now_fn(), include_drafts=True)
         deals = []
-        for d in self.catalog.deals():
-            separate = 0.0
-            contents = []
-            for it in d.get("items", []):
-                menu = self.catalog.get(it["menu_id"])
-                variant = next((v for v in (menu or {}).get("variants", []) if v["variant_id"] == it.get("variant_id")), None)
-                price = (variant or {}).get("price_pkr") or (menu or {}).get("base_price_pkr") or 0
-                qty = it.get("qty") or 1
-                separate += price * qty
-                contents.append(f"{qty} x {it.get('item_name') or it['menu_id']}")
-            entry = {"name": d["deal_name"], "type": d.get("deal_type"), "includes": contents,
-                     "deal_price_pkr": pkr(d["deal_price_pkr"]) if d.get("deal_price_pkr") is not None else None,
-                     "items_priced_separately_pkr": pkr(round(separate, 2)), "available_at": d.get("branches"),
-                     "service_window": d.get("service_window"), "approval_status": d.get("approval_status"),
-                     "notes": d.get("policy_notes")}
-            if entry["deal_price_pkr"] is not None and separate:
-                entry["saving_pkr"] = pkr(round(separate - d["deal_price_pkr"], 2))
+        for v in offers:
+            entry = {"deal_id": v["deal_id"], "name": v["name"], "includes": v["includes"], "deal_price_pkr": v["price_pkr"],
+                     "items_priced_separately_pkr": v["normal_price_pkr"], "saving_pkr": v["saving_pkr"],
+                     "can_order": v["can_order"]}
+            if v["choices"]:
+                entry["choices"] = [{"choose": f"{c['qty']} x {c['label']}",
+                                     "options": [f"{o['name']} ({o['menu_id']})" for o in c["options"]]} for c in v["choices"]]
+            if v["when"]:
+                entry["when"] = v["when"]
+            if v["status"] == deal_service.DRAFT:
+                entry["can_order"] = False
+                entry["status"] = "planned deal, not on offer yet"
+            elif not v["can_order"]:
+                entry["why_not"] = v["note"]
             deals.append(entry)
-        return {"deals": deals, "important": "All deals are DRAFT / not yet confirmed offers and cannot be ordered through "
-                                             "this chat. Present them as planned deals and suggest asking the restaurant."}
+        out = {"deals": deals}
+        if not branch:
+            out["note"] = "No branch chosen: whether a deal can be ordered depends on the branch. Ask which branch."
+        if not any(d["can_order"] for d in deals):
+            out["important"] = ("No deal can be ordered right now. Present planned deals as planned (not confirmed) and "
+                                "do not add them to the cart.")
+        return out
+
+    def tool_add_deal_to_cart(self, deal_id: str, quantity=1, choices=None) -> dict:
+        line, warnings = self.cart.add_deal(deal_id, quantity, choices)
+        out = {"added": f"{line.qty} x {line.item_name}", "includes": [f"{p['qty']} x {p['item_name']}"
+                                                                     for p in line.deal["parts"]],
+               "cart": self.cart.summary()}
+        if warnings:
+            out["warnings"] = warnings
+        return out
+
+    def tool_switch_to_deal(self, deal_id: str) -> dict:
+        line, saving = self.cart.swap_into_deal(deal_id)
+        return {"switched": f"Those dishes are now 1 x {line.item_name}", "saving_pkr": pkr(saving),
+                "cart": self.cart.summary()}
 
     def tool_show_menu(self, category: str | None = None) -> dict:
         sections = cards.menu_sections(self.catalog, self.db, self.cart.branch_id)
@@ -499,6 +532,11 @@ class ToolBox:
         line, warnings = self.cart.add_item(item["menu_id"], quantity, variant_id, addon_ids, notes)
         out = {"added": f"{line.qty} x {line.item_name}", "menu_id": item["menu_id"], "name": item["item_name"],
                "cart": self.cart.summary()}
+        hint = suggest.deal_hint(self.catalog, self.cart, now_fn=self.now_fn)
+        if hint:
+            out["deal_saving"] = (f"{hint['name']} ({hint['deal_id']}) has these dishes for PKR {hint['price_pkr']:,}, "
+                                  f"PKR {hint['saving_pkr']:,} less. You may offer to switch (switch_to_deal) - only "
+                                  "after a yes.")
         if warnings:
             out["warnings"] = warnings
         return out
@@ -545,7 +583,8 @@ class ToolBox:
                        "details": details}
         summary = {"order_type": order_service.ORDER_TYPE_LABELS[order_type], "branch": draft["branch_name"],
                    "name": draft["customer"]["name"], "phone": order_service.mask_phone(draft["customer"]["phone"]),
-                   "items": [f"{ln['qty']} x {ln['item_name']}{order_service.size_suffix(ln['size'])} = PKR {ln['line_total_pkr']}"
+                   "items": [f"{ln['qty']} x {ln['item_name']}{order_service.size_suffix(ln['size'])}"
+                             f"{order_service.deal_contents(ln)} = PKR {ln['line_total_pkr']}"
                              + (f", add-ons: {', '.join(a['name'] for a in ln['add_ons'])}" if ln["add_ons"] else "")
                              + (f", note: {ln['notes']}" if ln["notes"] else "") for ln in draft["lines"]],
                    "subtotal_pkr": draft["subtotal_pkr"], "total_pkr": draft["total_pkr"],

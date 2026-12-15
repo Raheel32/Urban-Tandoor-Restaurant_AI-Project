@@ -330,6 +330,8 @@ def receipt_text(bill: dict, for_customer: bool = False) -> str:
     for ln in bill["lines"]:
         name = f"{ln['qty']} x {ln['item_name']}"
         rows.append(f"{name[:w - 12]:<{w - 12}}{out(ln['line_total_pkr']):>12,}")
+        for p in ln.get("parts") or []:                       # what a deal contains (per deal)
+            rows.append(f"    {p['qty']} x {p['item_name']}"[:w])
     rows.append("-" * w)
 
     def row(label, value):
@@ -384,7 +386,8 @@ def bill_summary(bill: dict | None) -> dict | None:
 def customer_receipt(bill: dict) -> dict:
     """A bill as the CUSTOMER sees it: no staff names, approvals, discount reasons or payment references."""
     lines = [{"qty": ln["qty"], "item": ln["item_name"], "size": ln.get("size"),
-              "add_ons": [a["name"] for a in ln.get("add_ons") or []], "line_total_pkr": ln["line_total_pkr"]}
+              "add_ons": [a["name"] for a in ln.get("add_ons") or []], "line_total_pkr": ln["line_total_pkr"],
+              **({"includes": [f"{p['qty']} x {p['item_name']}" for p in ln["parts"]]} if ln.get("parts") else {})}
              for ln in bill["lines"]]
     refunded = {r["payment_id"] for r in bill.get("refunds", [])}
     payments = [{"method": METHODS[p["method"]], "amount_pkr": p["amount"], "tip_pkr": p.get("tip") or 0,

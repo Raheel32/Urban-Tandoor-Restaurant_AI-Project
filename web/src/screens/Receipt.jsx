@@ -82,6 +82,7 @@ export default function Receipt() {
                     {(realSize(ln.size) || ln.add_ons.length > 0) && (
                       <small>{[realSize(ln.size), ...ln.add_ons].filter(Boolean).join(" · ")}</small>
                     )}
+                    {ln.includes && <small>{ln.includes.join(" + ")}</small>}
                   </span>
                   <span>{rs(ln.line_total_pkr)}</span>
                 </div>

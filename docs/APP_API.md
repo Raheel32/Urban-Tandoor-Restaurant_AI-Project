@@ -97,7 +97,9 @@ Plain rules, **no AI call** (free and instant):
 |---|---|
 | `send` | send `value` as a chat message (e.g. "Haan, place karo" after an order summary) |
 | `add` | `POST /chat/{sid}/cart/add` with `value` as the dish: **no AI call** |
-| `branch` | `POST /chat/{sid}/cart/branch` |
+| `branch` | `POST /chat/{sid}/cart/deal` | `{"deal_id", "quantity"?, "choices"?}` | a deal as one cart line (its parts in `includes`) |
+| `POST /chat/{sid}/cart/deal/switch` | `{"deal_id"}` | the dishes in the cart become that cheaper deal (`suggestions.deal_hint`) |
+| `POST /chat/{sid}/cart/branch` |
 | `menu` | open the picture menu |
 | `checkout` | open the Checkout screen |
 | `track` | open the tracking screen for order `value` |
@@ -122,6 +124,7 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 |---|---|
 | `GET /chat/settings` | assistant name, greeting, order types, payment choices, delivery fee, PIN length ... |
 | `GET /chat/branches` | `[{id, name, address, hours, open, status_text, hours_text, opens_at, closes_at}]` (`open` = taking customer orders now, see [HOURS.md](HOURS.md)) |
+| `GET /chat/deals?branch=` | approved deals: `[{deal_id, name, includes, choices, price_pkr, normal_price_pkr, saving_pkr, can_order, note, when}]` (see [DEALS.md](DEALS.md)) |
 | `GET /chat/delivery/areas` | `{enabled, free_above_pkr, areas: [{zone_id, area, branch_id, branch_name, fee_pkr, min_order_pkr, free_above_pkr, eta_minutes, active}]}` (see [DELIVERY.md](DELIVERY.md)) |
 | `GET /chat/menu?branch=PECHS` | `{branch, sections: [{category, items: [{menu_id, name, price_pkr, can_add, note, image}]}], popular}` |
 | `GET /chat/images/{menu_id}` | the dish picture (cached by the browser for a day) |

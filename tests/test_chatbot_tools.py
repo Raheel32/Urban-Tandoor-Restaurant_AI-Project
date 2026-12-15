@@ -119,8 +119,8 @@ def test_availability_statuses(tb, db):
 
 def test_deals_are_flagged_as_drafts_with_savings(tb):
     out = tb.call("get_deals")
-    assert len(out["deals"]) == 6 and "DRAFT" in out["important"]
-    assert all(d["approval_status"] == "Draft" for d in out["deals"])
+    assert len(out["deals"]) == 6 and "No deal can be ordered" in out["important"]       # tests/test_deals.py: approved
+    assert all(d["status"] == "planned deal, not on offer yet" and not d["can_order"] for d in out["deals"])
     duo = next(d for d in out["deals"] if d["name"] == "Biryani Duo")
     assert duo["deal_price_pkr"] == 1090 and duo["items_priced_separately_pkr"] == 2 * 420 + 2 * next(
         x for x in [tb.catalog.get("MENU032")["base_price_pkr"]])

@@ -113,8 +113,14 @@ def status_label(order: dict) -> str:
 
 
 def size_suffix(size: str | None) -> str:
-    """' (Large)' for a real size choice; nothing for the standard one ('Regular', 'Regular / Standard')."""
-    return "" if not size or str(size).lower().startswith("regular") else f" ({size})"
+    """' (Large)' for a real size choice; nothing for the standard one ('Regular', 'Regular / Standard') or a deal."""
+    return "" if not size or str(size).lower().startswith("regular") or size == "Deal" else f" ({size})"
+
+
+def deal_contents(line: dict) -> str:
+    """' (2 x Chicken Biryani, 2 x Soft Drink Can)' for a deal line, per ONE deal; nothing for a dish."""
+    parts = [f"{p['qty']} x {p['item_name']}" for p in line.get("parts") or []]
+    return f" ({', '.join(parts)})" if parts else ""
 
 
 def minutes_since(iso_text: str | None, now: datetime) -> int | None:
@@ -219,10 +225,13 @@ def _build_cart(db, branch: str, items: list, now_fn) -> tuple:
     try:
         cart.set_branch(branch)
         for it in items:
-            if not isinstance(it, dict) or not it.get("menu_id"):
-                raise OrderError("Every order line needs a menu_id.")
+            if not isinstance(it, dict) or not (it.get("menu_id") or it.get("deal_id")):
+                raise OrderError("Every order line needs a menu_id (or a deal_id).")
             qty = it.get("quantity", it.get("qty", 1))
-            _, warn = cart.add_item(it["menu_id"], qty, it.get("variant_id"), it.get("addon_ids"), it.get("notes"))
+            if it.get("deal_id"):                           # a deal (app/deals.py): one line holding its parts
+                _, warn = cart.add_deal(it["deal_id"], qty, it.get("choices"), it.get("notes"))
+            else:
+                _, warn = cart.add_item(it["menu_id"], qty, it.get("variant_id"), it.get("addon_ids"), it.get("notes"))
             warnings += warn
     except CartError as exc:
         raise OrderError(str(exc), 409 if "stock" in str(exc).lower() else 422) from exc
@@ -294,13 +303,20 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         else:
             notes.append("The delivery charge is not set up yet: the restaurant will confirm it when they call.")
 
-    prep = [cart.catalog.get(ln.menu_id).get("prep_time_min") for ln in cart.lines]
+    dishes = [p["menu_id"] for ln in cart.lines for p in ln.deal["parts"]] if any(ln.deal for ln in cart.lines) else []
+    prep = [(cart.catalog.get(m) or {}).get("prep_time_min") for m in [ln.menu_id for ln in cart.lines if not ln.deal] + dishes]
     prep = [p for p in prep if p]
-    lines = [{"line_id": ln.line_id, "menu_id": ln.menu_id, "item_name": ln.item_name, "variant_id": ln.variant_id,
-              "size": ln.variant_name, "qty": ln.qty, "unit_price_pkr": pkr(ln.unit_total),
-              "line_total_pkr": pkr(ln.line_total), "notes": ln.notes,
-              "add_ons": [{"addon_id": a["addon_id"], "name": a["name"], "price_pkr": pkr(a["price"] or 0)} for a in ln.addons]}
-             for ln in cart.lines]
+    lines = []
+    for ln in cart.lines:
+        line = {"line_id": ln.line_id, "menu_id": ln.menu_id, "item_name": ln.item_name, "variant_id": ln.variant_id,
+                "size": ln.variant_name, "qty": ln.qty, "unit_price_pkr": pkr(ln.unit_total),
+                "line_total_pkr": pkr(ln.line_total), "notes": ln.notes,
+                "add_ons": [{"addon_id": a["addon_id"], "name": a["name"], "price_pkr": pkr(a["price"] or 0)} for a in ln.addons]}
+        if ln.deal:                                         # what is inside, for the kitchen, the bill and the receipt
+            line.update({"deal_id": ln.deal["deal_id"], "choices": ln.deal["choices"], "variant_id": None,
+                         "parts": [{k: p.get(k) for k in ("menu_id", "variant_id", "item_name", "qty")}
+                                   for p in ln.deal["parts"]]})
+        lines.append(line)
     return {
         "branch_id": cart.branch_id, "branch_name": branch_doc["branch_name"], "order_type": order_type, **details,
         "lines": lines, "items_count": sum(ln.qty for ln in cart.lines),
@@ -590,7 +606,8 @@ def customer_view(order: dict) -> dict:
     """What a customer may see about their order (phone masked, no internal fields)."""
     view = {"order_no": order["order_no"], "type": ORDER_TYPE_LABELS.get(order["order_type"]), "branch": order["branch_name"],
             "status": order["status"], "status_text": status_label(order),
-            "items": [f"{ln['qty']} x {ln['item_name']}{size_suffix(ln.get('size'))}" for ln in order["lines"]],
+            "items": [f"{ln['qty']} x {ln['item_name']}{size_suffix(ln.get('size'))}" + deal_contents(ln)
+                      for ln in order["lines"]],
             "subtotal_pkr": order["subtotal_pkr"], "total_pkr": order["total_pkr"],
             "payment": order.get("payment", {}).get("method"), "placed_at": order.get("created_at"),
             "paid": order.get("payment", {}).get("status") == "paid"}

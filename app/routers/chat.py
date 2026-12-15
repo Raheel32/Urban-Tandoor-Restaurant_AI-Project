@@ -4,6 +4,7 @@
     GET    /chat/settings                       names, order types, payment choices, PIN length ...
     GET    /chat/branches                       GET /chat/menu?branch=PECHS       GET /chat/images/{menu_id}
     GET    /chat/delivery/areas                 the delivery areas: fee, minimum order, free delivery, minutes
+    GET    /chat/deals?branch=                  the deals on offer        POST /chat/{sid}/cart/deal | cart/deal/switch
     POST   /chat/session                        {"sid": optional}  start a new chat or resume a saved one
     DELETE /chat/{sid}                          delete a saved chat
     POST   /chat/{sid}/message                  {"text"}    the only call that uses the AI
@@ -122,6 +123,16 @@ class AddIn(Strict):
     notes: str | None = Field(None, max_length=200)
 
 
+class DealIn(Strict):
+    deal_id: str = Field(min_length=3, max_length=20)
+    quantity: int = Field(1, ge=1, le=20)
+    choices: list[str] = Field(default_factory=list, max_length=6, description="One menu_id per choice of the deal")
+
+
+class DealSwitchIn(Strict):
+    deal_id: str = Field(min_length=3, max_length=20)
+
+
 class SetIn(Strict):
     line_id: str = Field(min_length=1, max_length=10)
     quantity: int = Field(ge=0, le=50, description="0 removes the line")
@@ -161,6 +172,11 @@ def settings():
 @router.get("/branches", summary="Branches, with address, hours and whether they take orders")
 def branches(svc: ChatService = Depends(no_ai_service)):
     return svc.branches()
+
+
+@router.get("/deals", summary="The deals on offer; with ?branch= whether each can be ordered there now")
+def deals(branch: str | None = None, svc: ChatService = Depends(no_ai_service)):
+    return run(svc.deals, branch)
 
 
 @router.get("/delivery/areas", summary="The delivery areas per branch: fee, minimum order, free-delivery total, minutes")
@@ -213,6 +229,17 @@ def cart_branch(sid: str, body: BranchIn, svc: ChatService = Depends(service),
 def cart_add(sid: str, body: AddIn, svc: ChatService = Depends(service),
              account: dict | None = Depends(current_customer)):
     return run(svc.add, sid, body.menu_id, body.quantity, body.variant_id, body.addon_ids, body.notes, account=account)
+
+
+@router.post("/{sid}/cart/deal", summary="Add a deal (with its choices) to the cart")
+def cart_deal(sid: str, body: DealIn, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.add_deal, sid, body.deal_id, body.quantity, body.choices, account=account)
+
+
+@router.post("/{sid}/cart/deal/switch", summary="Turn dishes already in the cart into the cheaper deal (the deal hint)")
+def cart_deal_switch(sid: str, body: DealSwitchIn, svc: ChatService = Depends(service),
+                     account: dict | None = Depends(current_customer)):
+    return run(svc.switch_to_deal, sid, body.deal_id, account=account)
 
 
 @router.post("/{sid}/cart/set", summary="Set a line's quantity (the - / + buttons; 0 removes it)")
