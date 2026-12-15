@@ -6,6 +6,7 @@
     GET    /chat/delivery/areas                 the delivery areas: fee, minimum order, free delivery, minutes
     GET    /chat/deals?branch=                  the deals on offer        POST /chat/{sid}/cart/deal | cart/deal/switch
     POST   /chat/{sid}/staff                    talk to a real person     GET  /chat/{sid}/live  (poll while staff answer)
+    POST   /chat/{sid}/orders/{no}/complaint    report a problem with an order (docs/COMPLAINTS.md)
     POST   /chat/session                        {"sid": optional}  start a new chat or resume a saved one
     DELETE /chat/{sid}                          delete a saved chat
     POST   /chat/{sid}/message                  {"text"}    the only call that uses the AI
@@ -138,6 +139,11 @@ class StaffIn(Strict):
     reason: str | None = Field(None, max_length=200, description="Optional: what the customer needs help with")
 
 
+class ComplaintIn(Strict):
+    kind: str = Field(description="late | wrong_item | missing_item | quality | rider | other")
+    text: str = Field(min_length=5, max_length=500, description="What went wrong, in the customer's words")
+
+
 class SetIn(Strict):
     line_id: str = Field(min_length=1, max_length=10)
     quantity: int = Field(ge=0, le=50, description="0 removes the line")
@@ -234,6 +240,12 @@ def cart_branch(sid: str, body: BranchIn, svc: ChatService = Depends(service),
 def cart_add(sid: str, body: AddIn, svc: ChatService = Depends(service),
              account: dict | None = Depends(current_customer)):
     return run(svc.add, sid, body.menu_id, body.quantity, body.variant_id, body.addon_ids, body.notes, account=account)
+
+
+@router.post("/{sid}/orders/{order_no}/complaint", summary="Report a problem with one of this customer's orders")
+def report_problem(sid: str, order_no: str, body: ComplaintIn, svc: ChatService = Depends(service),
+                   account: dict | None = Depends(current_customer)):
+    return run(svc.report_problem, sid, order_no, body.kind, body.text, account=account)
 
 
 @router.post("/{sid}/staff", summary="Talk to a real person: a staff member takes over this chat (docs/LIVE_CHAT.md)")

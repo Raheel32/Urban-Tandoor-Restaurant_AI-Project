@@ -97,7 +97,8 @@ Plain rules, **no AI call** (free and instant):
 |---|---|
 | `send` | send `value` as a chat message (e.g. "Haan, place karo" after an order summary) |
 | `add` | `POST /chat/{sid}/cart/add` with `value` as the dish: **no AI call** |
-| `branch` | `POST /chat/{sid}/staff` | `{"reason"?}` | talk to a real person ([LIVE_CHAT.md](LIVE_CHAT.md)); poll `GET /chat/{sid}/live` |
+| `branch` | `POST /chat/{sid}/orders/{no}/complaint` | `{"kind", "text"}` | report a problem ([COMPLAINTS.md](COMPLAINTS.md)); the order view shows `complaint` |
+| `POST /chat/{sid}/staff` | `{"reason"?}` | talk to a real person ([LIVE_CHAT.md](LIVE_CHAT.md)); poll `GET /chat/{sid}/live` |
 | `POST /chat/{sid}/cart/deal` | `{"deal_id", "quantity"?, "choices"?}` | a deal as one cart line (its parts in `includes`) |
 | `POST /chat/{sid}/cart/deal/switch` | `{"deal_id"}` | the dishes in the cart become that cheaper deal (`suggestions.deal_hint`) |
 | `POST /chat/{sid}/cart/branch` |

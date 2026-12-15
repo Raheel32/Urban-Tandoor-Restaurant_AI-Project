@@ -20,6 +20,7 @@ from app import deals as deal_service
 from app import delivery
 from app import hours
 from app import livechat
+from app import complaints
 from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
@@ -73,6 +74,15 @@ TOOL_SPECS = [
                     "cost separately, and whether each can be ordered now at the chosen branch (can_order). Deals marked "
                     "planned are not on offer yet.",
      "parameters": {"type": "object", "properties": {}}},
+    {"name": "report_problem",
+     "description": "Record a complaint about one of the customer's orders placed in this chat (or their account) so staff "
+                    "follow it up. Ask what went wrong first. You cannot promise refunds, discounts or free food: a manager "
+                    "decides and the customer sees the answer on the order screen.",
+     "parameters": {"type": "object", "properties": {
+         "order_no": {"type": "string", "description": "e.g. ORD-2026-000012"},
+         "kind": {"type": "string", "enum": ["late", "wrong_item", "missing_item", "quality", "rider", "other"]},
+         "details": {"type": "string", "description": "What went wrong, in the customer's words (at least a few words)"}},
+         "required": ["order_no", "kind", "details"]}},
     {"name": "talk_to_staff",
      "description": "The customer wants a real person, or you cannot help after trying (a complaint you cannot solve, a "
                     "special request). Asks a staff member to take over this chat; you stay quiet until they hand it back.",
@@ -255,7 +265,7 @@ class ToolBox:
             return {"error": f"Invalid arguments for {name}: {exc}"}
         try:
             return fn(**(args or {}))
-        except (delivery.DeliveryError, hours.HoursError, livechat.LiveChatError) as exc:
+        except (delivery.DeliveryError, hours.HoursError, livechat.LiveChatError, complaints.ComplaintError) as exc:
             return {"error": str(exc)}
         except booking_service.ReservationError as exc:
             return {"error": str(exc), **({"free_times": exc.alternatives} if exc.alternatives else {})}
@@ -429,6 +439,22 @@ class ToolBox:
             out["important"] = ("No deal can be ordered right now. Present planned deals as planned (not confirmed) and "
                                 "do not add them to the cart.")
         return out
+
+    def tool_report_problem(self, order_no: str, kind: str, details: str) -> dict:
+        number = str(order_no or "").strip().upper()
+        from app import customers
+        own = list(self.orders)
+        if self.account and customers.owns_order(self.db, self.account["_id"], number):
+            own.append(number)
+        if number not in own:
+            return {"error": "That order was not placed from this chat or the customer's account. Ask for the right order "
+                             "number, or offer talk_to_staff."}
+        c = complaints.create(self.db, order=order_service.get_order(self.db, number), kind=kind, text=details,
+                              source="chat", now_fn=self.now_fn)
+        return {"complaint_no": c["complaint_no"], "status": "received",
+                "tell_the_customer": "Sorry for the trouble. The complaint is recorded and staff will look into it; the "
+                                     "answer appears on the order's tracking screen. Do NOT promise any refund, discount "
+                                     "or free food."}
 
     def tool_talk_to_staff(self, reason: str | None = None) -> dict:
         if not self.session_id or not config.LIVE_CHAT_ENABLED or \

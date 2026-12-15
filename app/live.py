@@ -9,6 +9,7 @@ and bookings it has already announced). Anything not in that memory is new:
     waiting   an order STILL waiting for "Accept" after STAFF_ALERT_REPEAT_SECONDS: rings again until someone accepts
     booking   a new table booking made by a customer in the chat/app        (people who manage the floor or bookings)
     chat      a customer asked to talk to staff, or wrote again in a staff chat   (people who answer chats, app/livechat.py)
+    complaint a customer reported a problem with an order        (people who handle complaints, app/complaints.py)
 
 The first look after logging in only REMEMBERS what is already there: nobody wants ten rings for old orders. Nothing here
 changes any data; it only reads.
@@ -72,11 +73,13 @@ def fresh_sound(kind: str, n: int) -> bytes:
 
 
 def new_memory(branch_id: str, now=None) -> dict:
-    return {"branch": branch_id, "orders": None, "bookings": None, "chats": None, "since": iso(now or now_pkt()),
+    return {"branch": branch_id, "orders": None, "bookings": None, "chats": None, "complaints": None,
+            "since": iso(now or now_pkt()),
             "last_ring": 0.0, "rings": 0}
 
 
-def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, now_fn=now_pkt, clock=time.time) -> list:
+def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, complaints: bool = False, now_fn=now_pkt,
+          clock=time.time) -> list:
     """What is new since the last check. `watch` = "accept" (new PENDING orders) or "kitchen" (new CONFIRMED orders)
     or "" (no order alerts). Returns events [{"kind", "text", "sound"}] and updates `memory` in place."""
     branch_id, now, events = memory["branch"], now_fn(), []
@@ -129,6 +132,18 @@ def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, 
             elif asked > seen[c["sid"]]:
                 events.append({"kind": "chat", "sound": "chat", "text": f"💬 New message from {who}"})
         memory["chats"] = now_open
+    if complaints:
+        made = list(db["complaints"].find({"branch_id": branch_id, "created_at": {"$gte": memory["since"]}},
+                                          {"complaint_no": 1, "order_no": 1, "kind": 1}))
+        ids = {c["complaint_no"] for c in made}
+        if memory.get("complaints") is not None:
+            from .complaints import KINDS
+            for c in made:
+                if c["complaint_no"] not in memory["complaints"]:
+                    events.append({"kind": "complaint", "sound": "booking",
+                                   "text": f"⚠️ Complaint {c['complaint_no']} about {c['order_no']}: "
+                                           f"{KINDS.get(c['kind'], c['kind'])}"})
+        memory["complaints"] = ids
     if events:
         memory["last_ring"] = clock()
         memory["rings"] += 1
