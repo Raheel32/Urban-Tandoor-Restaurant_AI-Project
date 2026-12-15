@@ -287,6 +287,18 @@ def _given(tables: list, busy: set, party: int, table_nos) -> list:
     return picked
 
 
+def _check_open(db, branch: dict, start: datetime, stay: int, staff: bool, now_fn) -> None:
+    """Customers book only while the branch is open, with the table free again by closing time (app/hours.py).
+    Staff may still book outside the hours (a private event, a late group they agreed to)."""
+    if staff:
+        return
+    from .hours import HoursError, check_booking
+    try:
+        check_booking(db, branch["_id"], branch["branch_name"], start, start + timedelta(minutes=stay), now_fn=now_fn)
+    except HoursError as exc:
+        raise ReservationError(str(exc), exc.status)
+
+
 def _alternatives(db, branch: dict, start: datetime, party: int, now: datetime, staff: bool, tables: list,
                   stay: int | None = None) -> list:
     """Up to 4 other start times on the same day, nearest first, when a table for this party is free."""
@@ -299,6 +311,7 @@ def _alternatives(db, branch: dict, start: datetime, party: int, now: datetime, 
                 continue
             try:
                 _check_time(t, now, staff)
+                _check_open(db, branch, t, stay or stay_minutes(party), staff, lambda: now)
             except ReservationError:
                 continue
             if _choose(tables, _busy(db, branch["_id"], t, t + hold), party):
@@ -319,6 +332,13 @@ def availability(db, *, branch, date, time, party_size, stay_minutes_wanted=None
     _check_time(start, now, staff)
     stay = stay_minutes(party, stay_minutes_wanted)
     tables = list_tables(db, b["_id"], active_only=True)
+    result = {"branch": b["branch_name"], "date": start.date().isoformat(), "time": start.strftime("%H:%M"),
+              "party_size": party, "stay_minutes": stay}
+    try:
+        _check_open(db, b, start, stay, staff, now_fn)
+    except ReservationError as exc:
+        return {**result, "available": False, "closed": str(exc),
+                "alternatives": _alternatives(db, b, start, party, now, staff, tables, stay)}
     chosen = _choose(tables, _busy(db, b["_id"], start, start + timedelta(minutes=stay + config.RES_GAP_MINUTES)), party)
     result = {"branch": b["branch_name"], "date": start.date().isoformat(), "time": start.strftime("%H:%M"),
               "party_size": party, "stay_minutes": stay, "available": bool(chosen)}
@@ -419,6 +439,7 @@ def prepare_booking(db, *, branch, date, time, party_size, guest_name=None, phon
         except LimitReached as exc:
             raise ReservationError(str(exc), 429)
     stay = stay_minutes(party, stay_minutes_wanted)
+    _check_open(db, b, start, stay, staff, now_fn)
     hold_until = start + timedelta(minutes=stay + config.RES_GAP_MINUTES)
     tables = list_tables(db, b["_id"], active_only=True)
     busy = _busy(db, b["_id"], start, hold_until)

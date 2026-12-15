@@ -57,6 +57,7 @@ from app import inventory as inv                        # noqa: E402
 from app import assistant as ai                         # noqa: E402
 from app import customers as cus                        # noqa: E402
 from app import delivery as dlv                         # noqa: E402
+from app import hours as hrs                            # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
@@ -72,7 +73,8 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
-         "Customers": "customers.manage", "Delivery areas": "store.manage", "Activity": "activity.view",
+         "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
+         "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
@@ -1730,6 +1732,102 @@ def view_delivery(db, branch_id, now) -> None:
         st.button("Import the file", key="zone_import", on_click=zone_import)
 
 
+# ---------------------------------------------------------------- opening hours and "close now" (app/hours.py)
+CLOSE_FOR = {"30 minutes": 30, "1 hour": 60, "2 hours": 120, "4 hours": 240, "Rest of today (until 6 AM)": None}
+
+
+def hours_close_now() -> None:
+    ss = st.session_state
+    minutes = CLOSE_FOR.get(ss.get("hours_close_for") or "1 hour", 60)
+    if minutes is None:                                        # until 6 AM
+        now = now_pkt()
+        six = now.replace(hour=6, minute=0, second=0, microsecond=0)
+        six = six if six > now else six + timedelta(days=1)
+        minutes = max(15, int((six - now).total_seconds() // 60))
+    try:
+        h = hrs.close_now(ss.db, ss.branch_id, minutes=minutes, reason=ss.get("hours_close_reason"), by=_staff())
+        flash("success", f"Customer orders are stopped until {h['closed_now']['until'][11:16]}. Staff orders still work.")
+        ss.pop("hours_close_reason", None)
+    except hrs.HoursError as exc:
+        flash("error", str(exc))
+
+
+def hours_reopen() -> None:
+    hrs.reopen(st.session_state.db, st.session_state.branch_id, by=_staff())
+    flash("success", "Open again: customers can order.")
+
+
+def hours_save_week() -> None:
+    ss = st.session_state
+    week = {}
+    for d in hrs.DAYS:
+        week[d] = {"closed": ss.get(f"hours_{d}_closed", False),
+                   "open": (ss.get(f"hours_{d}_open") or "12:00").strip(), "close": (ss.get(f"hours_{d}_close") or "02:00").strip()}
+    try:
+        hrs.set_week(ss.db, ss.branch_id, always_open=ss.get("hours_247", True), week=week, by=_staff())
+        flash("success", "Opening hours saved.")
+    except hrs.HoursError as exc:
+        flash("error", str(exc))
+
+
+def hours_add_date() -> None:
+    ss = st.session_state
+    try:
+        hrs.add_closed_date(ss.db, ss.branch_id, ss.get("hours_date").isoformat(), ss.get("hours_date_reason"), by=_staff())
+        flash("success", f"Closed on {ss.get('hours_date'):%a %d %b %Y}.")
+    except (hrs.HoursError, AttributeError) as exc:
+        flash("error", str(exc))
+
+
+def hours_remove_date(day: str) -> None:
+    try:
+        hrs.remove_closed_date(st.session_state.db, st.session_state.branch_id, day, by=_staff())
+        flash("success", f"{day} is a normal day again.")
+    except hrs.HoursError as exc:
+        flash("error", str(exc))
+
+
+def view_hours(db, branch_id, now) -> None:
+    h = hrs.get_hours(db, branch_id)
+    s = hrs.status(db, branch_id)
+    icon = "🟢" if s["accepting"] else "🟡" if s["open"] else "🔴"
+    st.markdown(f"### {icon} {s['text']}")
+    st.caption(f"{hrs.hours_text(h)} Customers (chat and app) can order while the branch is open, except in the last "
+               f"{config.ORDER_LAST_CALL_MINUTES} minutes before closing. Staff can always enter orders.")
+    with st.container(border=True):
+        st.markdown("**🚫 Close now** — stops customer orders at once (rush, gas or power problem). It reopens by itself.")
+        if (h.get("closed_now") or {}).get("until", "") > now.isoformat():
+            c = h["closed_now"]
+            st.warning(f"Closed until {c['until'][11:16]}: {c['reason']} (by {c.get('by') or 'staff'}).")
+            st.button("✅ Open again now", key="hours_reopen", on_click=hours_reopen, type="primary")
+        else:
+            a, b = st.columns(2)
+            a.selectbox("For", list(CLOSE_FOR), index=1, key="hours_close_for")
+            b.text_input("Reason (customers see it)", key="hours_close_reason", max_chars=80,
+                         placeholder="kitchen very busy")
+            st.button("Close now", key="hours_close_now", on_click=hours_close_now)
+    st.markdown("#### Weekly hours")
+    always = st.toggle("Open 24 hours, every day (24/7)", value=h.get("always_open", True), key="hours_247")
+    if not always:
+        st.caption("24-hour clock. A closing time earlier than the opening time means after midnight (12:00 to 02:00).")
+        for d in hrs.DAYS:
+            x = h["week"][d]
+            a, b, c = st.columns([2, 2, 1])
+            a.text_input(f"{hrs.DAY_NAMES[d]} opens", value=x.get("open", "12:00"), key=f"hours_{d}_open")
+            b.text_input(f"{hrs.DAY_NAMES[d]} closes", value=x.get("close", "02:00"), key=f"hours_{d}_close")
+            c.checkbox("Closed", value=x.get("closed", False), key=f"hours_{d}_closed")
+    st.button("💾 Save weekly hours", key="hours_save_week", on_click=hours_save_week, type="primary")
+    st.markdown("#### Closed dates (holidays)")
+    for c in h.get("closed_dates") or []:
+        a, b = st.columns([4, 1])
+        a.write(f"{c['date']}" + (f" — {c['reason']}" if c.get("reason") else ""))
+        b.button("Remove", key=f"hours_rm_{c['date']}", on_click=hours_remove_date, args=(c["date"],))
+    a, b = st.columns(2)
+    a.date_input("Date", value=now.date() + timedelta(days=1), min_value=now.date(), key="hours_date")
+    b.text_input("Reason", key="hours_date_reason", max_chars=60, placeholder="Eid")
+    st.button("Add closed date", key="hours_add_date", on_click=hours_add_date)
+
+
 # ---------------------------------------------------------------- my PIN
 def change_my_pin() -> None:
     ss = st.session_state
@@ -1870,7 +1968,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
-                       "Delivery areas": view_delivery,
+                       "Delivery areas": view_delivery, "Opening hours": view_hours,
                        "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
@@ -1902,6 +2000,9 @@ with st.sidebar:
     auto = st.toggle("Refresh automatically", value=REFRESH_SECONDS > 0, disabled=REFRESH_SECONDS <= 0, key="auto")
     if view != "Kitchen display":
         run_alerts(db, names[branch_name])
+    shop = hrs.status(db, names[branch_name])
+    if not shop["accepting"]:
+        st.caption(f"🔴 {shop['text']}: customers cannot order from this branch now.")
     open_day = dys.current_day(db, names[branch_name])
     st.caption(f"💰 Day open since {open_day['opened_at'][11:16]} ({open_day['day_no']})" if open_day
                else "💰 Day not started: payments are blocked until Start Day.")

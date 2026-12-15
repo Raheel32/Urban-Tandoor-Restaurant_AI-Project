@@ -121,7 +121,7 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 | Request | Answer |
 |---|---|
 | `GET /chat/settings` | assistant name, greeting, order types, payment choices, delivery fee, PIN length ... |
-| `GET /chat/branches` | `[{id, name, address, hours, open}]` |
+| `GET /chat/branches` | `[{id, name, address, hours, open, status_text, hours_text, opens_at, closes_at}]` (`open` = taking customer orders now, see [HOURS.md](HOURS.md)) |
 | `GET /chat/delivery/areas` | `{enabled, free_above_pkr, areas: [{zone_id, area, branch_id, branch_name, fee_pkr, min_order_pkr, free_above_pkr, eta_minutes, active}]}` (see [DELIVERY.md](DELIVERY.md)) |
 | `GET /chat/menu?branch=PECHS` | `{branch, sections: [{category, items: [{menu_id, name, price_pkr, can_add, note, image}]}], popular}` |
 | `GET /chat/images/{menu_id}` | the dish picture (cached by the browser for a day) |

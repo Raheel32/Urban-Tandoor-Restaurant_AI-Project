@@ -34,6 +34,7 @@ from . import abuse
 from . import activity
 from . import config
 from . import delivery
+from . import hours
 from .common import iso
 from .inventory import refresh_row
 from .numbering import insert_numbered
@@ -248,9 +249,10 @@ def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_ti
 
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
                   note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
-                  area=None, now_fn=now_pkt) -> dict:
+                  area=None, for_customer: bool = False, now_fn=now_pkt) -> dict:
     """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order.
-    `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address."""
+    `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address.
+    for_customer = the chat or the app: the branch must be open and taking orders (app/hours.py). Staff are not stopped."""
     if order_type not in ORDER_TYPE_LABELS:
         raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
     if order_type not in config.ORDER_TYPES:
@@ -259,10 +261,17 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
     branch_doc = cart.catalog.branch(cart.branch_id)
     if (branch_doc.get("status") or "Active") != "Active":
         raise OrderError(f"{branch_doc['branch_name']} is not taking orders right now.")
+    if for_customer:
+        try:
+            hours.check_customer_order(db, branch_doc["_id"], branch_doc["branch_name"], now_fn=now_fn)
+        except hours.HoursError as exc:
+            raise OrderError(str(exc), exc.status) from exc
     details = _check_details(order_type, customer_name, phone, address, table_no, note, branch_doc)
     extras = _extras(order_type, landmark, delivery_instructions, payment, pickup_time, now_fn())
     if details.get("delivery"):
         details["delivery"].update(extras.pop("delivery_extra"))
+    if for_customer and extras.get("pickup_at"):
+        _check_pickup_open(db, branch_doc, datetime.fromisoformat(extras["pickup_at"]), now_fn)
     if order_type == "dine_in":
         _check_table_in_use(db, branch_doc, details["table_no"])
 
@@ -301,6 +310,16 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         "pickup_at": extras.get("pickup_at"), "payment": extras["payment"],
         "_needs": cart.ingredient_totals(),
     }
+
+
+def _check_pickup_open(db, branch_doc: dict, when: datetime, now_fn) -> None:
+    """A pickup 'later today' must be at a time the branch is still open."""
+    if hours.status(db, branch_doc["_id"], at=when, now_fn=now_fn)["open"]:
+        return
+    closes = hours.status(db, branch_doc["_id"], now_fn=now_fn).get("closes_at")
+    when_closes = f" closes at {hours.clock_text(datetime.fromisoformat(closes))}" if closes else " is closed then"
+    raise OrderError(f"{branch_doc['branch_name']}{when_closes}: please choose a pickup time while it is open, or "
+                     "'as soon as possible'.")
 
 
 def _delivery_zone(db, area, place: dict, branch_doc: dict, subtotal) -> dict:
@@ -383,7 +402,7 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
         existing = db[ORDERS].find_one({"client_key": client_key})
         if existing:                                          # pressed twice: same order, nothing reserved twice
             return public(existing)
-    draft = prepare_order(db, now_fn=now_fn, **details)
+    draft = prepare_order(db, now_fn=now_fn, for_customer=source in abuse.CUSTOMER_SOURCES, **details)
     call = []
     if source in abuse.CUSTOMER_SOURCES:                    # the public: limits per phone / chat, and the 📞 check
         try:
