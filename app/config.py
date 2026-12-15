@@ -72,6 +72,10 @@ RES_SLOT_MINUTES = int(os.getenv("RES_SLOT_MINUTES", "30"))                # boo
 RES_STAY_MINUTES = tuple(int(x) for x in os.getenv("RES_STAY_MINUTES", "60,90,120").split(","))  # party <=2, 3-4, 5+
 STAFF_ALERT_SOUND = os.getenv("STAFF_ALERT_SOUND", "true").lower() in ("1", "true", "yes")       # ring for new orders
 STAFF_ALERT_REPEAT_SECONDS = int(os.getenv("STAFF_ALERT_REPEAT_SECONDS", "120"))   # ring again while an order waits; 0 = once
+# talk to staff in the chat (docs/LIVE_CHAT.md)
+LIVE_CHAT_ENABLED = os.getenv("LIVE_CHAT_ENABLED", "true").lower() in ("1", "true", "yes")
+LIVE_CHAT_WAIT_MINUTES = float(os.getenv("LIVE_CHAT_WAIT_MINUTES", "5"))    # nobody answers -> sorry + phone, bot again
+LIVE_CHAT_IDLE_MINUTES = float(os.getenv("LIVE_CHAT_IDLE_MINUTES", "10"))   # no message either way -> back to the bot
 RES_STAY_CHOICES = tuple(int(x) for x in os.getenv("RES_STAY_CHOICES", "60,90,120").split(","))  # a guest may choose
 RES_GAP_MINUTES = int(os.getenv("RES_GAP_MINUTES", "15"))                  # cleaning time after each booking
 RES_GRACE_MINUTES = int(os.getenv("RES_GRACE_MINUTES", "15"))              # late by more than this = no-show

@@ -59,6 +59,7 @@ from app import customers as cus                        # noqa: E402
 from app import delivery as dlv                         # noqa: E402
 from app import hours as hrs                            # noqa: E402
 from app import deals as dls                            # noqa: E402
+from app import livechat as lch                         # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
@@ -75,12 +76,13 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
-         "Deals": "store.manage",
+         "Deals": "store.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
-                   "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer."}
+                   "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer.",
+                   "Customer chats": "chat."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -1945,6 +1947,105 @@ def view_deals(db, branch_id, now) -> None:
         b.button("Delete deal", key=f"deal_del_{pick}", on_click=deal_delete, args=(pick,))
 
 
+# ---------------------------------------------------------------- talk to staff (app/livechat.py)
+QUICK_ANSWERS = ["Ji, main dekh raha/rahi hoon. Ek minute.", "Aap ka order 10 minute mein pohanch jaye ga.",
+                 "Maazrat ke saath, yeh dish abhi khatam hai.", "Shukriya! Aur kuch madad chahiye?"]
+
+
+def chat_send(sid: str, text: str | None = None) -> None:
+    ss = st.session_state
+    words = text if text is not None else ss.get(f"chat_reply_{sid}")
+    try:
+        lch.staff_reply(ss.db, sid, words, staff_name=_staff())
+        ss[f"chat_reply_{sid}"] = ""
+    except lch.LiveChatError as exc:
+        flash("error", str(exc))
+
+
+def chat_hand_back(sid: str) -> None:
+    lch.hand_back(st.session_state.db, sid, by=_staff())
+    flash("success", "Chat handed back to the assistant.")
+
+
+def live_chat_panel(db, branch_id) -> None:
+    chats = lch.open_chats(db, branch_id)
+    if not chats:
+        st.info("No customer is waiting to talk to staff. When one asks, a sound plays (keep a staff screen open) and "
+                "the chat appears here.")
+        return
+    labels = {c["sid"]: f"{'🔴 waiting' if c['state'] == lch.WAITING else '💬 with ' + (c.get('picked_by') or 'staff')} · "
+                        f"{(c.get('customer') or {}).get('name') or 'Customer'} · {c['waiting_minutes']} min"
+              for c in chats}
+    ss = st.session_state
+    if ss.get("chat_pick") not in labels:
+        ss["chat_pick"] = chats[0]["sid"]
+    sid = st.radio("Open chats", list(labels), format_func=labels.get, key="chat_pick")
+    chat = lch.chat_for_staff(db, sid)
+    live_ = chat["live"]
+    who = live_.get("customer") or {}
+    st.markdown(f"**{who.get('name') or 'Customer'}** {who.get('phone_masked') or ''} · "
+                f"{live_.get('branch_name') or 'no branch chosen'}" + (f" · orders: {', '.join(chat['orders'])}"
+                                                                     if chat["orders"] else ""))
+    if live_.get("reason"):
+        st.caption(f"Reason: {live_['reason']}")
+    if chat["cart"].get("lines"):
+        st.caption("Cart: " + ", ".join(f"{ln['qty']} × {ln.get('item_name') or ln['menu_id']}" for ln in chat["cart"]["lines"]))
+    with st.expander("Before they asked for staff"):
+        for m in chat["before"]:
+            st.markdown(f"{'🧑' if m['from'] == 'customer' else '🤖'} {m['text']}")
+    with st.container(border=True, height=320):
+        for m in chat["messages"]:
+            icon = {"customer": "🧑", "staff": "👤", "assistant": "🤖"}.get(m.get("from"), "🤖")
+            name = m.get("name") if m.get("from") == "staff" else {"customer": "Customer", "assistant": "Assistant"}.get(m.get("from"))
+            st.markdown(f"{icon} **{name}** · {str(m.get('at', ''))[11:16]}  \n{m['text']}")
+    cols = st.columns(len(QUICK_ANSWERS))
+    for i, answer in enumerate(QUICK_ANSWERS):
+        cols[i].button(answer[:28] + ("…" if len(answer) > 28 else ""), key=f"chat_quick_{i}_{sid}",
+                       on_click=chat_send, args=(sid, answer), help=answer)
+    st.text_area("Your reply (the customer sees your first name)", key=f"chat_reply_{sid}", max_chars=1000, height=80)
+    a, b = st.columns(2)
+    a.button("Send", key=f"chat_send_{sid}", on_click=chat_send, args=(sid,), type="primary")
+    b.button("↩ Hand back to the assistant", key=f"chat_back_{sid}", on_click=chat_hand_back, args=(sid,))
+
+
+def view_live_chats(db, branch_id, now) -> None:
+    st.caption(f"Customers who asked for a real person. While you answer, the AI stays quiet. If nobody answers within "
+               f"{config.LIVE_CHAT_WAIT_MINUTES:g} minutes the assistant says sorry and gives "
+               f"{config.RESTAURANT_PHONE or 'the restaurant phone (RESTAURANT_PHONE)'}; after "
+               f"{config.LIVE_CHAT_IDLE_MINUTES:g} quiet minutes the chat goes back to the assistant.")
+    if not config.LIVE_CHAT_ENABLED:
+        st.warning("Talking to staff is switched off (LIVE_CHAT_ENABLED=false).")
+        return
+    if REFRESH_SECONDS > 0:
+        st.fragment(run_every=f"{max(REFRESH_SECONDS, 3)}s")(live_chat_panel)(db, branch_id)
+    else:
+        live_chat_panel(db, branch_id)
+
+
+def view_chat_history(db, branch_id, now) -> None:
+    st.caption("Read past customer chats to see where the assistant went wrong. Phone numbers are hidden. Chats are kept "
+               f"{config.CHAT_SESSION_TTL_HOURS:g} hours after the last message.")
+    a, b = st.columns([3, 1])
+    search = a.text_input("Search words", key="hist_search", placeholder="karahi, late, refund")
+    staff_only = b.checkbox("Only chats with staff", key="hist_staff")
+    rows = lch.history(db, search=search or None, staff_only=staff_only)
+    if not rows:
+        st.info("No chats found.")
+        return
+    names = {r["sid"]: f"{str(r['updated_at'])[:16]} · {r['messages']} msgs · {'👤 ' if r['staff'] else ''}{r['first']}"
+             for r in rows}
+    sid = st.selectbox("Chat", list(names), format_func=names.get, key="hist_pick")
+    chat = lch.chat_for_staff(db, sid, full=True)
+    with st.container(border=True):
+        for m in chat["before"]:
+            st.markdown(f"{'🧑' if m['from'] == 'customer' else '🤖'} {m['text']}")
+        for m in [] if chat["live"].get("folded") else chat["messages"]:     # folded = already in the history above
+            icon = {"customer": "🧑", "staff": "👤", "assistant": "🤖"}.get(m.get("from"), "🤖")
+            st.markdown(f"{icon} {m['text']}")
+    if chat["orders"]:
+        st.caption(f"Orders from this chat: {', '.join(chat['orders'])}")
+
+
 # ---------------------------------------------------------------- my PIN
 def change_my_pin() -> None:
     ss = st.session_state
@@ -1980,9 +2081,10 @@ def alerts(db, branch_id) -> None:
         memory = ss["live_memory"] = live.new_memory(branch_id)
     watch = alert_watch()
     bookings = allowed("reservations.manage") or allowed("floor.manage")
-    if not watch and not bookings:
+    chats = allowed("chats.reply") and config.LIVE_CHAT_ENABLED
+    if not watch and not bookings and not chats:
         return
-    events = live.check(db, memory, watch=watch, bookings=bookings)
+    events = live.check(db, memory, watch=watch, bookings=bookings, chats=chats)
     left, right = st.columns([3, 2], vertical_alignment="center")
     sound_on = left.toggle("🔔 Sound alerts", value=config.STAFF_ALERT_SOUND, key="alert_sound",
                            help="A ding-dong for every new order, a soft tone for new bookings. Keep this screen open.")
@@ -1991,7 +2093,7 @@ def alerts(db, branch_id) -> None:
     if events:
         ss["last_alert"] = f"{now_pkt():%H:%M} · {events[-1]['text']}"
         if sound_on:
-            kind = "order" if any(e["sound"] == "order" for e in events) else "booking"
+            kind = next((k for k in ("order", "chat", "booking") if any(e["sound"] == k for e in events)), "booking")
             st.audio(live.fresh_sound(kind, memory["rings"]), format="audio/wav", autoplay=True)
     if right.button("▶ Test", key="alert_test",
                     help="Tap once after opening the app: browsers only play sounds after you have tapped the page."):
@@ -2087,6 +2189,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Opening hours": view_hours, "Deals": view_deals,
+                       "Live chats": view_live_chats, "Chat history": view_chat_history,
                        "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
@@ -2118,6 +2221,10 @@ with st.sidebar:
     auto = st.toggle("Refresh automatically", value=REFRESH_SECONDS > 0, disabled=REFRESH_SECONDS <= 0, key="auto")
     if view != "Kitchen display":
         run_alerts(db, names[branch_name])
+    if allowed("chats.reply") and config.LIVE_CHAT_ENABLED:
+        waiting = [c for c in lch.open_chats(db, names[branch_name]) if c["state"] == lch.WAITING]
+        if waiting:
+            st.caption(f"💬 {len(waiting)} customer(s) waiting to talk to staff: open **Live chats**.")
     shop = hrs.status(db, names[branch_name])
     if not shop["accepting"]:
         st.caption(f"🔴 {shop['text']}: customers cannot order from this branch now.")

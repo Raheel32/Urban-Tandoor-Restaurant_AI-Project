@@ -25,6 +25,7 @@ export function AppProvider({ children }) {
     sid: null, cart: { branch: null, lines: [], items_count: 0, subtotal_pkr: 0 }, orders: [], account: null,
     messagesLeft: null, reviewWaiting: false,
     messages: [], suggestions: { quick_replies: [], upsell: null },
+    live: null, liveChat: false,                         // talk to staff (docs/LIVE_CHAT.md)
     sending: false, busy: false,
     menus: {}, me: null, toast: null, cartOpen: false,
   });
@@ -59,6 +60,9 @@ export function AppProvider({ children }) {
       messagesLeft: data.messages_left ?? old.messagesLeft,
       reviewWaiting: data.review_waiting ?? old.reviewWaiting,
       suggestions: data.suggestions || old.suggestions,
+      live: data.live !== undefined ? data.live : old.live,
+      liveChat: data.live_chat ?? old.liveChat,
+      messages: data.messages || old.messages,
     }));
     if (data.sid) store.set("ut_sid", data.sid);
     (data.notices || []).forEach((n) => toast(n, "warn"));
@@ -130,8 +134,8 @@ export function AppProvider({ children }) {
                       suggestions: { quick_replies: [], upsell: null } }));
     try {
       const data = await api.send(ref.current.sid, clean);
-      patch((old) => ({ messages: [...old.messages, { role: "assistant", ...data.reply }] }));
-      applyView(data);
+      if (!data.messages) patch((old) => ({ messages: [...old.messages, { role: "assistant", ...data.reply }] }));
+      applyView(data);                                // with staff: the server sends every message (data.messages)
     } catch (e) {
       if (await recover(e)) return;
       const state = e.status === 429 ? "limit" : e.status === 0 ? "offline" : "error";
@@ -140,6 +144,30 @@ export function AppProvider({ children }) {
       patch({ sending: false });
     }
   }, [patch, applyView, recover]);
+
+  // ---------------------------------------------------------------- talk to staff (polls while a person answers)
+  const talkToStaff = useCallback(async (reason) => {
+    if (ref.current.busy) return;
+    patch({ busy: true });
+    try {
+      applyView(await api.talkToStaff(ref.current.sid, reason));
+    } catch (e) {
+      if (!(await recover(e))) toast(e.message, "error");
+    } finally {
+      patch({ busy: false });
+    }
+  }, [patch, applyView, recover, toast]);
+  const liveOn = s.live && (s.live.state === "waiting" || s.live.state === "staff");
+  useEffect(() => {
+    if (!liveOn || !s.sid) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const data = await api.live(ref.current.sid);
+        patch({ live: data.live, messages: data.messages });
+      } catch { /* the next tick tries again */ }
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [liveOn, s.sid, patch]);
 
   // ---------------------------------------------------------------- cart buttons (no AI)
   const cartStep = useCallback(async (call, { quiet = false } = {}) => {
@@ -236,9 +264,9 @@ export function AppProvider({ children }) {
   const value = useMemo(() => ({
     // app.toast("...") shows a message; app.toastMessage is the one showing now.
     ...s, toastMessage: s.toast, route, go, patch, toast, applyView, init, startChat, loadMe, recover,
-    send, setBranch, add, addDeal, switchDeal, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
+    send, talkToStaff, setBranch, add, addDeal, switchDeal, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
     login, register, logout, forgetMe, newChat,
-  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, setBranch, add, addDeal, switchDeal,
+  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, talkToStaff, setBranch, add, addDeal, switchDeal,
       setQty, less, qtyOf,
        clearCart, reorder, menuFor, refreshMenu, quick, login, register, logout, forgetMe, newChat]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

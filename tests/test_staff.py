@@ -422,7 +422,8 @@ def test_login_form_wrong_then_right_pin_and_logout(monkeypatch, db, team):
     at.text_input(key="login_user").set_value("sana")
     at.text_input(key="login_pin").set_value(PIN).run()
     at.button(key="login_go").click().run()
-    assert not at.exception and at.sidebar.radio(key="view").options == ["Pickup & delivery", "Bills", "Day Close", "Today"]
+    assert not at.exception and at.sidebar.radio(key="view").options == ["Pickup & delivery", "Bills", "Day Close", "Today",
+                                                                                "Live chats"]
     assert any("Sana Khan" in m.value for m in at.sidebar.markdown)
     at.sidebar.button(key="logout").click().run()
     assert at.title[0].value.endswith("Staff login")

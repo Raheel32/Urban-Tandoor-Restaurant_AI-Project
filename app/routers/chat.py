@@ -5,6 +5,7 @@
     GET    /chat/branches                       GET /chat/menu?branch=PECHS       GET /chat/images/{menu_id}
     GET    /chat/delivery/areas                 the delivery areas: fee, minimum order, free delivery, minutes
     GET    /chat/deals?branch=                  the deals on offer        POST /chat/{sid}/cart/deal | cart/deal/switch
+    POST   /chat/{sid}/staff                    talk to a real person     GET  /chat/{sid}/live  (poll while staff answer)
     POST   /chat/session                        {"sid": optional}  start a new chat or resume a saved one
     DELETE /chat/{sid}                          delete a saved chat
     POST   /chat/{sid}/message                  {"text"}    the only call that uses the AI
@@ -133,6 +134,10 @@ class DealSwitchIn(Strict):
     deal_id: str = Field(min_length=3, max_length=20)
 
 
+class StaffIn(Strict):
+    reason: str | None = Field(None, max_length=200, description="Optional: what the customer needs help with")
+
+
 class SetIn(Strict):
     line_id: str = Field(min_length=1, max_length=10)
     quantity: int = Field(ge=0, le=50, description="0 removes the line")
@@ -229,6 +234,17 @@ def cart_branch(sid: str, body: BranchIn, svc: ChatService = Depends(service),
 def cart_add(sid: str, body: AddIn, svc: ChatService = Depends(service),
              account: dict | None = Depends(current_customer)):
     return run(svc.add, sid, body.menu_id, body.quantity, body.variant_id, body.addon_ids, body.notes, account=account)
+
+
+@router.post("/{sid}/staff", summary="Talk to a real person: a staff member takes over this chat (docs/LIVE_CHAT.md)")
+def talk_to_staff(sid: str, body: StaffIn, svc: ChatService = Depends(service),
+                  account: dict | None = Depends(current_customer)):
+    return run(svc.talk_to_staff, sid, body.reason, account=account)
+
+
+@router.get("/{sid}/live", summary="Poll while a staff member has the chat: the state and every message")
+def live(sid: str, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.live, sid, account=account)
 
 
 @router.post("/{sid}/cart/deal", summary="Add a deal (with its choices) to the cart")
