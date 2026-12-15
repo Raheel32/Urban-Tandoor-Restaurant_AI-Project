@@ -24,7 +24,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from app import abuse, config, customers
+from app import abuse, config, customers, delivery
 from app import bills as bill_service
 from app import orders as order_service
 from app.common import find_branch
@@ -249,8 +249,15 @@ class ChatService:
         self.save(ctx)
         return {"message": message, **self.view(ctx), "suggestions": self.suggestions(ctx, offer=offer)}
 
-    def set_branch(self, sid, branch: str, account=None) -> dict:
-        return self._cart_step(sid, account, lambda cart: f"Branch set to {cart.set_branch(branch)['branch_name']}.")
+    def set_branch(self, sid, branch: str, account=None, move: bool = False) -> dict:
+        """Choose the branch. move=True: the cart has dishes and the customer agreed to move them (e.g. the other branch
+        delivers to their area): each dish is added again with that branch's prices and stock."""
+        def act(cart):
+            if move and cart.lines:
+                found, notices = cart.move_to_branch(branch)
+                return " ".join([f"Cart moved to {found['branch_name']}."] + notices)
+            return f"Branch set to {cart.set_branch(branch)['branch_name']}."
+        return self._cart_step(sid, account, act)
 
     def add(self, sid, menu_id: str, quantity=1, variant_id=None, addon_ids=None, notes=None, account=None) -> dict:
         def act(cart):
@@ -314,7 +321,7 @@ class ChatService:
             except customers.CustomerError as exc:
                 raise ChatError(str(exc), exc.status)
             details.setdefault("address", saved["address"])
-            for key, field_name in (("landmark", "landmark"), ("instructions", "delivery_instructions")):
+            for key, field_name in (("landmark", "landmark"), ("instructions", "delivery_instructions"), ("area", "area")):
                 if saved.get(key):
                     details.setdefault(field_name, saved[key])
         ctx.agent.toolbox.turn += 1                       # the checkout tap counts as a customer step
@@ -366,7 +373,7 @@ class ChatService:
         self.db[order_service.ORDERS].update_one({"_id": order["order_no"]}, {"$set": {"customer_account": phone}})
         if order.get("delivery"):
             customers.remember_address(self.db, phone, address=order["delivery"]["address"],
-                                       landmark=order["delivery"].get("landmark"),
+                                       landmark=order["delivery"].get("landmark"), area=order["delivery"].get("area"),
                                        instructions=order["delivery"].get("instructions"), now_fn=self.now_fn)
         return customers.login(self.db, phone=phone, pin=pin, remember=remember, now_fn=self.now_fn)
 
@@ -456,6 +463,14 @@ class ChatService:
                  "hours": b.get("hours"), "open": (b.get("status") or "Active") == "Active"}
                 for b in self.catalog.branches()]
 
+    def delivery_areas(self) -> dict:
+        """The areas the app's checkout offers, per branch (app/delivery.py). enabled=False: no areas are set up, any
+        address is taken and the restaurant confirms the charge by phone."""
+        zones = delivery.list_zones(self.db)
+        return {"enabled": bool(zones), "free_above_pkr": config.DELIVERY_FREE_ABOVE_PKR,
+                "areas": [{k: z.get(k) for k in ("zone_id", "area", "branch_id", "branch_name", "fee_pkr", "min_order_pkr",
+                                                 "free_above_pkr", "eta_minutes", "active")} for z in zones]}
+
     def account_view(self, account: dict) -> dict:
         orders = []
         for o in customers.past_orders(self.db, account["_id"]):
@@ -468,6 +483,7 @@ def public_settings() -> dict:
     return {"assistant_name": persona.name(), "greeting": persona.greeting(), "examples": persona.EXAMPLES,
             "orders_enabled": config.ORDERS_ENABLED, "order_types": list(config.ORDER_TYPES),
             "payment_choices": config.PAYMENT_CHOICES, "delivery_fee_pkr": config.DELIVERY_FEE_PKR,
+            "delivery_free_above_pkr": config.DELIVERY_FREE_ABOVE_PKR,
             "min_delivery_order_pkr": config.MIN_DELIVERY_ORDER_PKR,
             "pickup_min_lead_minutes": config.ORDER_PICKUP_MIN_LEAD_MINUTES,
             "pickup_max_hours": config.ORDER_PICKUP_MAX_HOURS, "reservations_enabled": config.RESERVATIONS_ENABLED,

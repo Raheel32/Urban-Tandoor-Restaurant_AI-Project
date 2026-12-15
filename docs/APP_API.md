@@ -122,6 +122,7 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 |---|---|
 | `GET /chat/settings` | assistant name, greeting, order types, payment choices, delivery fee, PIN length ... |
 | `GET /chat/branches` | `[{id, name, address, hours, open}]` |
+| `GET /chat/delivery/areas` | `{enabled, free_above_pkr, areas: [{zone_id, area, branch_id, branch_name, fee_pkr, min_order_pkr, free_above_pkr, eta_minutes, active}]}` (see [DELIVERY.md](DELIVERY.md)) |
 | `GET /chat/menu?branch=PECHS` | `{branch, sections: [{category, items: [{menu_id, name, price_pkr, can_add, note, image}]}], popular}` |
 | `GET /chat/images/{menu_id}` | the dish picture (cached by the browser for a day) |
 
@@ -130,12 +131,12 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 |---|---|---|
 | `POST /chat/session` | `{"sid": optional}` | resume or start; returns `messages`, `cart`, `suggestions` |
 | `POST /chat/{sid}/message` | `{"text"}` | **the only call that uses Gemini**; counts toward the message limits |
-| `POST /chat/{sid}/cart/branch` | `{"branch": "PECHS"}` | |
+| `POST /chat/{sid}/cart/branch` | `{"branch": "PECHS", "move"?: true}` | `move`: the cart has dishes; add them again at that branch |
 | `POST /chat/{sid}/cart/add` | `{"menu_id", "quantity", "variant_id"?, "addon_ids"?, "notes"?}` | returns the upsell |
 | `POST /chat/{sid}/cart/set` | `{"line_id": "L1", "quantity": 3}` | the – / + buttons; 0 removes the line |
 | `DELETE /chat/{sid}/cart` | | empties the cart, keeps the branch |
 | `POST /chat/{sid}/reorder` | `{"order_no"}` | "Dobara"; logged in; today's prices and stock apply |
-| `POST /chat/{sid}/checkout/review` | `{"order_type", "name"?, "phone"?, "address"?, "address_id"?, "landmark"?, "delivery_instructions"?, "pickup_time"?, "payment"?, "note"?, "table_no"?}` | **nothing is sent**; returns the summary + `token` |
+| `POST /chat/{sid}/checkout/review` | `{"order_type", "name"?, "phone"?, "address"?, "address_id"?, "area"?, "landmark"?, "delivery_instructions"?, "pickup_time"?, "payment"?, "note"?, "table_no"?}` | **nothing is sent**; returns the summary + `token` |
 | `POST /chat/{sid}/checkout/place` | `{"token", "new_pin"?, "remember"?}` | sends the order; `new_pin` makes an account |
 | `GET /chat/{sid}/orders/{order_no}` | | live status + `steps` for the tracking screen; poll every `poll_seconds` (15) |
 | `GET /chat/{sid}/orders/{order_no}/receipt` | | the bill as a receipt (see below) |

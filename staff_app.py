@@ -56,6 +56,7 @@ from app import staff as stf                            # noqa: E402
 from app import inventory as inv                        # noqa: E402
 from app import assistant as ai                         # noqa: E402
 from app import customers as cus                        # noqa: E402
+from app import delivery as dlv                         # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
@@ -71,7 +72,8 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
-         "Customers": "customers.manage", "Activity": "activity.view", "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
+         "Customers": "customers.manage", "Delivery areas": "store.manage", "Activity": "activity.view",
+         "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
                    "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer."}
@@ -382,7 +384,11 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
             cooking = accepted_minutes(order, now)
             if cooking is not None and cooking > order["estimated_minutes"]:
                 st.error(f"Late: cooking for {cooking} min (estimate {order['estimated_minutes']} min)")
-        fee = f" + delivery PKR {order['delivery_fee_pkr']:,}" if order.get("delivery_fee_pkr") is not None else ""
+        fee = f" + delivery PKR {order['delivery_fee_pkr']:,}" if order.get("delivery_fee_pkr") else \
+            " + free delivery" if order.get("delivery_fee_pkr") == 0 and kind == "delivery" else ""
+        if (order.get("delivery") or {}).get("area"):
+            fee += f" · 📍 {order['delivery']['area']}" + (f" (~{order['delivery_minutes']} min ride)"
+                                                          if order.get("delivery_minutes") else "")
         st.caption(f"PKR {order['subtotal_pkr']:,}{fee} · {order.get('payment', {}).get('method', '')}")
         if calling:
             st.checkbox("I called the customer and they confirmed", key=f"{no}_called")
@@ -1597,6 +1603,133 @@ def view_customers(db, branch_id, now) -> None:
             d.button("Delete account", key=f"cu_del_{pick}", on_click=cust_delete, args=(pick,))
 
 
+# ---------------------------------------------------------------- delivery areas (app/delivery.py)
+def zone_save(zone_id: str | None, prefix: str) -> None:
+    ss = st.session_state
+    try:
+        z = dlv.save_zone(ss.db, branch=ss.branch_id, zone_id=zone_id, area=ss.get(f"{prefix}_area"),
+                          aliases=ss.get(f"{prefix}_aliases"), fee_pkr=ss.get(f"{prefix}_fee"),
+                          min_order_pkr=ss.get(f"{prefix}_min"),
+                          free_above_pkr=ss.get(f"{prefix}_free") if ss.get(f"{prefix}_has_free") else None,
+                          eta_minutes=ss.get(f"{prefix}_eta"), active=ss.get(f"{prefix}_active", True), by=_staff())
+        flash("success", f"{z['area']} saved: fee PKR {z['fee_pkr']:,}, about {z['eta_minutes']} min.")
+        if not zone_id:
+            for key in ("area", "aliases"):
+                ss.pop(f"{prefix}_{key}", None)
+    except dlv.DeliveryError as exc:
+        flash("error", str(exc))
+
+
+def zone_switch(zone_id: str, active: bool) -> None:
+    try:
+        z = dlv.set_active(st.session_state.db, zone_id, active, by=_staff())
+        flash("success", f"Delivery to {z['area']} is {'on again' if active else 'paused'}.")
+    except dlv.DeliveryError as exc:
+        flash("error", str(exc))
+
+
+def zone_delete(zone_id: str) -> None:
+    ss = st.session_state
+    if not ss.get(f"zone_sure_{zone_id}"):
+        flash("error", "Tick 'Yes, remove this area' first.")
+        return
+    try:
+        dlv.delete_zone(ss.db, zone_id, by=_staff())
+        flash("success", "Area removed.")
+    except dlv.DeliveryError as exc:
+        flash("error", str(exc))
+
+
+def zone_import() -> None:
+    ss = st.session_state
+    upload = ss.get("zone_csv")
+    if upload is None:
+        flash("error", "Choose a CSV file first.")
+        return
+    try:
+        result = dlv.import_csv(ss.db, upload.getvalue().decode("utf-8", errors="replace"), by=_staff())
+        flash("success", f"{result['saved']} area(s) saved from the file.")
+        for problem in result["problems"][:10]:
+            flash("warning", problem)
+    except dlv.DeliveryError as exc:
+        flash("error", str(exc))
+
+
+def zone_fields(prefix: str, zone: dict | None) -> None:
+    z = zone or {}
+    a, b = st.columns(2)
+    a.text_input("Area name", value=z.get("area", ""), key=f"{prefix}_area", max_chars=60, placeholder="e.g. Bahadurabad")
+    b.text_input("Other spellings (comma between)", value=", ".join(z.get("aliases") or []), key=f"{prefix}_aliases",
+                 help="What customers type for this area, e.g. 'bahadur abad'. Each spelling may belong to one area only.")
+    c, d, e = st.columns(3)
+    c.number_input("Delivery fee (PKR)", min_value=0, max_value=100_000, step=10, value=int(z.get("fee_pkr") or 100),
+                   key=f"{prefix}_fee")
+    d.number_input("Minimum order (PKR)", min_value=0, max_value=100_000, step=50,
+                   value=int(z.get("min_order_pkr") or 0), key=f"{prefix}_min")
+    e.number_input("Minutes to deliver", min_value=5, max_value=240, step=5, value=int(z.get("eta_minutes") or 40),
+                   key=f"{prefix}_eta")
+    f, g, h = st.columns(3)
+    default_free = z.get("free_above_pkr") if zone else config.DELIVERY_FREE_ABOVE_PKR
+    f.checkbox("Free delivery above a total", value=default_free is not None, key=f"{prefix}_has_free")
+    g.number_input("Free from (PKR)", min_value=0, max_value=100_000, step=100, value=int(default_free or 2500),
+                   key=f"{prefix}_free")
+    h.checkbox("Delivering now", value=z.get("active", True), key=f"{prefix}_active")
+
+
+def view_delivery(db, branch_id, now) -> None:
+    st.caption("The areas this branch delivers to. The customer picks their area (or the chat reads it from the address); "
+               "the fee, minimum order, free delivery and time come from here. Pause an area for rain or a rider shortage.")
+    zones = dlv.list_zones(db, branch_id)
+    if zones:
+        st.dataframe([{"Area": z["area"], "Fee": z["fee_pkr"], "Minimum order": z.get("min_order_pkr") or 0,
+                       "Free from": "never" if z.get("free_above_pkr") is None else z["free_above_pkr"],
+                       "Minutes": z.get("eta_minutes"), "Delivering": "✅ yes" if z.get("active", True) else "⏸ paused",
+                       "Other spellings": ", ".join(z.get("aliases") or []),
+                       "Note": "sample - please check" if z.get("sample") else ""} for z in zones], hide_index=True)
+        if any(z.get("sample") for z in zones):
+            st.info("These are SAMPLE areas and fees. Change each one to your real fee, minimum and time (Save marks it "
+                    "as checked), and remove areas you don't deliver to.")
+        pick = st.selectbox("Change an area", [z["zone_id"] for z in zones], key="zone_pick",
+                            format_func=lambda zid: next(z["area"] for z in zones if z["zone_id"] == zid))
+        zone = next(z for z in zones if z["zone_id"] == pick)
+        prefix = "zone_" + pick.replace(":", "_").replace("-", "_")
+        with st.container(border=True):
+            zone_fields(prefix, zone)
+            a, b, c = st.columns(3)
+            a.button("💾 Save", key=f"{prefix}_save", on_click=zone_save, args=(pick, prefix), type="primary")
+            if zone.get("active", True):
+                b.button("⏸ Pause delivery here", key=f"{prefix}_pause", on_click=zone_switch, args=(pick, False))
+            else:
+                b.button("▶ Deliver here again", key=f"{prefix}_on", on_click=zone_switch, args=(pick, True))
+            c.checkbox("Yes, remove this area", key=f"zone_sure_{pick}")
+            c.button("Remove area", key=f"{prefix}_del", on_click=zone_delete, args=(pick,))
+    else:
+        st.info("No delivery areas yet: any address is taken and the delivery charge is agreed by phone "
+                "(DELIVERY_FEE_PKR in .env, if set). Add the first area below.")
+    with st.expander("➕ Add an area"):
+        zone_fields("zone_new", None)
+        st.button("Add area", key="zone_add", on_click=zone_save, args=(None, "zone_new"), type="primary")
+    with st.expander("🧪 Check an address"):
+        text = st.text_input("Address or area", key="zone_test", placeholder="House 7, Block 13-D, Gulshan-e-Iqbal")
+        total = st.number_input("Order total (PKR)", min_value=0, step=100, value=1000, key="zone_test_total")
+        if text:
+            try:
+                q = dlv.quote(db, address=text, subtotal=total)
+                where = "" if q["branch_id"] == branch_id else f" — from the **{q['branch_name']}** branch, not this one"
+                st.success(f"**{q['area']}**{where}: fee PKR {q['fee_pkr']:,}"
+                           + (" (free delivery)" if q["free"] else "") + f", about {q['eta_minutes']} min"
+                           + (f". Below the minimum by PKR {q['short_for_min_pkr']:,}." if q["short_for_min_pkr"] else "."))
+            except dlv.DeliveryError as exc:
+                st.warning(str(exc))
+    with st.expander("📄 Import / export (CSV, opens in Excel)"):
+        st.caption(f"Columns: {', '.join(dlv.CSV_COLUMNS)}. A row with an existing branch + area changes that area. "
+                   "In Excel: File > Save As > CSV.")
+        st.download_button("Download this branch's areas", dlv.export_csv(db, branch_id), file_name="delivery_areas.csv",
+                           mime="text/csv", key="zone_export")
+        st.file_uploader("CSV file", type=["csv"], key="zone_csv")
+        st.button("Import the file", key="zone_import", on_click=zone_import)
+
+
 # ---------------------------------------------------------------- my PIN
 def change_my_pin() -> None:
     ss = st.session_state
@@ -1737,6 +1870,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
+                       "Delivery areas": view_delivery,
                        "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 

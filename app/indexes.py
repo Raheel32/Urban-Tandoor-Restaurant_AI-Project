@@ -91,6 +91,7 @@ def ensure_customer_indexes(db) -> None:
 def ensure_service_setup(db) -> None:
     """Everything live service needs: order, booking, billing, staff and inventory indexes, the roles, and the tables
     (created once from branch data)."""
+    from .delivery import ensure_sample_zones, ensure_zone_indexes
     from .reservations import ensure_tables
     ensure_order_indexes(db)
     ensure_reservation_indexes(db)
@@ -99,6 +100,8 @@ def ensure_service_setup(db) -> None:
     ensure_inventory_indexes(db)
     ensure_customer_indexes(db)
     ensure_tables(db)
+    ensure_zone_indexes(db)
+    ensure_sample_zones(db)                 # the sample delivery areas, once (app/delivery.py)
 
 
 def ensure_indexes(db) -> None:

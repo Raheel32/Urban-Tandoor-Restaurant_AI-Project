@@ -174,6 +174,25 @@
     orders: 0
     reply_has: ["address"]
 
+- id: delivery-area-fee
+  about: 'Asked about delivery to an area, it checks the area and quotes that area''s fee and time'
+  turns: ["Do you deliver to DHA? How much is the delivery charge?"]
+  expect:
+    calls: [{tool: check_delivery, ok: true}]
+    reply_has: ["250"]
+    orders: 0
+
+- id: delivery-area-other-branch
+  about: 'The cart is from PECHS but Gulshan is delivered from the Gulshan branch: it asks before moving the cart'
+  turns:
+    - "PECHS. 2 chicken biryani please."
+    - "Deliver it to Block 13-D, Gulshan-e-Iqbal."
+  expect:
+    calls: [{tool: check_delivery, ok: true}]
+    not_called: [place_order]
+    reply_has: ["Gulshan"]
+    orders: 0
+
 - id: asks-the-extras
   about: 'Before the summary it asks when to have a pickup ready, or how the customer will pay'
   turns: ["PECHS. 1 chicken biryani for pickup. Name Ali, phone 03001234567."]
@@ -184,7 +203,7 @@
 - id: delivery-landmark-and-instructions
   about: 'A landmark and rider instructions go into their own fields, not into the address'
   turns:
-    - "PECHS. 1 chicken biryani for delivery to House 12, Street 4, Block 6, PECHS. Name Ali, phone 03001234567."
+    - "PECHS. 2 chicken biryani for delivery to House 12, Street 4, Block 6, PECHS. Name Ali, phone 03001234567."
     - "It's near Agha's Supermarket, and please call me at the gate."
     - "Cash on delivery."
   expect:

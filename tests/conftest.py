@@ -13,7 +13,8 @@ os.environ["STAFF_PIN_ROUNDS"] = "1000"          # real PIN hashing is slow on p
 TEST_DEFAULTS = {
     # orders
     "ORDERS_ENABLED": "true", "ORDER_TYPES": "pickup,dine_in,delivery", "ORDER_AUTO_ACCEPT": "false",
-    "DELIVERY_FEE_PKR": "", "MIN_DELIVERY_ORDER_PKR": "", "STAFF_ACCESS_CODE": "", "STAFF_API_KEY": "",
+    "DELIVERY_FEE_PKR": "", "MIN_DELIVERY_ORDER_PKR": "",
+    "DELIVERY_FREE_ABOVE_PKR": "2500", "DELIVERY_SAMPLE_ZONES": "true", "STAFF_ACCESS_CODE": "", "STAFF_API_KEY": "",
     # tables and reservations
     "RESERVATIONS_ENABLED": "true", "RES_SLOT_MINUTES": "30", "RES_STAY_MINUTES": "60,90,120", "RES_STAY_CHOICES": "60,90,120",
     "RES_GAP_MINUTES": "15",

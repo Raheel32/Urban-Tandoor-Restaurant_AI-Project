@@ -68,6 +68,8 @@ PERMISSIONS = {
     "assistant.use": "Ask the AI manager assistant (it can only read, and prepare draft purchase orders)",
     # Customer app accounts (docs/APP_API.md)
     "customers.manage": "See customer app accounts, reset a customer's PIN, delete an account",
+    # Delivery areas, opening hours and deals (docs/DELIVERY.md)
+    "store.manage": "Change delivery areas and fees, opening hours, close a branch for now, and deals",
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added

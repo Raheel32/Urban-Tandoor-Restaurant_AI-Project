@@ -241,6 +241,34 @@ class Cart:
                            "addon_ids": [a["addon_id"] for a in ln.addons], "qty": ln.qty, "notes": ln.notes}
                           for ln in self.lines]}
 
+    def _add_saved(self, saved: dict, notices: list) -> None:
+        """Add one saved line back through the normal rules; a line that no longer fits becomes a notice."""
+        try:
+            self.add_item(saved["menu_id"], saved["qty"], saved.get("variant_id"), saved.get("addon_ids"),
+                          saved.get("notes"))
+        except CartError as exc:
+            notices.append(f"{saved.get('item_name') or saved.get('menu_id')} was removed from your cart: {exc}")
+        except (KeyError, TypeError, ValueError):
+            notices.append("One saved cart item could not be restored.")
+
+    def move_to_branch(self, branch_ref: str) -> tuple:
+        """Move the whole cart to another branch (e.g. that branch delivers to the customer's area). Every line is added
+        again with THAT branch's prices and stock. Returns (branch, notices about lines that could not move)."""
+        saved, old_branch = self.to_state()["lines"], self.branch_id
+        self.lines.clear()
+        self.branch_id = None
+        try:
+            match = self.set_branch(branch_ref)
+        except CartError:
+            self.branch_id = old_branch                 # unknown branch: put everything back as it was
+            for line in saved:
+                self._add_saved(line, [])
+            raise
+        notices: list = []
+        for line in saved:
+            self._add_saved(line, notices)
+        return match, notices
+
     def restore_state(self, state: dict | None) -> list:
         """Rebuild the cart through the normal rules, so stale prices, disabled dishes and lost stock cannot sneak back in.
         Returns customer-friendly notices for anything that had to be dropped."""
@@ -259,13 +287,7 @@ class Cart:
                     notices.append("Your branch is no longer available, so your cart was cleared.")
                 return notices
         for saved in state.get("lines") or []:
-            try:
-                self.add_item(saved["menu_id"], saved["qty"], saved.get("variant_id"), saved.get("addon_ids"),
-                              saved.get("notes"))
-            except CartError as exc:
-                notices.append(f"{saved.get('item_name') or saved.get('menu_id')} was removed from your cart: {exc}")
-            except (KeyError, TypeError, ValueError):
-                notices.append("One saved cart item could not be restored.")
+            self._add_saved(saved, notices)
         return notices
 
     def ingredient_totals(self) -> dict:

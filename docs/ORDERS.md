@@ -160,7 +160,7 @@ A bill paid in full also counts as checked.
 | `ORDERS_ENABLED` | `true` | `false` hides the ordering tools; the chat goes back to cart previews |
 | `ORDER_TYPES` | `pickup,dine_in,delivery` | which order types customers may choose |
 | `ORDER_AUTO_ACCEPT` | `false` | `true` sends chat orders straight to the kitchen (no Accept step) |
-| `DELIVERY_FEE_PKR` | empty | empty = not configured (the restaurant confirms by phone); a number = added to delivery orders |
+| `DELIVERY_FEE_PKR` | empty | empty = not configured (the restaurant confirms by phone); a number = added to delivery orders. Only for a branch WITHOUT delivery areas: areas set their own fee ([DELIVERY.md](DELIVERY.md)) |
 | `MIN_DELIVERY_ORDER_PKR` | empty | empty = no minimum |
 | `PAYMENT_CHOICES` | `cash,card,online` | the ways of paying the chat offers for pickup and delivery |
 | `PAYMENT_ONLINE_DETAILS` | empty | the account customers send online transfers to; empty = staff give it when they call |

@@ -50,10 +50,11 @@ export const api = {
   settings: () => request("GET", "/chat/settings"),
   branches: () => request("GET", "/chat/branches"),
   menu: (branch) => request("GET", `/chat/menu${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
+  deliveryAreas: () => request("GET", "/chat/delivery/areas"),
 
   startChat: (sid) => request("POST", "/chat/session", { sid: sid || null }),
   send: (sid, text) => request("POST", `/chat/${sid}/message`, { text }),
-  setBranch: (sid, branch) => request("POST", `/chat/${sid}/cart/branch`, { branch }),
+  setBranch: (sid, branch, move = false) => request("POST", `/chat/${sid}/cart/branch`, { branch, move }),
   add: (sid, menuId, quantity = 1) => request("POST", `/chat/${sid}/cart/add`, { menu_id: menuId, quantity }),
   setQty: (sid, lineId, quantity) => request("POST", `/chat/${sid}/cart/set`, { line_id: lineId, quantity }),
   clearCart: (sid) => request("DELETE", `/chat/${sid}/cart`),

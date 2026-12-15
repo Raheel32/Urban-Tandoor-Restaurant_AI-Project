@@ -16,6 +16,7 @@ import time
 
 from app import abuse
 from app import config
+from app import delivery
 from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
@@ -73,10 +74,20 @@ TOOL_SPECS = [
                     "bank promotion, tax, minimum delivery order. Use for any question about the restaurant itself.",
      "parameters": {"type": "object", "properties": {}}},
     {"name": "set_branch",
-     "description": "Choose the branch for the cart (required before adding items). Cannot change while the cart has items.",
+     "description": "Choose the branch for the cart (required before adding items). While the cart has items it only "
+                    "changes with move_cart=true: the dishes are then added again with that branch's prices and stock.",
      "parameters": {"type": "object", "properties": {
-         "branch": {"type": "string", "description": "Branch name or id, e.g. 'PECHS' or 'Gulshan-e-Iqbal'"}},
+         "branch": {"type": "string", "description": "Branch name or id, e.g. 'PECHS' or 'Gulshan-e-Iqbal'"},
+         "move_cart": {"type": "boolean", "description": "true ONLY after the customer agreed to move their cart to this "
+                                                        "branch (e.g. it is the branch that delivers to their area)"}},
          "required": ["branch"]}},
+    {"name": "check_delivery",
+     "description": "Delivery to an area: is it delivered, from which branch, the fee for the current cart, the minimum "
+                    "order, the order total for free delivery, and the time. Without `area`: the list of areas. When the "
+                    "cart has no branch yet (or is empty), the branch that delivers there is chosen automatically.",
+     "parameters": {"type": "object", "properties": {
+         "area": {"type": "string", "description": "The area / neighbourhood the customer gave, e.g. 'Gulshan block 13', "
+                                                   "'DHA', 'NIPA'"}}}},
     {"name": "add_to_cart",
      "description": "Add a dish to the cart. Checks that it can be ordered and that live stock covers the WHOLE cart. "
                     "Prices come from the database; you cannot set them. Use menu_id / variant_id / addon_ids exactly as "
@@ -116,6 +127,7 @@ ORDER_TOOL_SPECS = [
          "customer_name": {"type": "string"},
          "phone": {"type": "string", "description": "Pakistani mobile number, e.g. 0300 1234567 (pickup and delivery)"},
          "address": {"type": "string", "description": "Full delivery address: house/flat, street, block, area (delivery only)"},
+         "area": {"type": "string", "description": "Delivery: the area as check_delivery returned it, e.g. 'Gulshan-e-Iqbal'"},
          "table_no": {"type": "integer", "description": "Table number (dine_in only)"},
          "note": {"type": "string", "description": "A note for the KITCHEN about the whole order, e.g. 'less spicy'"},
          "landmark": {"type": "string", "description": "Delivery: a nearby landmark, e.g. 'near Agha's Supermarket' "
@@ -220,6 +232,8 @@ class ToolBox:
             return {"error": f"Invalid arguments for {name}: {exc}"}
         try:
             return fn(**(args or {}))
+        except delivery.DeliveryError as exc:
+            return {"error": str(exc)}
         except booking_service.ReservationError as exc:
             return {"error": str(exc), **({"free_times": exc.alternatives} if exc.alternatives else {})}
         except (CartError, order_service.OrderError) as exc:
@@ -416,9 +430,48 @@ class ToolBox:
         }
 
     # ------------------------------------------------------------------ cart tools
-    def tool_set_branch(self, branch: str) -> dict:
+    def tool_set_branch(self, branch: str, move_cart: bool = False) -> dict:
+        if move_cart and self.cart.lines:
+            b, notices = self.cart.move_to_branch(branch)
+            out = {"branch": b["branch_name"], "message": f"Cart moved to {b['branch_name']} with its prices and stock.",
+                   "cart": self.cart.summary()}
+            if notices:
+                out["could_not_move"] = notices
+            return out
         b = self.cart.set_branch(branch)
         return {"branch": b["branch_name"], "message": f"Branch set to {b['branch_name']}."}
+
+    def tool_check_delivery(self, area: str | None = None) -> dict:
+        if not delivery.has_zones(self.db):
+            return {"areas": "not set up", "message": "Delivery areas are not set up: the restaurant confirms the delivery "
+                                                      "charge by phone. Any address can be given."}
+        if not area or not area.strip():
+            by_branch: dict = {}
+            for z in delivery.list_zones(self.db, active_only=True):
+                by_branch.setdefault(z["branch_name"], []).append(
+                    f"{z['area']} (PKR {z['fee_pkr']}, about {z['eta_minutes']} min)")
+            return {"areas_by_branch": by_branch, "note": "Fees are per order. Ask which area the customer is in."}
+        subtotal = self.cart.subtotal() if self.cart.lines else None
+        q = delivery.quote(self.db, area=area, branch_id=self.cart.branch_id, subtotal=subtotal)
+        out = {"area": q["area"], "delivered_from": q["branch_name"], "delivery_fee_pkr": q["usual_fee_pkr"],
+               "minimum_order_pkr": q["min_order_pkr"], "free_delivery_from_pkr": q["free_above_pkr"],
+               "delivery_minutes": q["eta_minutes"], "use_in_review_order": {"area": q["area"]}}
+        if subtotal is not None:
+            out["fee_for_this_cart_pkr"] = q["fee_pkr"]
+            if q["short_for_min_pkr"]:
+                out["below_minimum_by_pkr"] = q["short_for_min_pkr"]
+            if q["short_for_free_pkr"]:
+                out["more_for_free_delivery_pkr"] = q["short_for_free_pkr"]
+        if q["branch_id"] != self.cart.branch_id:
+            if not self.cart.lines:
+                self.cart.set_branch(q["branch_id"])
+                out["branch"] = f"Branch set to {q['branch_name']}, the branch that delivers to {q['area']}."
+            else:
+                out["branch_switch_needed"] = (
+                    f"The cart is from {self.cart.branch_name}, but {q['area']} is delivered from {q['branch_name']}. "
+                    f"Ask the customer whether to move the cart to {q['branch_name']} (then call set_branch with "
+                    "move_cart=true), or to choose pickup instead.")
+        return out
 
     def tool_add_to_cart(self, menu_id: str, quantity=1, variant_id: str | None = None, addon_ids=None,
                          notes: str | None = None) -> dict:
@@ -450,7 +503,7 @@ class ToolBox:
     def tool_review_order(self, order_type: str, customer_name: str | None = None, phone: str | None = None, address: str | None = None,
                           table_no=None, note: str | None = None, landmark: str | None = None,
                           delivery_instructions: str | None = None, pickup_time: str | None = None,
-                          payment: str | None = None) -> dict:
+                          payment: str | None = None, area: str | None = None) -> dict:
         if not self.cart.lines:
             return {"error": "The cart is empty. Add dishes before reviewing an order."}
         if self.account:                           # logged in to the app: their saved name and number unless they give others
@@ -458,7 +511,8 @@ class ToolBox:
             phone = phone or self.account["_id"]
         details = {"branch": self.cart.branch_id, "order_type": order_type, "customer_name": customer_name, "phone": phone,
                    "address": address, "table_no": table_no, "note": note, "landmark": landmark,
-                   "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment}
+                   "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment,
+                   "area": area}
         draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn, **details)
         draft.pop("_needs", None)
         try:                                       # limits per phone and per chat: tell the customer now, not after "yes"
@@ -475,11 +529,15 @@ class ToolBox:
                              + (f", note: {ln['notes']}" if ln["notes"] else "") for ln in draft["lines"]],
                    "subtotal_pkr": draft["subtotal_pkr"], "total_pkr": draft["total_pkr"],
                    "payment": draft["payment"]["method"], "charges_note": draft["charges_note"]}
-        for key in ("delivery_fee_pkr", "table_no", "note", "estimated_minutes"):
+        for key in ("delivery_fee_pkr", "table_no", "note", "estimated_minutes", "delivery_minutes"):
             if draft.get(key) is not None:
                 summary[key] = draft[key]
         if draft.get("delivery"):
             summary["delivery_address"] = draft["delivery"]["address"]
+            if draft["delivery"].get("area"):
+                summary["delivery_area"] = draft["delivery"]["area"]
+                if draft.get("delivery_fee_pkr") == 0:
+                    summary["delivery_fee"] = "free"
             summary["landmark"] = draft["delivery"].get("landmark") or "none"
             summary["rider_instructions"] = draft["delivery"].get("instructions") or "none"
         if order_type == "pickup":
@@ -515,7 +573,8 @@ class ToolBox:
                 from app import customers
                 customers.remember_address(self.db, account, address=order["delivery"]["address"],
                                            landmark=order["delivery"].get("landmark"),
-                                           instructions=order["delivery"].get("instructions"), now_fn=self.now_fn)
+                                           instructions=order["delivery"].get("instructions"),
+                                           area=order["delivery"].get("area"), now_fn=self.now_fn)
             except Exception:                         # a convenience: never fail the order for it
                 log.exception("could not save the delivery address")
         if order["order_no"] not in self.orders:
