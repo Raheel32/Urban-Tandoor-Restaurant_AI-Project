@@ -58,6 +58,10 @@ ORDER_TYPES = tuple(t.strip() for t in os.getenv("ORDER_TYPES", "pickup,dine_in,
 ORDER_AUTO_ACCEPT = os.getenv("ORDER_AUTO_ACCEPT", "false").lower() in ("1", "true", "yes")  # false = staff must accept first
 DELIVERY_FEE_PKR = _optional_money("DELIVERY_FEE_PKR")              # empty = the restaurant confirms the charge by phone
 MIN_DELIVERY_ORDER_PKR = _optional_money("MIN_DELIVERY_ORDER_PKR")  # empty = no minimum
+# delivery areas (see docs/DELIVERY.md): once a branch has areas, their fee / minimum replace the two settings above
+DELIVERY_FREE_ABOVE_PKR = _optional_money("DELIVERY_FREE_ABOVE_PKR") if os.getenv("DELIVERY_FREE_ABOVE_PKR") is not None \
+    else 2500.0                                                     # free delivery from this order total (new areas); empty = never
+DELIVERY_SAMPLE_ZONES = os.getenv("DELIVERY_SAMPLE_ZONES", "true").lower() in ("1", "true", "yes")   # add sample areas once
 STAFF_ACCESS_CODE = os.getenv("STAFF_ACCESS_CODE", "")              # code for the staff app (empty = open: local use only)
 STAFF_API_KEY = os.getenv("STAFF_API_KEY", "")                      # X-Staff-Key header for /orders (empty = open: local use only)
 

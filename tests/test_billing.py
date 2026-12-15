@@ -84,6 +84,9 @@ def test_one_bill_for_a_whole_table(db):
 
 
 def test_delivery_fee_and_tax_are_added_when_configured(db, monkeypatch):
+    zoned = bill_for(db, order_type="delivery", address="House 12, Street 4, Block 6, PECHS")
+    assert zoned["delivery_fee"] == 100 and zoned["total"] == 940          # the PECHS sample area (app/delivery.py)
+    db["delivery_zones"].delete_many({})                                    # no areas: the .env settings decide
     no_fee = bill_for(db, order_type="delivery", address="House 12, Street 4, Block 6, PECHS")
     assert no_fee["delivery_fee"] == 0 and "not set up" in no_fee["delivery_fee_note"]
     monkeypatch.setattr(config, "DELIVERY_FEE_PKR", 150.0)

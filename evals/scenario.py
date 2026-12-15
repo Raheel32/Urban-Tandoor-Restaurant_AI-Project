@@ -56,6 +56,7 @@ def menu_db(embedder):
 def manager_db(embedder) -> tuple:
     """Two weeks of trade. Every random choice uses a fixed seed: the same data on every run."""
     db = _load(embedder)
+    db["delivery_zones"].delete_many({})        # the trade below was written before delivery areas: keep its numbers
     stf.create_first_admin(db, username="owner", name="Raheel", pin="5791")
     people = (("asif", "Asif Ali", "manager", []), ("sana", "Sana Khan", "cashier", [PECHS]),
               ("imran", "Imran Chef", "kitchen", [PECHS]), ("ali", "Ali Raza", "waiter", [PECHS]),

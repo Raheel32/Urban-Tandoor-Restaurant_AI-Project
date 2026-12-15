@@ -98,6 +98,7 @@ def test_draft_dishes_and_disabled_order_types_cannot_be_ordered(db, monkeypatch
 
 
 def test_delivery_fee_and_minimum_order(db, monkeypatch):
+    db["delivery_zones"].delete_many({})                 # a branch without delivery areas: the .env settings decide
     unset = place(db, order_type="delivery", address="House 12, Street 4, Block 6, PECHS")
     assert unset["delivery_fee_pkr"] is None and unset["total_pkr"] == 840
     assert any("confirm it when they call" in n for n in unset["charges_note"])

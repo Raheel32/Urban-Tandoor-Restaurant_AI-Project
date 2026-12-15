@@ -33,6 +33,7 @@ from chatbot.clock import now_pkt
 from . import abuse
 from . import activity
 from . import config
+from . import delivery
 from .common import iso
 from .inventory import refresh_row
 from .numbering import insert_numbered
@@ -247,8 +248,9 @@ def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_ti
 
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
                   note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
-                  now_fn=now_pkt) -> dict:
-    """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order."""
+                  area=None, now_fn=now_pkt) -> dict:
+    """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order.
+    `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address."""
     if order_type not in ORDER_TYPE_LABELS:
         raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
     if order_type not in config.ORDER_TYPES:
@@ -265,8 +267,16 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         _check_table_in_use(db, branch_doc, details["table_no"])
 
     subtotal = cart.subtotal()
-    fee, notes = None, [CHARGES_NOT_INCLUDED]
-    if order_type == "delivery":
+    fee, notes, delivery_minutes = None, [CHARGES_NOT_INCLUDED], None
+    if order_type == "delivery" and delivery.has_zones(db, cart.branch_id):     # this branch uses delivery areas
+        zone = _delivery_zone(db, area, details["delivery"], branch_doc, subtotal)
+        fee, delivery_minutes = Decimal(str(zone["fee_pkr"])), zone.get("eta_minutes")
+        details["delivery"].update({"area": zone["area"], "zone_id": zone["zone_id"]})
+        if zone["free"]:
+            notes.append(f"Free delivery (orders of PKR {zone['free_above_pkr']:,} or more).")
+        elif zone.get("free_above_pkr") is not None:
+            notes.append(f"Add PKR {zone['short_for_free_pkr']:,} more for free delivery.")
+    elif order_type == "delivery":
         minimum = config.MIN_DELIVERY_ORDER_PKR
         if minimum is not None and subtotal < Decimal(str(minimum)):
             raise OrderError(f"Delivery needs a minimum order of PKR {pkr(minimum)}; this order is PKR {pkr(subtotal)}.")
@@ -287,10 +297,27 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         "lines": lines, "items_count": sum(ln.qty for ln in cart.lines),
         "subtotal_pkr": pkr(subtotal), "delivery_fee_pkr": pkr(fee) if fee is not None else None,
         "total_pkr": pkr(subtotal + (fee or 0)), "charges_note": notes,
-        "estimated_minutes": max(prep) if prep else None, "warnings": warnings,
+        "estimated_minutes": max(prep) if prep else None, "delivery_minutes": delivery_minutes, "warnings": warnings,
         "pickup_at": extras.get("pickup_at"), "payment": extras["payment"],
         "_needs": cart.ingredient_totals(),
     }
+
+
+def _delivery_zone(db, area, place: dict, branch_doc: dict, subtotal) -> dict:
+    """The delivery area of this order (app/delivery.py), checked: it must be one of THIS branch's areas, switched on, and
+    the order must reach the area's minimum."""
+    try:
+        zone = delivery.quote(db, area=area, address=place.get("address"), landmark=place.get("landmark"),
+                              branch_id=branch_doc["_id"], subtotal=subtotal)
+    except delivery.DeliveryError as exc:
+        raise OrderError(str(exc), exc.status) from exc
+    if zone["branch_id"] != branch_doc["_id"]:
+        raise OrderError(f"{zone['area']} is delivered from our {zone['branch_name']} branch, not {branch_doc['branch_name']}. "
+                         f"Move the order to {zone['branch_name']} (the cart is checked again there), or choose pickup.", 409)
+    if zone["short_for_min_pkr"]:
+        raise OrderError(f"Delivery to {zone['area']} needs a minimum order of PKR {zone['min_order_pkr']:,}; this order "
+                         f"is PKR {pkr(subtotal):,}. Add PKR {zone['short_for_min_pkr']:,} more, or choose pickup.")
+    return zone
 
 
 # ------------------------------------------------------------------ stock
@@ -556,6 +583,10 @@ def customer_view(order: dict) -> dict:
         view["table_no"] = order["table_no"]
     if order.get("delivery"):
         view["delivery_address"] = order["delivery"]["address"]
+        if order["delivery"].get("area"):
+            view["delivery_area"] = order["delivery"]["area"]
+        if order.get("delivery_minutes") and order["status"] in (PENDING, CONFIRMED, READY, OUT_FOR_DELIVERY):
+            view["delivery_minutes"] = order["delivery_minutes"]
         for key, label in (("landmark", "landmark"), ("instructions", "delivery_instructions")):
             if order["delivery"].get(key):
                 view[label] = order["delivery"][key]

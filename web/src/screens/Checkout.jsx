@@ -16,15 +16,21 @@ export default function Checkout() {
   const types = (app.settings?.order_types || ["delivery", "pickup"]).filter((t) => TYPE_LABEL[t]);
   const payments = Object.keys(PAY_LABEL).filter((p) => (app.settings?.payment_choices || ["cash"]).includes(p));
   const saved = me?.addresses || [];
+  const zones = app.areas?.enabled ? app.areas.areas : [];          // delivery areas (empty = any address, fee by phone)
+  const zoneOf = (ref) => zones.find((z) => z.zone_id === ref || z.area === ref);
   const [f, setF] = useState({
     order_type: types.includes("delivery") ? "delivery" : types[0], name: "", phone: "",
     address_id: saved[0]?.id || "new", address: "", landmark: "", delivery_instructions: "",
+    area: zoneOf(saved[0]?.area)?.zone_id || "",
     when: "asap", time: "", table_no: "", payment: payments[0] || "cash", note: "",
   });
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
   useEffect(() => {                                     // addresses arrive after login
-    if (saved.length && f.address_id === "new" && !f.address) setF((old) => ({ ...old, address_id: saved[0].id }));
+    if (saved.length && f.address_id === "new" && !f.address) {
+      setF((old) => ({ ...old, address_id: saved[0].id, area: old.area || zoneOf(saved[0].area)?.zone_id || "" }));
+    }
   }, [saved.length]);                                   // eslint-disable-line react-hooks/exhaustive-deps
+  const pickAddress = (a) => setF({ ...f, address_id: a.id, area: zoneOf(a.area)?.zone_id || f.area });
 
   const [review, setReview] = useState(null);           // step 2 when set
   const [error, setError] = useState(null);
@@ -44,6 +50,14 @@ export default function Checkout() {
   }
 
   const delivery = f.order_type === "delivery";
+  const zone = delivery ? zoneOf(f.area) : null;
+  const otherBranch = zone && app.cart.branch && zone.branch_id !== app.cart.branch.id;
+  const subtotal = app.cart.subtotal_pkr;
+  const zoneFee = zone && (zone.free_above_pkr != null && subtotal >= zone.free_above_pkr ? 0 : zone.fee_pkr);
+  const moveCart = async () => {
+    const data = await app.setBranch(zone.branch_id, true);
+    if (data) app.refreshMenu(zone.branch_id);
+  };
   const details = () => {
     const d = { order_type: f.order_type, payment: f.payment, note: f.note || null };
     if (!me) { d.name = f.name; d.phone = f.phone; }
@@ -52,6 +66,7 @@ export default function Checkout() {
       else d.address = f.address;
       d.landmark = f.landmark || null;
       d.delivery_instructions = f.delivery_instructions || null;
+      if (f.area) d.area = f.area;
     }
     if (f.order_type === "pickup") d.pickup_time = f.when === "asap" ? "asap" : f.time;
     if (f.order_type === "dine_in") d.table_no = f.table_no ? Number(f.table_no) : null;
@@ -109,14 +124,16 @@ export default function Checkout() {
           <section className="box warm stack" aria-label="Order summary" style={{ gap: 4 }}>
             <div className="label">{r.order_type} · {r.branch}</div>
             {r.items.map((line) => <div className="line-sum" key={line}><span>{line.split(" = ")[0]}</span><span>{line.split(" = ")[1]?.replace("PKR", "Rs")}</span></div>)}
-            {r.delivery_fee_pkr ? <div className="line-sum muted"><span>Delivery</span><span>{rs(r.delivery_fee_pkr)}</span></div> : null}
+            {r.delivery_fee_pkr ? <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>{rs(r.delivery_fee_pkr)}</span></div> : null}
+            {r.delivery_fee_pkr === 0 && <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>Free</span></div>}
             <div className="divider" />
             <div className="line-sum" style={{ fontWeight: 800, fontSize: 16 }}><span>Total</span><span>{rs(r.total_pkr)}</span></div>
             <div className="muted">{r.name} · {r.phone}{r.payment ? ` · ${r.payment}` : ""}</div>
-            {r.delivery_address && <div className="muted">📍 {r.delivery_address}{r.landmark ? ` (near ${r.landmark.replace(/^near\s+/i, "")})` : ""}</div>}
+            {r.delivery_address && <div className="muted">📍 {r.delivery_address}{r.landmark && r.landmark !== "none" ? ` (near ${r.landmark.replace(/^near\s+/i, "")})` : ""}</div>}
             {r.rider_instructions && r.rider_instructions !== "none" && <div className="muted">🛵 {r.rider_instructions}</div>}
             {r.pickup_time && <div className="muted">⏰ Ready by {r.pickup_time}</div>}
-            {r.estimated_minutes && <div className="muted">Andaazan {r.estimated_minutes} minute</div>}
+            {r.delivery_minutes ? <div className="muted">🛵 Delivery andaazan {r.delivery_minutes} minute (khana tayyar hone ke baad)</div>
+              : r.estimated_minutes && <div className="muted">Andaazan {r.estimated_minutes} minute</div>}
           </section>
           {(r.charges_note || []).map((n) => <p className="muted" key={n} style={{ margin: 0 }}>{n}</p>)}
           {r.phone_check && <div className="note">📞 Order ke baad restaurant is number pe call karke confirm karega, phir khana banega.</div>}
@@ -182,7 +199,7 @@ export default function Checkout() {
           <section className="stack" aria-labelledby="addr-h" style={{ gap: 8 }}>
             <h2 id="addr-h" className="label">Address</h2>
             {saved.map((a) => (
-              <button type="button" key={a.id} className="choice" aria-pressed={f.address_id === a.id} onClick={() => set("address_id")(a.id)}>
+              <button type="button" key={a.id} className="choice" aria-pressed={f.address_id === a.id} onClick={() => pickAddress(a)}>
                 <span className="radio" />
                 <span><strong>{a.label || "Saved"}</strong> · {a.address}</span>
               </button>
@@ -198,6 +215,41 @@ export default function Checkout() {
                 <textarea className="textarea" required minLength={10} maxLength={250} autoComplete="street-address"
                           placeholder="House/flat, street, block, area" value={f.address} onChange={set("address")} />
               </label>
+            )}
+            {zones.length > 0 && (
+              <div className="stack" style={{ gap: 6 }}>
+                <label className="field">Area
+                  <select className="input" required value={f.area} onChange={set("area")}>
+                    <option value="" disabled>Apna area chunein</option>
+                    {[...new Set(zones.map((z) => z.branch_name))].map((b) => (
+                      <optgroup key={b} label={`${b} branch se`}>
+                        {zones.filter((z) => z.branch_name === b).map((z) => (
+                          <option key={z.zone_id} value={z.zone_id} disabled={!z.active}>
+                            {z.area}{z.active ? "" : " (abhi band)"}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <span className="hint">Aap ka area list mein nahi? Phir pickup chunein ya restaurant ko call karein.</span>
+                </label>
+                {zone && !otherBranch && (
+                  <div className="muted" aria-live="polite">
+                    🛵 {zoneFee === 0 ? "Free delivery" : `Delivery ${rs(zoneFee)}`} · takreeban {zone.eta_minutes} minute
+                    {zone.min_order_pkr > subtotal && <><br /><strong>Kam az kam order {rs(zone.min_order_pkr)}: {rs(zone.min_order_pkr - subtotal)} aur add karein.</strong></>}
+                    {zoneFee > 0 && zone.free_above_pkr != null && <><br />{rs(zone.free_above_pkr - subtotal)} aur ka order karein, delivery free.</>}
+                  </div>
+                )}
+                {otherBranch && (
+                  <div className="note" role="status">
+                    {zone.area} mein delivery hamari <strong>{zone.branch_name}</strong> branch se hoti hai. Aap ka cart
+                    {" "}{app.cart.branch.name} ka hai.
+                    <button type="button" className="btn outline" style={{ marginTop: 8 }} onClick={moveCart} disabled={app.busy}>
+                      Cart {zone.branch_name} branch pe le jayein
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
             <div className="row">
               <label className="field">Landmark <span className="hint">(optional)</span>
@@ -254,7 +306,7 @@ export default function Checkout() {
         </section>
 
         {error && <div className="alert" role="alert">{error}</div>}
-        <button className="btn" disabled={working}>{working ? "Check ho raha hai…" : "Order check karein"}</button>
+        <button className="btn" disabled={working || otherBranch}>{working ? "Check ho raha hai…" : "Order check karein"}</button>
         <p className="muted" style={{ textAlign: "center", margin: 0 }}>Agle step mein summary dikhegi. Abhi kuch nahi bheja jayega.</p>
       </form>
     </div>

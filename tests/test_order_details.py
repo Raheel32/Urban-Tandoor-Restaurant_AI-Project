@@ -16,6 +16,12 @@ T0 = datetime(2026, 11, 17, 15, 0, tzinfo=PKT)
 ADDRESS = "House 12, Street 4, Block 6, PECHS, Karachi"
 
 
+@pytest.fixture(autouse=True)
+def _no_delivery_areas(db):
+    """These tests are about the extra details, not the fee: run them without delivery areas (tests/test_delivery.py)."""
+    db["delivery_zones"].delete_many({})
+
+
 def at(minutes=0):
     return lambda: T0 + timedelta(minutes=minutes)
 

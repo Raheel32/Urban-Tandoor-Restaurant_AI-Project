@@ -87,7 +87,7 @@ def public(doc: dict | None) -> dict | None:
     if doc is None:
         return None
     return {"phone": doc["_id"], "phone_masked": mask_phone(doc["_id"]), "name": doc.get("name"),
-            "addresses": [{k: a.get(k) for k in ("id", "label", "address", "landmark", "instructions")}
+            "addresses": [{k: a.get(k) for k in ("id", "label", "address", "landmark", "instructions", "area")}
                           for a in doc.get("addresses") or []],
             "created_at": doc.get("created_at")}
 
@@ -187,7 +187,8 @@ def change_pin(db, phone: str, old_pin, new_pin, *, now_fn=now_pkt) -> None:
 
 
 # ---------------------------------------------------------------- addresses
-def remember_address(db, phone: str, *, address, landmark=None, instructions=None, label=None, now_fn=now_pkt) -> list:
+def remember_address(db, phone: str, *, address, landmark=None, instructions=None, label=None, area=None,
+                     now_fn=now_pkt) -> list:
     """Save (or move to the top) a delivery address. The oldest is dropped beyond CUSTOMER_MAX_ADDRESSES."""
     address = clean(address, 250)
     if len(address) < 10:
@@ -201,6 +202,7 @@ def remember_address(db, phone: str, *, address, landmark=None, instructions=Non
              "label": clean(label, 30) or (same or {}).get("label") or None,
              "landmark": clean(landmark, 120) or (same or {}).get("landmark") or None,
              "instructions": clean(instructions, 200) or (same or {}).get("instructions") or None,
+             "area": clean(area, 60) or (same or {}).get("area") or None,          # the delivery area (app/delivery.py)
              "used_at": iso(now_fn())}
     kept = [entry] + [a for a in old if a is not same]
     kept = kept[:max(1, config.CUSTOMER_MAX_ADDRESSES)]

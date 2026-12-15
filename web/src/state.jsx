@@ -21,7 +21,7 @@ export function AppProvider({ children }) {
   const [route, setRoute] = useState(readRoute);
   const [s, setS] = useState({
     ready: false, fatal: null,
-    settings: null, branches: [],
+    settings: null, branches: [], areas: { enabled: false, areas: [] },
     sid: null, cart: { branch: null, lines: [], items_count: 0, subtotal_pkr: 0 }, orders: [], account: null,
     messagesLeft: null, reviewWaiting: false,
     messages: [], suggestions: { quick_replies: [], upsell: null },
@@ -95,8 +95,9 @@ export function AppProvider({ children }) {
   const init = useCallback(async () => {
     patch({ fatal: null });
     try {
-      const [settings, branches] = await Promise.all([api.settings(), api.branches()]);
-      patch({ settings, branches });
+      const [settings, branches, areas] = await Promise.all([
+        api.settings(), api.branches(), api.deliveryAreas().catch(() => ({ enabled: false, areas: [] }))]);
+      patch({ settings, branches, areas });
       await startChat(store.get("ut_sid"));
       await loadMe();
       patch({ ready: true });
@@ -162,7 +163,8 @@ export function AppProvider({ children }) {
     }
   }, [patch, applyView, toast, recover]);
 
-  const setBranch = useCallback((branch) => cartStep((sid) => api.setBranch(sid, branch)), [cartStep]);
+  // move = true: the cart has dishes and the customer agreed to move them to this branch (e.g. it delivers to their area)
+  const setBranch = useCallback((branch, move = false) => cartStep((sid) => api.setBranch(sid, branch, move)), [cartStep]);
   // A plain "Added 1 × ..." needs no message (the - n + shows it); a warning about stock or size does.
   const add = useCallback((menuId, qty = 1) => cartStep((sid) => api.add(sid, menuId, qty),
                                                         { quiet: (m) => /^Added [^.]*\.$/.test(m) }), [cartStep]);

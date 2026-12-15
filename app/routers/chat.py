@@ -3,10 +3,11 @@
 
     GET    /chat/settings                       names, order types, payment choices, PIN length ...
     GET    /chat/branches                       GET /chat/menu?branch=PECHS       GET /chat/images/{menu_id}
+    GET    /chat/delivery/areas                 the delivery areas: fee, minimum order, free delivery, minutes
     POST   /chat/session                        {"sid": optional}  start a new chat or resume a saved one
     DELETE /chat/{sid}                          delete a saved chat
     POST   /chat/{sid}/message                  {"text"}    the only call that uses the AI
-    POST   /chat/{sid}/cart/branch | cart/add | cart/set      DELETE /chat/{sid}/cart
+    POST   /chat/{sid}/cart/branch | cart/add | cart/set      DELETE /chat/{sid}/cart   (branch: {"move": true} keeps the cart)
     POST   /chat/{sid}/reorder                  {"order_no"}  ("Dobara", logged in)
     POST   /chat/{sid}/checkout/review          the order details -> summary + token (nothing sent yet)
     POST   /chat/{sid}/checkout/place           {"token", "new_pin"?, "remember"?}  -> the order is sent
@@ -110,6 +111,7 @@ class MessageIn(Strict):
 
 class BranchIn(Strict):
     branch: str = Field(min_length=1, max_length=80, description="Branch name or id, e.g. PECHS")
+    move: bool = Field(False, description="The cart has dishes: move them to this branch (its prices and stock)")
 
 
 class AddIn(Strict):
@@ -135,6 +137,7 @@ class ReviewIn(Strict):
     phone: str | None = Field(None, max_length=20, description="Not needed when logged in")
     address: str | None = Field(None, max_length=250)
     address_id: str | None = Field(None, max_length=20, description="A saved address (logged in)")
+    area: str | None = Field(None, max_length=80, description="Delivery area (zone_id or name, from /chat/delivery/areas)")
     landmark: str | None = Field(None, max_length=120)
     delivery_instructions: str | None = Field(None, max_length=200)
     pickup_time: str | None = Field(None, max_length=20, description="Pickup only: 'asap' or a time such as 20:30")
@@ -158,6 +161,11 @@ def settings():
 @router.get("/branches", summary="Branches, with address, hours and whether they take orders")
 def branches(svc: ChatService = Depends(no_ai_service)):
     return svc.branches()
+
+
+@router.get("/delivery/areas", summary="The delivery areas per branch: fee, minimum order, free-delivery total, minutes")
+def delivery_areas(svc: ChatService = Depends(no_ai_service)):
+    return svc.delivery_areas()
 
 
 @router.get("/menu", summary="The menu as picture cards; with ?branch= that branch's prices and live stock")
@@ -198,7 +206,7 @@ def message(sid: str, body: MessageIn, request: Request, svc: ChatService = Depe
 @router.post("/{sid}/cart/branch", summary="Choose the branch")
 def cart_branch(sid: str, body: BranchIn, svc: ChatService = Depends(service),
                 account: dict | None = Depends(current_customer)):
-    return run(svc.set_branch, sid, body.branch, account=account)
+    return run(svc.set_branch, sid, body.branch, account=account, move=body.move)
 
 
 @router.post("/{sid}/cart/add", summary="Add a dish (the menu's + button; no AI)")
@@ -275,6 +283,7 @@ class AddressIn(Strict):
     label: str | None = Field(None, max_length=30, description="e.g. Ghar, Office")
     landmark: str | None = Field(None, max_length=120)
     instructions: str | None = Field(None, max_length=200)
+    area: str | None = Field(None, max_length=60, description="Delivery area name (from /chat/delivery/areas)")
 
 
 class PinChangeIn(Strict):
@@ -315,7 +324,7 @@ def me(account: dict = Depends(need_customer), svc: ChatService = Depends(no_ai_
 @account_router.post("/me/addresses", summary="Save a delivery address (newest first; the oldest drops after 3)")
 def add_address(body: AddressIn, account: dict = Depends(need_customer), db: Database = Depends(get_db)):
     return {"addresses": run(customers.remember_address, db, account["_id"], address=body.address, label=body.label,
-                             landmark=body.landmark, instructions=body.instructions)}
+                             landmark=body.landmark, instructions=body.instructions, area=body.area)}
 
 
 @account_router.delete("/me/addresses/{address_id}", summary="Remove a saved address")

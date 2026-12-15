@@ -16,6 +16,8 @@ export default function CartSheet() {
   });
   const offer = suggestions.upsell;
   const fee = app.settings?.delivery_fee_pkr;
+  const freeAbove = app.areas?.enabled ? app.settings?.delivery_free_above_pkr : null;   // only with delivery areas
+  const forFree = freeAbove ? Math.max(0, freeAbove - cart.subtotal_pkr) : null;
   return (
     <div className="backdrop" onClick={(e) => e.target === e.currentTarget && close()}>
       <section className="sheet" role="dialog" aria-modal="true" aria-labelledby="cart-title">
@@ -72,7 +74,8 @@ export default function CartSheet() {
         {cart.lines.length > 0 && (
           <div className="sheet-foot">
             <div className="sum"><span>Subtotal</span><span>{rs(cart.subtotal_pkr)}</span></div>
-            <div className="sum"><span>Delivery</span><span>{fee ? `${rs(fee)} (sirf delivery)` : "Agle step mein"}</span></div>
+            <div className="sum"><span>Delivery</span><span>{forFree === 0 ? "Free" : fee ? `${rs(fee)} (sirf delivery)` : "Area ke hisaab se"}</span></div>
+            {forFree > 0 && <div className="muted" style={{ fontSize: 13 }}>{rs(forFree)} aur ka order karein, delivery free.</div>}
             <div className="sum total"><span>Total</span><span>{rs(cart.subtotal_pkr)}</span></div>
             <button className="btn" onClick={() => { close(); app.go("/checkout"); }}>Checkout</button>
             <div className="muted" style={{ textAlign: "center", fontSize: 12 }}>
