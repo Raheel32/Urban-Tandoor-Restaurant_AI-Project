@@ -24,7 +24,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from app import abuse, config, customers, delivery
+from app import abuse, config, customers, delivery, hours
 from app import bills as bill_service
 from app import orders as order_service
 from app.common import find_branch
@@ -459,9 +459,14 @@ class ChatService:
                 "popular": suggest.popular(self.db, sections, bid, now_fn=self.now_fn)}
 
     def branches(self) -> list:
-        return [{"id": b["_id"], "name": b["branch_name"], "address": b.get("address_demo") or b.get("address"),
-                 "hours": b.get("hours"), "open": (b.get("status") or "Active") == "Active"}
-                for b in self.catalog.branches()]
+        out = []
+        for b in self.catalog.branches():
+            h = hours.public(self.db, b, now_fn=self.now_fn)
+            out.append({"id": b["_id"], "name": b["branch_name"], "address": b.get("address_demo") or b.get("address"),
+                        "hours": h["hours_text"], "status_text": h["status_text"], "hours_text": h["hours_text"],
+                        "open": (b.get("status") or "Active") == "Active" and h["accepting"],
+                        "opens_at": h["opens_at"], "closes_at": h["closes_at"]})
+        return out
 
     def delivery_areas(self) -> dict:
         """The areas the app's checkout offers, per branch (app/delivery.py). enabled=False: no areas are set up, any

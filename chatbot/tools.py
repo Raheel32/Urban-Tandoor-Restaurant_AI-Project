@@ -17,6 +17,7 @@ import time
 from app import abuse
 from app import config
 from app import delivery
+from app import hours
 from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
@@ -232,7 +233,7 @@ class ToolBox:
             return {"error": f"Invalid arguments for {name}: {exc}"}
         try:
             return fn(**(args or {}))
-        except delivery.DeliveryError as exc:
+        except (delivery.DeliveryError, hours.HoursError) as exc:
             return {"error": str(exc)}
         except booking_service.ReservationError as exc:
             return {"error": str(exc), **({"free_times": exc.alternatives} if exc.alternatives else {})}
@@ -418,15 +419,23 @@ class ToolBox:
                                   "Ask which branch they want.")
         return out
 
+    def _hours(self, b: dict) -> dict:
+        return hours.public(self.db, b, now_fn=self.now_fn)
+
     def tool_get_restaurant_info(self) -> dict:
+        branches = []
+        for b in self.catalog.branches():
+            h = self._hours(b)
+            branches.append({"id": b["_id"], "name": b["branch_name"], "address": b.get("address_demo"),
+                             "hours": h["hours_text"], "open_now": h["accepting"], "right_now": h["status_text"],
+                             "seats": b.get("seats"), "status": b.get("status")})
         return {
-            "branches": [{"id": b["_id"], "name": b["branch_name"], "address": b.get("address_demo"),
-                          "hours": b.get("hours"), "seats": b.get("seats"), "status": b.get("status")}
-                         for b in self.catalog.branches()],
+            "branches": branches,
             "rules": [{"topic": r["rule_name"], "value": r.get("value"), "verification": r.get("verification_status"),
                        "comment": r.get("comment")} for r in self.catalog.rules()],
             "note": "Where a rule says 'Pending', 'Not configured' or 'Demo assumption' it is NOT confirmed; say so. "
-                    "Addresses are demo addresses.",
+                    "Addresses are demo addresses. Opening hours: use each branch's hours and right_now (they are live; "
+                    "the 'Operating hours' rule is only the original plan).",
         }
 
     # ------------------------------------------------------------------ cart tools
@@ -437,9 +446,20 @@ class ToolBox:
                    "cart": self.cart.summary()}
             if notices:
                 out["could_not_move"] = notices
-            return out
+            return self._with_hours(out, b)
         b = self.cart.set_branch(branch)
-        return {"branch": b["branch_name"], "message": f"Branch set to {b['branch_name']}."}
+        out = {"branch": b["branch_name"], "message": f"Branch set to {b['branch_name']}."}
+        return self._with_hours(out, b)
+
+    def _with_hours(self, out: dict, b: dict) -> dict:
+        h = self._hours(b)
+        out["hours"] = h["status_text"]
+        if not h["accepting"]:
+            others = [x["branch_name"] for x in self.catalog.branches()
+                      if x["_id"] != b["_id"] and self._hours(x)["accepting"]]
+            out["note"] = (f"{b['branch_name']} is not taking orders right now ({h['status_text']}). Tell the customer"
+                           + (f"; {', '.join(others)} is open" if others else "") + ".")
+        return out
 
     def tool_check_delivery(self, area: str | None = None) -> dict:
         if not delivery.has_zones(self.db):
@@ -513,7 +533,8 @@ class ToolBox:
                    "address": address, "table_no": table_no, "note": note, "landmark": landmark,
                    "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment,
                    "area": area}
-        draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn, **details)
+        draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn,
+                                            for_customer=True, **details)
         draft.pop("_needs", None)
         try:                                       # limits per phone and per chat: tell the customer now, not after "yes"
             abuse.check_new_order(self.db, phone=draft["customer"]["phone"], session_id=self.session_id, now_fn=self.now_fn)

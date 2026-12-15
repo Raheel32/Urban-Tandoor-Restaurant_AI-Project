@@ -32,6 +32,11 @@ export default function Checkout() {
   }, [saved.length]);                                   // eslint-disable-line react-hooks/exhaustive-deps
   const pickAddress = (a) => setF({ ...f, address_id: a.id, area: zoneOf(a.area)?.zone_id || f.area });
 
+  useEffect(() => {                                     // open / closed changes during the day: check again here
+    api.branches().then((branches) => app.patch({ branches })).catch(() => {});
+  }, []);                                               // eslint-disable-line react-hooks/exhaustive-deps
+  const branchNow = app.branches.find((b) => b.id === app.cart.branch?.id);
+  const closed = branchNow && branchNow.open === false;
   const [review, setReview] = useState(null);           // step 2 when set
   const [error, setError] = useState(null);
   const [working, setWorking] = useState(false);
@@ -305,8 +310,14 @@ export default function Checkout() {
           <div className="line-sum" style={{ fontWeight: 800 }}><span>Subtotal</span><span>{rs(app.cart.subtotal_pkr)}</span></div>
         </section>
 
+        {closed && (
+          <div className="alert" role="alert">
+            {branchNow.name}: {branchNow.status_text}. Abhi order nahi ho sakta.
+            {app.branches.filter((b) => b.open && b.id !== branchNow.id).map((b) => ` ${b.name} khula hai.`)}
+          </div>
+        )}
         {error && <div className="alert" role="alert">{error}</div>}
-        <button className="btn" disabled={working || otherBranch}>{working ? "Check ho raha hai…" : "Order check karein"}</button>
+        <button className="btn" disabled={working || otherBranch || closed}>{working ? "Check ho raha hai…" : "Order check karein"}</button>
         <p className="muted" style={{ textAlign: "center", margin: 0 }}>Agle step mein summary dikhegi. Abhi kuch nahi bheja jayega.</p>
       </form>
     </div>

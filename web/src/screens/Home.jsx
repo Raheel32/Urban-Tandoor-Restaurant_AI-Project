@@ -49,7 +49,8 @@ function Welcome() {
           <div className="label">Kis branch se order karenge?</div>
           <div className="chips">
             {app.branches.map((b) => (
-              <button key={b.id} className="chip" onClick={() => app.setBranch(b.id)} disabled={app.busy}>{b.name}</button>
+              <button key={b.id} className="chip" onClick={() => app.setBranch(b.id)} disabled={app.busy}
+                      title={b.status_text}>{b.name}{b.open === false ? " · band" : ""}</button>
             ))}
           </div>
         </section>

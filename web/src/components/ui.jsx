@@ -31,7 +31,7 @@ export function Header() {
           <Down />
           <select aria-label="Choose a branch" value={branch?.id || ""} onChange={(e) => e.target.value && app.setBranch(e.target.value)}>
             <option value="" disabled>Branch chunein</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}{b.open === false ? " (abhi band)" : ""}</option>)}
           </select>
         </label>
       </div>
