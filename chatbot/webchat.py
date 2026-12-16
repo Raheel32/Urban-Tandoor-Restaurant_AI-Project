@@ -24,7 +24,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from app import abuse, config, customers, delivery, hours
+from app import abuse, config, customers, delivery, hours, livechat
 from app import bills as bill_service
 from app import deals as deal_service
 from app import orders as order_service
@@ -160,9 +160,19 @@ class ChatService:
                 "items_count": c["items_count"], "subtotal_pkr": c["subtotal_pkr"],
                 "not_included": c["not_included"]}
 
+    def live_public(self, live: dict | None) -> dict | None:
+        """The talk-to-staff part as the app shows it (app/livechat.py). None = never asked for staff."""
+        if not live:
+            return None
+        return {"state": live.get("state"), "staff_name": (live.get("picked_by") or "").split(" ")[0] or None,
+                "asked_at": live.get("asked_at"), "end_reason": live.get("end_reason"),
+                "phone": config.RESTAURANT_PHONE or None}
+
     def view(self, ctx: Ctx) -> dict:
         acc = ctx.agent.toolbox.account
+        live = livechat.current(self.db, ctx.sid, self.now_fn)
         return {"sid": ctx.sid, "cart": self.cart_view(ctx), "orders": list(ctx.agent.toolbox.orders),
+                "live": self.live_public(live), "live_chat": config.LIVE_CHAT_ENABLED,
                 "bookings": list(ctx.agent.toolbox.bookings),
                 "account": {"name": acc.get("name"), "phone_masked": order_service.mask_phone(acc["_id"])} if acc else None,
                 "messages_left": max(0, config.CHAT_MAX_MESSAGES_PER_SESSION - ctx.count),
@@ -187,7 +197,67 @@ class ChatService:
         for m in ctx.agent.transcript:
             out.append({"role": m["role"], "text": m["content"],
                         **({"card": self.public_card(m["card"])} if m.get("card") else {})})
+        live = livechat.current(self.db, ctx.sid, self.now_fn)
+        if live and not live.get("folded"):           # the talk-to-staff part not yet in the history above
+            out += self.live_messages(live)
         return out
+
+    @staticmethod
+    def live_messages(live: dict) -> list:
+        role = {"customer": "user", "staff": "staff", "assistant": "assistant"}
+        return [{"role": role.get(m.get("from"), "assistant"), "text": m.get("text", ""),
+                 **({"name": m.get("name")} if m.get("from") == "staff" else {})} for m in live.get("messages") or []]
+
+    # ------------------------------------------------------------------ talk to staff (app/livechat.py)
+    def _fold(self, ctx: Ctx) -> None:
+        """A talk-to-staff part that has ended goes into the normal chat history (once), so the assistant knows what the
+        customer and the staff said when it answers again."""
+        live = livechat.current(self.db, ctx.sid, self.now_fn)
+        if not live or live.get("state") != livechat.ENDED or live.get("folded"):
+            return
+        user, answer = [], []
+        for m in live.get("messages") or []:
+            if m.get("from") == "customer":
+                if answer:
+                    ctx.agent.record_exchange(" ".join(user) or "(asked to talk to staff)", "\n".join(answer))
+                    user, answer = [], []
+                user.append(m.get("text", ""))
+            else:
+                who = f"[Staff {m.get('name')}] " if m.get("from") == "staff" else ""
+                answer.append(who + m.get("text", ""))
+        if user or answer:
+            ctx.agent.record_exchange(" ".join(user) or "(asked to talk to staff)", "\n".join(answer) or "(no reply)")
+        self.save(ctx)
+        livechat.mark_folded(self.db, ctx.sid)
+
+    def _customer(self, ctx: Ctx) -> dict:
+        acc = ctx.agent.toolbox.account
+        if acc:
+            return {"name": acc.get("name"), "phone_masked": order_service.mask_phone(acc["_id"])}
+        for no in reversed(ctx.agent.toolbox.orders):
+            try:
+                o = order_service.get_order(self.db, no)
+                return {"name": o.get("customer_name"), "phone_masked": order_service.mask_phone(o.get("phone"))}
+            except order_service.OrderError:
+                continue
+        return {"name": None, "phone_masked": None}
+
+    def talk_to_staff(self, sid, reason=None, account=None) -> dict:
+        ctx = self.open(sid, account)
+        self._fold(ctx)
+        branch = self.catalog.branch(ctx.agent.cart.branch_id) if ctx.agent.cart.branch_id else None
+        try:
+            livechat.request(self.db, ctx.sid, branch=branch, customer=self._customer(ctx), reason=reason,
+                             now_fn=self.now_fn)
+        except livechat.LiveChatError as exc:
+            raise ChatError(str(exc), exc.status)
+        return {**self.view(ctx), "messages": self.messages(ctx), "suggestions": self.suggestions(ctx)}
+
+    def live(self, sid, account=None) -> dict:
+        """What the app polls while a staff chat is open: the state and every message."""
+        ctx = self.open(sid, account)
+        self._fold(ctx)
+        return {"live": self.live_public(livechat.current(self.db, ctx.sid, self.now_fn)), "messages": self.messages(ctx)}
 
     def suggestions(self, ctx: Ctx, card: dict | None = None, offer: dict | None = None, choices: list | None = None,
                     tool_log: list | None = None, user_text: str = "") -> dict:
@@ -235,6 +305,13 @@ class ChatService:
         except abuse.LimitReached as exc:
             raise ChatError(str(exc), 429)
         ctx.count += 1
+        live = livechat.current(self.db, ctx.sid, self.now_fn)
+        if livechat.is_active(live):                  # a staff member has this chat: the AI stays quiet
+            livechat.customer_message(self.db, ctx.sid, text[:config.CHAT_MAX_INPUT_CHARS], now_fn=self.now_fn)
+            self.save(ctx)
+            return {"reply": {"text": "", "error": False, "card": None, "to_staff": True}, **self.view(ctx),
+                    "messages": self.messages(ctx), "suggestions": self.suggestions(ctx)}
+        self._fold(ctx)
         reply = ctx.agent.chat(text)
         offer = None
         added = any(e["tool"] == "add_to_cart" and isinstance(e.get("result"), dict) and not e["result"].get("error")

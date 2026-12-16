@@ -8,6 +8,7 @@ and bookings it has already announced). Anything not in that memory is new:
     kitchen   a new order in the kitchen (accepted, or ORDER_AUTO_ACCEPT is on)   (kitchen-only accounts, e.g. the tablet)
     waiting   an order STILL waiting for "Accept" after STAFF_ALERT_REPEAT_SECONDS: rings again until someone accepts
     booking   a new table booking made by a customer in the chat/app        (people who manage the floor or bookings)
+    chat      a customer asked to talk to staff, or wrote again in a staff chat   (people who answer chats, app/livechat.py)
 
 The first look after logging in only REMEMBERS what is already there: nobody wants ten rings for old orders. Nothing here
 changes any data; it only reads.
@@ -49,9 +50,11 @@ def _wav(samples: list) -> bytes:
 
 @lru_cache(maxsize=4)
 def sound(kind: str = "order") -> bytes:
-    """The WAV bytes for an alert: "order" (ding-dong, twice) or "booking" (one soft tone)."""
+    """The WAV bytes for an alert: "order" (ding-dong, twice), "booking" (one soft tone) or "chat" (two quick notes)."""
     if kind == "booking":
         return _wav(_tone(660, 0.6, 0.45))
+    if kind == "chat":                                                 # two quick rising notes, like a message
+        return _wav(_tone(880, 0.18, 0.45) + [0.0] * int(RATE * 0.05) + _tone(1175, 0.3, 0.45))
     gap = [0.0] * int(RATE * 0.08)
     ding_dong = _tone(988, 0.32) + gap + _tone(784, 0.45)
     return _wav(ding_dong + [0.0] * int(RATE * 0.25) + ding_dong)
@@ -69,11 +72,11 @@ def fresh_sound(kind: str, n: int) -> bytes:
 
 
 def new_memory(branch_id: str, now=None) -> dict:
-    return {"branch": branch_id, "orders": None, "bookings": None, "since": iso(now or now_pkt()), "last_ring": 0.0,
-            "rings": 0}
+    return {"branch": branch_id, "orders": None, "bookings": None, "chats": None, "since": iso(now or now_pkt()),
+            "last_ring": 0.0, "rings": 0}
 
 
-def check(db, memory: dict, *, watch: str, bookings: bool, now_fn=now_pkt, clock=time.time) -> list:
+def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, now_fn=now_pkt, clock=time.time) -> list:
     """What is new since the last check. `watch` = "accept" (new PENDING orders) or "kitchen" (new CONFIRMED orders)
     or "" (no order alerts). Returns events [{"kind", "text", "sound"}] and updates `memory` in place."""
     branch_id, now, events = memory["branch"], now_fn(), []
@@ -110,6 +113,22 @@ def check(db, memory: dict, *, watch: str, bookings: bool, now_fn=now_pkt, clock
                                    "text": f"📅 New booking: {r['reservation_no']} · {r['party_size']} guests · "
                                            f"{r['date']} {r['time']}"})
         memory["bookings"] = ids
+    if chats:
+        from . import livechat
+        seen = memory.get("chats")
+        now_open = {}
+        for c in livechat.open_chats(db, branch_id, now_fn):
+            asked = sum(1 for m in c.get("messages") or [] if m.get("from") == "customer")
+            now_open[c["sid"]] = asked
+            if seen is None:
+                continue
+            who = (c.get("customer") or {}).get("name") or "A customer"
+            if c["sid"] not in seen:
+                events.append({"kind": "chat", "sound": "chat",
+                               "text": f"💬 {who} wants to talk to staff" + (f": {c['reason']}" if c.get("reason") else "")})
+            elif asked > seen[c["sid"]]:
+                events.append({"kind": "chat", "sound": "chat", "text": f"💬 New message from {who}"})
+        memory["chats"] = now_open
     if events:
         memory["last_ring"] = clock()
         memory["rings"] += 1

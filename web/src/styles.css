@@ -314,3 +314,9 @@ a { color: var(--red); }
 .deal-save { flex-shrink: 0; background: var(--red); color: #fff; font-weight: 800; font-size: 12px; padding: 4px 8px; border-radius: 10px; }
 .deal-includes { font-weight: 600; }
 .deal-card .price-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* talk to staff */
+.msg.staff { border: 2px solid var(--saffron); }
+.msg.staff .who { display: block; font-size: 12px; font-weight: 800; color: var(--red); margin-bottom: 4px; }
+.live-bar { display: flex; justify-content: center; margin: 10px 0 4px; font-size: 14px; }
+.live-bar.waiting, .live-bar.on { background: var(--saffron-tint); border-radius: 12px; padding: 8px 12px; font-weight: 700; }

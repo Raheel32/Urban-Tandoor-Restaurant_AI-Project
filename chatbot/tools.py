@@ -19,6 +19,7 @@ from app import config
 from app import deals as deal_service
 from app import delivery
 from app import hours
+from app import livechat
 from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
@@ -72,6 +73,12 @@ TOOL_SPECS = [
                     "cost separately, and whether each can be ordered now at the chosen branch (can_order). Deals marked "
                     "planned are not on offer yet.",
      "parameters": {"type": "object", "properties": {}}},
+    {"name": "talk_to_staff",
+     "description": "The customer wants a real person, or you cannot help after trying (a complaint you cannot solve, a "
+                    "special request). Asks a staff member to take over this chat; you stay quiet until they hand it back.",
+     "parameters": {"type": "object", "properties": {
+         "reason": {"type": "string", "description": "One short line for the staff, e.g. 'wants to change the address of "
+                                                     "UT-260101-0007'"}}}},
     {"name": "add_deal_to_cart",
      "description": "Add a deal (deal_id from get_deals) to the cart as one line. If the deal has choices, pass the customer's "
                     "pick for each choice, in order, as menu_ids in `choices` (ask them first). Stock is checked.",
@@ -248,7 +255,7 @@ class ToolBox:
             return {"error": f"Invalid arguments for {name}: {exc}"}
         try:
             return fn(**(args or {}))
-        except (delivery.DeliveryError, hours.HoursError) as exc:
+        except (delivery.DeliveryError, hours.HoursError, livechat.LiveChatError) as exc:
             return {"error": str(exc)}
         except booking_service.ReservationError as exc:
             return {"error": str(exc), **({"free_times": exc.alternatives} if exc.alternatives else {})}
@@ -422,6 +429,21 @@ class ToolBox:
             out["important"] = ("No deal can be ordered right now. Present planned deals as planned (not confirmed) and "
                                 "do not add them to the cart.")
         return out
+
+    def tool_talk_to_staff(self, reason: str | None = None) -> dict:
+        if not self.session_id or not config.LIVE_CHAT_ENABLED or \
+                self.db["chat_sessions"].find_one({"_id": self.session_id}, {"_id": 1}) is None:
+            phone = config.RESTAURANT_PHONE or "the restaurant"
+            return {"error": f"Talking to staff is not available in this chat. Give the customer the number: {phone}."}
+        acc = self.account or {}
+        branch = self.catalog.branch(self.cart.branch_id) if self.cart.branch_id else None
+        live = livechat.request(self.db, self.session_id, branch=branch, reason=reason, now_fn=self.now_fn,
+                                customer={"name": acc.get("name"),
+                                          "phone_masked": order_service.mask_phone(acc["_id"]) if acc else None})
+        return {"asked": True, "state": live["state"],
+                "tell_the_customer": "A staff member has been asked to join this chat and will reply here soon "
+                                     f"(usually within {config.LIVE_CHAT_WAIT_MINUTES:g} minutes). Say this in one short "
+                                     "line and nothing else."}
 
     def tool_add_deal_to_cart(self, deal_id: str, quantity=1, choices=None) -> dict:
         line, warnings = self.cart.add_deal(deal_id, quantity, choices)

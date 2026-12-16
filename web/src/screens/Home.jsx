@@ -75,6 +75,7 @@ function Welcome() {
           <button className="tile" onClick={() => app.send("Table book karni hai")}><CategoryIcon name="Book table" />Book table</button>
         )}
       </div>
+      {app.liveChat && <LiveBar />}
 
       {popular.length > 0 && (
         <section>
@@ -121,19 +122,37 @@ function Chat() {
             [app.messages.length, app.sending, app.suggestions]);
   const lastBot = app.messages.map((m) => m.role).lastIndexOf("assistant");
   const { upsell, quick_replies: replies } = app.suggestions;
+  const withStaff = ["waiting", "staff"].includes(app.live?.state);     // a person has the chat: no bot buttons
   return (
     <main className="scroll chat" aria-live="polite">
       <div className="when">Aaj</div>
       {app.messages.map((m, i) => (
         <Fragment key={i}>
           <Message m={m} />
-          {i === lastBot && !app.sending && upsell && <Upsell offer={upsell} />}
-          {i === lastBot && !app.sending && <QuickReplies replies={replies} />}
+          {i === lastBot && !app.sending && !withStaff && upsell && <Upsell offer={upsell} />}
+          {i === lastBot && !app.sending && !withStaff && <QuickReplies replies={replies} />}
         </Fragment>
       ))}
       {app.sending && <div className="typing" aria-label="The assistant is typing"><span /><span /><span /></div>}
+      <LiveBar />
       <div ref={end} style={{ height: 1 }} />
     </main>
+  );
+}
+
+// Talk to a real person: a small bar under the chat (docs/LIVE_CHAT.md)
+function LiveBar() {
+  const app = useApp();
+  if (!app.liveChat) return null;
+  const st = app.live?.state;
+  if (st === "waiting") return <div className="live-bar waiting" role="status">⏳ Staff ko bula liya hai, jawab yahin aaye ga…</div>;
+  if (st === "staff") return <div className="live-bar on" role="status">👤 {app.live.staff_name || "Staff"} aap se baat kar rahe hain</div>;
+  return (
+    <div className="live-bar">
+      <button type="button" className="chip" onClick={() => app.talkToStaff()} disabled={app.busy || app.sending}>
+        👤 Staff se baat karein
+      </button>
+    </div>
   );
 }
 
@@ -159,6 +178,9 @@ const STATES = {
 function Message({ m }) {
   const app = useApp();
   if (m.role === "user") return <div className="msg user">{m.text}</div>;
+  if (m.role === "staff") {
+    return <div className="msg bot staff"><span className="who">👤 {m.name || "Staff"} · Urban Tandoor</span>{m.text}</div>;
+  }
   if (m.state || m.error) {
     const st = STATES[m.state || "error"];
     return (
