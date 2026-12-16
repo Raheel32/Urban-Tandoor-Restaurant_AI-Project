@@ -101,6 +101,9 @@ def ensure_service_setup(db) -> None:
     ensure_customer_indexes(db)
     ensure_tables(db)
     ensure_zone_indexes(db)
+    db["complaints"].create_index([("order_no", 1), ("created_at", -1)])      # app/complaints.py
+    db["complaints"].create_index([("branch_id", 1), ("status", 1)])
+    db["customer_credits"].create_index([("phone", 1), ("status", 1)])
     ensure_sample_zones(db)                 # the sample delivery areas, once (app/delivery.py)
 
 

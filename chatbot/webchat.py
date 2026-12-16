@@ -24,7 +24,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from app import abuse, config, customers, delivery, hours, livechat
+from app import abuse, complaints, config, customers, delivery, hours, livechat
 from app import bills as bill_service
 from app import deals as deal_service
 from app import orders as order_service
@@ -493,6 +493,19 @@ class ChatService:
             raise ChatError("That order was not placed from this chat or your account.", 404)
         return self.order_view(order_service.get_order(self.db, number))
 
+    def report_problem(self, sid, order_no: str, kind: str, text: str, account: dict | None = None) -> dict:
+        """The customer reports a problem with one of THEIR orders (app/complaints.py). Staff are alerted."""
+        ctx = self.open(sid, account)
+        number = str(order_no or "").strip().upper()
+        if number not in self._own_orders(ctx, number):
+            raise ChatError("That order was not placed from this chat or your account.", 404)
+        try:
+            complaints.create(self.db, order=order_service.get_order(self.db, number), kind=kind, text=text,
+                              source="app", now_fn=self.now_fn)
+        except complaints.ComplaintError as exc:
+            raise ChatError(str(exc), exc.status)
+        return self.order_view(order_service.get_order(self.db, number))
+
     def cancel(self, sid, order_no: str, account: dict | None = None) -> dict:
         ctx = self.open(sid, account)
         try:
@@ -519,7 +532,9 @@ class ChatService:
         ended = order["status"] in (order_service.REJECTED, order_service.CANCELLED)
         bill = bill_service.bill_summary(bill_service.bill_for_order(self.db, order["order_no"])) if order.get("bill_no") else None
         return {**view, "lines": lines, "steps": steps, "ended": ended, "bill": bill,
-                "can_cancel": order["status"] == order_service.PENDING, "poll_seconds": 15}
+                "can_cancel": order["status"] == order_service.PENDING, "poll_seconds": 15,
+                "complaint": complaints.customer_view(complaints.for_order(self.db, order["order_no"])),
+                "complaint_kinds": complaints.KINDS}
 
     # ------------------------------------------------------------------ 4b. the bill / receipt
     def receipt(self, sid, order_no: str, account: dict | None = None) -> dict:

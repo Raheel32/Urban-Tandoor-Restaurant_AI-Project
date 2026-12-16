@@ -228,6 +228,27 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
     return _with_amounts(saved)
 
 
+def apply_credit_discount(db, bill_no: str, *, amount, reason: str, approved_by: str, by: str = "staff",
+                          now_fn=now_pkt) -> dict:
+    """A complaint credit (app/complaints.py) becomes this bill's discount. It was approved by a manager when the complaint
+    was resolved, so no new approval is asked. At most the food total; only before the first payment."""
+    bill = _load(db, bill_no)
+    if bill["status"] != UNPAID or bill.get("payments"):
+        raise BillError("A discount can only be changed before the first payment.", 409)
+    if bill.get("discount"):
+        raise BillError("This bill already has a discount. Remove it first to use the complaint credit.", 409)
+    now = now_fn()
+    value = min(money(amount), money(bill["subtotal"]))
+    why = clean(reason, 120)
+    discount = {"type": "amount", "value": out(value), "amount": out(value), "reason": why, "approved_by": clean(approved_by),
+                "approved_by_user": None, "by": clean(by) or "staff", "at": iso(now), "credit": True}
+    saved = _save(db, bill, {"discount": discount},
+                  {"status": UNPAID, "at": iso(now), "by": clean(by), "note": f"discount {out(value)} ({why})"}, now)
+    activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
+                 detail=f"PKR {out(value):,} ({why}), approved by {clean(approved_by)}")
+    return _with_amounts(saved)
+
+
 def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, received=None, reference=None,
                    by: str = "staff", now_fn=now_pkt) -> dict:
     """Take a payment towards the bill. amount = the bill part (default: everything left); tip is extra.

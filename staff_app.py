@@ -33,7 +33,7 @@ import hmac
 import os
 import time
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import streamlit as st
 
@@ -60,6 +60,7 @@ from app import delivery as dlv                         # noqa: E402
 from app import hours as hrs                            # noqa: E402
 from app import deals as dls                            # noqa: E402
 from app import livechat as lch                         # noqa: E402
+from app import complaints as cmp                       # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
@@ -77,12 +78,13 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
          "Deals": "store.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
+         "Complaints": "complaints.manage",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
                    "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer.",
-                   "Customer chats": "chat."}
+                   "Customer chats": "chat.", "Complaints": "complaint."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -649,6 +651,15 @@ def bill_void(bill_no: str) -> None:
         flash("error", str(exc))
 
 
+def bill_credit(bill_no: str, credit_id: str) -> None:
+    try:
+        guard("bills.manage")
+        b = cmp.apply_credit(st.session_state.db, bill_no, credit_id, by=_staff())
+        flash("success", f"Complaint credit applied: PKR {b['discount']['amount']:,} off. To pay: PKR {b['balance']:,}.")
+    except (cmp.ComplaintError, bil.BillError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
 def approval_fields(key: str, permission: str) -> None:
     """A manager approves by being logged in, or by typing their username + PIN here (the cashier never learns it)."""
     if allowed(permission):
@@ -679,6 +690,12 @@ def bill_panel(bill: dict, day_open: bool) -> None:
             st.caption(bill["delivery_fee_note"])
     with right:
         st.metric("Still to pay (PKR)", f"{bill['balance']:,}", help=f"Total {bill['total']:,} · paid {bill['paid']:,}")
+        if bill["status"] == bil.UNPAID and not bill.get("payments") and not bill.get("discount"):
+            for credit in cmp.credits_for_bill(st.session_state.db, bill):
+                st.info(f"🎁 This customer has a complaint credit: **PKR {credit['amount_pkr']:,}** "
+                        f"({credit['complaint_no']}, approved by {credit['approved_by']}, valid until {credit['valid_until']}).")
+                st.button("Apply the credit to this bill", key=f"{no}_credit_{credit['_id']}", on_click=bill_credit,
+                          args=(no, credit["_id"]))
         if bill["status"] == bil.UNPAID and not bill.get("payments"):
             with st.expander("Discount" + (f" (now {bill['discount']['amount']:,})" if bill.get("discount") else "")):
                 k = f"{no}_disc"
@@ -2046,6 +2063,82 @@ def view_chat_history(db, branch_id, now) -> None:
         st.caption(f"Orders from this chat: {', '.join(chat['orders'])}")
 
 
+# ---------------------------------------------------------------- complaints (app/complaints.py)
+def complaint_note(no: str) -> None:
+    ss = st.session_state
+    try:
+        cmp.add_note(ss.db, no, ss.get(f"cmp_note_{no}"), by=_staff())
+        ss[f"cmp_note_{no}"] = ""
+        flash("success", "Note added.")
+    except cmp.ComplaintError as exc:
+        flash("error", str(exc))
+
+
+def complaint_resolve(no: str) -> None:
+    ss, k = st.session_state, f"cmp_{no}"
+    credit = ss.get(f"{k}_credit") or 0
+    try:
+        c = cmp.resolve(ss.db, no, message=ss.get(f"{k}_msg"), credit_pkr=credit,
+                        approver=_approval(k, "discounts.approve") if credit else None, by=_staff())
+        flash("success", f"{no} resolved" + (f" with a credit of PKR {c['resolution']['credit_pkr']:,} on the next order."
+                                            if c["resolution"].get("credit_pkr") else "."))
+    except (cmp.ComplaintError, ApprovalError) as exc:
+        flash("error", str(exc))
+
+
+def view_complaints(db, branch_id, now) -> None:
+    st.caption("Problems customers reported from the app or the chat. Add notes while you look into it; resolve with a "
+               "message the customer sees on their order. A credit (discount on their NEXT order) needs a manager and is "
+               "applied on the Bills screen when that customer pays next.")
+    show = st.radio("Show", ["Open", "Resolved", "All"], horizontal=True, key="cmp_show")
+    statuses = {"Open": [cmp.OPEN, cmp.IN_PROGRESS], "Resolved": [cmp.RESOLVED], "All": None}[show]
+    found = cmp.list_complaints(db, branch_id=branch_id, statuses=statuses)
+    if not found:
+        st.info("No complaints here.")
+    else:
+        st.dataframe([{"Complaint": c["complaint_no"], "Order": c["order_no"], "What": cmp.KINDS.get(c["kind"], c["kind"]),
+                       "Status": cmp.STATUS_LABELS[c["status"]], "Customer": (c.get("customer") or {}).get("name"),
+                       "Received": c["created_at"][:16].replace("T", " "),
+                       "Waiting (h)": round((now - datetime.fromisoformat(c["created_at"])).total_seconds() / 3600, 1)
+                       if c["status"] != cmp.RESOLVED else None} for c in found], hide_index=True)
+        labels = {c["complaint_no"]: f"{c['complaint_no']} · {c['order_no']} · {cmp.KINDS.get(c['kind'])}" for c in found}
+        no = st.selectbox("Complaint", list(labels), format_func=labels.get, key="cmp_pick")
+        c = cmp.get(db, no)
+        with st.container(border=True):
+            st.markdown(f"**{cmp.KINDS.get(c['kind'])}** · {cmp.STATUS_LABELS[c['status']]} · from the {c['source']}")
+            st.markdown(f"> {c['text']}")
+            try:
+                order = svc.get_order(db, c["order_no"])
+                st.caption(f"{order['order_no']} · {svc.ORDER_TYPE_LABELS[order['order_type']]} · {order['status']} · "
+                           f"PKR {order['total_pkr']:,} · " + ", ".join(f"{ln['qty']} × {ln['item_name']}"
+                                                                        for ln in order["lines"]))
+            except svc.OrderError:
+                st.caption(c["order_no"])
+            for n in c.get("notes") or []:
+                st.markdown(f"📝 {n['at'][11:16]} **{n['by']}**: {n['text']}")
+            if c["status"] == cmp.RESOLVED:
+                r = c["resolution"]
+                st.success(f"Resolved by {r['by']}: {r['message']}" + (f" · credit PKR {r['credit_pkr']:,} until "
+                                                                       f"{r['credit_until']}" if r.get("credit_pkr") else ""))
+            else:
+                st.text_input("Note (staff only)", key=f"cmp_note_{no}", max_chars=500)
+                st.button("Add note", key=f"cmp_note_go_{no}", on_click=complaint_note, args=(no,))
+                st.markdown("**Resolve**")
+                k = f"cmp_{no}"
+                st.text_area("Message to the customer", key=f"{k}_msg", max_chars=400,
+                             placeholder="Maazrat! Rider ko samjha diya gaya hai. Agle order par Rs 300 off.")
+                st.number_input("Credit on the next order (PKR, 0 = none)", min_value=0,
+                                max_value=int(config.COMPLAINT_MAX_CREDIT_PKR), step=50, key=f"{k}_credit")
+                if st.session_state.get(f"{k}_credit"):
+                    approval_fields(k, "discounts.approve")
+                st.button("✅ Resolve", key=f"{k}_go", on_click=complaint_resolve, args=(no,), type="primary")
+    since = (now - timedelta(days=7)).isoformat()
+    week = cmp.counts(db, branch_id, since)
+    if week:
+        st.markdown("#### Last 7 days")
+        st.bar_chart(week, horizontal=True)
+
+
 # ---------------------------------------------------------------- my PIN
 def change_my_pin() -> None:
     ss = st.session_state
@@ -2082,9 +2175,10 @@ def alerts(db, branch_id) -> None:
     watch = alert_watch()
     bookings = allowed("reservations.manage") or allowed("floor.manage")
     chats = allowed("chats.reply") and config.LIVE_CHAT_ENABLED
-    if not watch and not bookings and not chats:
+    if not watch and not bookings and not chats and not allowed("complaints.manage"):
         return
-    events = live.check(db, memory, watch=watch, bookings=bookings, chats=chats)
+    events = live.check(db, memory, watch=watch, bookings=bookings, chats=chats,
+                        complaints=allowed("complaints.manage"))
     left, right = st.columns([3, 2], vertical_alignment="center")
     sound_on = left.toggle("🔔 Sound alerts", value=config.STAFF_ALERT_SOUND, key="alert_sound",
                            help="A ding-dong for every new order, a soft tone for new bookings. Keep this screen open.")
@@ -2189,7 +2283,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Opening hours": view_hours, "Deals": view_deals,
-                       "Live chats": view_live_chats, "Chat history": view_chat_history,
+                       "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints,
                        "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 

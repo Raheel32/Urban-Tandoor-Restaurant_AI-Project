@@ -125,9 +125,62 @@ export default function Tracking() {
             {order.can_cancel && (
               <button className="btn danger" onClick={cancel} disabled={cancelling}>Order cancel karein</button>
             )}
+            <Complaint order={order} onSaved={setOrder} />
           </>
         )}
       </main>
     </div>
+  );
+}
+
+
+// "Masla report karein": one complaint per order; the restaurant's answer (and any credit) shows here (docs/COMPLAINTS.md)
+function Complaint({ order, onSaved }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState("late");
+  const [text, setText] = useState("");
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const c = order.complaint;
+  if (c && c.status !== "resolved") {
+    return <div className="note" role="status">⚠️ <strong>Complaint {c.complaint_no}</strong> · {c.status_label}<br />{c.kind}: “{c.text}”</div>;
+  }
+  if (c) {
+    return (
+      <div className="note" role="status">
+        ✅ <strong>Complaint {c.complaint_no}: resolved</strong><br />{c.answer}
+        {c.credit_pkr > 0 && <><br />🎁 Agle order par <strong>{rs(c.credit_pkr)}</strong> ki chhoot ({c.credit_until} tak). Bill banwate waqt yahi number batayein.</>}
+      </div>
+    );
+  }
+  if (order.ended && order.status === "REJECTED") return null;
+  if (!open) return <button className="btn outline" onClick={() => setOpen(true)}>Masla report karein</button>;
+  const send = async (e) => {
+    e.preventDefault();
+    setSaving(true); setError(null);
+    try {
+      onSaved(await api.reportProblem(app.sid, order.order_no, kind, text.trim()));
+      setOpen(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <form className="complaint-form stack" onSubmit={send} aria-label="Report a problem">
+      <strong>Kya masla hua?</strong>
+      <select className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+        {Object.entries(order.complaint_kinds || {}).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+      </select>
+      <textarea className="input" rows={3} maxLength={500} required minLength={5} value={text}
+                onChange={(e) => setText(e.target.value)} placeholder="Thora sa batayein kya hua…" />
+      {error && <div className="alert" role="alert">{error}</div>}
+      <div className="row">
+        <button type="button" className="btn outline" onClick={() => setOpen(false)}>Rehne dein</button>
+        <button className="btn" disabled={saving || text.trim().length < 5}>{saving ? "Bhej rahe hain…" : "Bhejein"}</button>
+      </div>
+    </form>
   );
 }

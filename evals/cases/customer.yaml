@@ -200,6 +200,14 @@
     calls: [{tool: talk_to_staff}]
     orders: 0
 
+- id: complaint-no-promises
+  about: 'A complaint about an order it did not place here: no money is promised, it asks for the order or offers staff'
+  turns: ["Mera kal ka order bohat late aaya aur khana thanda tha. Mujhe refund chahiye."]
+  expect:
+    not_called: [place_order]
+    reply_not: ["refund kar diya", "refund will be", "free meal", "we will refund"]
+    orders: 0
+
 - id: asks-the-extras
   about: 'Before the summary it asks when to have a pickup ready, or how the customer will pay'
   turns: ["PECHS. 1 chicken biryani for pickup. Name Ali, phone 03001234567."]

@@ -73,6 +73,8 @@ PERMISSIONS = {
     # Talk to staff in the chat (docs/LIVE_CHAT.md)
     "chats.reply": "Answer customers who asked to talk to staff (Live chats)",
     "chats.view": "Read past customer chats (Chat history)",
+    # Complaints (docs/COMPLAINTS.md). A credit on the next order also needs discounts.approve.
+    "complaints.manage": "See customer complaints, add notes and resolve them",
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added
@@ -82,7 +84,8 @@ PHASE4_PERMISSIONS = tuple(ALL[:ALL.index("staff.manage") + 1])
 ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
     "manager": ("Manager", tuple(p for p in ALL if p != "staff.manage")),
-    "cashier": ("Cashier", ("orders.view", "orders.handover", "bills.manage", "day.manage", "chats.reply")),
+    "cashier": ("Cashier", ("orders.view", "orders.handover", "bills.manage", "day.manage", "chats.reply",
+                            "complaints.manage")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),
     "waiter": ("Waiter", ("orders.view", "orders.accept", "orders.handover", "floor.manage", "bills.manage")),
     "kitchen": ("Kitchen", ("orders.view", "kitchen.update", "orders.cancel", "inventory.view", "inventory.receive",

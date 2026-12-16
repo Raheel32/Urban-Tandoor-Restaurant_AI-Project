@@ -76,6 +76,10 @@ STAFF_ALERT_REPEAT_SECONDS = int(os.getenv("STAFF_ALERT_REPEAT_SECONDS", "120"))
 LIVE_CHAT_ENABLED = os.getenv("LIVE_CHAT_ENABLED", "true").lower() in ("1", "true", "yes")
 LIVE_CHAT_WAIT_MINUTES = float(os.getenv("LIVE_CHAT_WAIT_MINUTES", "5"))    # nobody answers -> sorry + phone, bot again
 LIVE_CHAT_IDLE_MINUTES = float(os.getenv("LIVE_CHAT_IDLE_MINUTES", "10"))   # no message either way -> back to the bot
+# complaints (docs/COMPLAINTS.md)
+COMPLAINT_DAYS = int(os.getenv("COMPLAINT_DAYS", "7"))                       # how long after an order a complaint can be made
+COMPLAINT_CREDIT_DAYS = int(os.getenv("COMPLAINT_CREDIT_DAYS", "30"))        # a credit on the next order is valid this long
+COMPLAINT_MAX_CREDIT_PKR = float(os.getenv("COMPLAINT_MAX_CREDIT_PKR", "2000"))  # the largest credit a manager can give
 RES_STAY_CHOICES = tuple(int(x) for x in os.getenv("RES_STAY_CHOICES", "60,90,120").split(","))  # a guest may choose
 RES_GAP_MINUTES = int(os.getenv("RES_GAP_MINUTES", "15"))                  # cleaning time after each booking
 RES_GRACE_MINUTES = int(os.getenv("RES_GRACE_MINUTES", "15"))              # late by more than this = no-show
