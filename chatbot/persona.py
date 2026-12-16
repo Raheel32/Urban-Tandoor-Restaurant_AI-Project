@@ -33,7 +33,7 @@ def greeting() -> str:
     else:
         ordering = "and " + ordering
     return (f"Assalam o Alaikum. I am the {name()} of Urban Tandoor & Grill. I can help with our dishes, ingredients, prices, "
-            f"deals and opening hours, {ordering}. English or Roman Urdu is welcome.")
+            f"deals and opening hours, {ordering}. English, Roman Urdu or اردو is welcome.")
 
 
 EXAMPLES = ["Show me the menu", "What is the price of chicken biryani?", "Chicken biryani mein kya kya hota hai?",

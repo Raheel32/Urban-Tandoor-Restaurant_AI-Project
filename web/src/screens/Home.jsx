@@ -161,6 +161,12 @@ function LiveBar() {
 // The masked number is set aside first (even when the AI writes it in bold), then put back unchanged.
 const BOLD = /(\*\*[^*\s](?:[^*]*[^*\s])?\*\*)/g;
 const MASKED = /\+92 3\*\* \*\*\* \d{4}/g;
+// Urdu script reads right to left, in a Nastaliq font (docs/URDU.md)
+const URDU = /[\u0600-\u06ff]/g;
+function rtl(text) {
+  return (String(text || "").match(URDU) || []).length >= 3 ? { dir: "rtl", lang: "ur", "data-urdu": "" } : {};
+}
+
 function Rich({ text }) {
   const kept = [];
   const safe = String(text || "").replace(MASKED, (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
@@ -177,9 +183,9 @@ const STATES = {
 
 function Message({ m }) {
   const app = useApp();
-  if (m.role === "user") return <div className="msg user">{m.text}</div>;
+  if (m.role === "user") return <div className="msg user" {...rtl(m.text)}>{m.text}</div>;
   if (m.role === "staff") {
-    return <div className="msg bot staff"><span className="who">👤 {m.name || "Staff"} · Urban Tandoor</span>{m.text}</div>;
+    return <div className="msg bot staff" {...rtl(m.text)}><span className="who">👤 {m.name || "Staff"} · Urban Tandoor</span>{m.text}</div>;
   }
   if (m.state || m.error) {
     const st = STATES[m.state || "error"];
@@ -196,7 +202,7 @@ function Message({ m }) {
   }
   return (
     <>
-      <div className="msg bot"><Rich text={m.text} /></div>
+      <div className="msg bot" {...rtl(m.text)}><Rich text={m.text} /></div>
       {m.card?.kind === "menu" && <MenuCard category={m.card.category} />}
       {m.card?.kind === "review" && <ReviewCard card={m.card} />}
       {m.card?.kind === "order" && <OrderCard card={m.card} onTrack={() => app.go(`/order/${m.card.order_no}`)} />}
@@ -300,7 +306,7 @@ function Composer() {
   return (
     <form className="composer" onSubmit={submit}>
       <label htmlFor="msg" className="sr-only">Message</label>
-      <input id="msg" value={text} onChange={(e) => setText(e.target.value)} maxLength={max} autoComplete="off"
+      <input id="msg" dir="auto" value={text} onChange={(e) => setText(e.target.value)} maxLength={max} autoComplete="off"
              placeholder={out ? "Is chat ke messages khatam" : "Apna message likhein…"} disabled={out} enterKeyHint="send" />
       <button className="send" aria-label="Send" disabled={!text.trim() || app.sending || out}>
         {app.sending ? <Clock /> : <Send />}

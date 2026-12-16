@@ -12,6 +12,7 @@
   "dependencies": {
     "@fontsource/fraunces": "5.2.9",
     "@fontsource/manrope": "5.2.8",
+    "@fontsource/noto-nastaliq-urdu": "5.3.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

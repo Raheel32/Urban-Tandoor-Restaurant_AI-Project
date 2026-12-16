@@ -8,7 +8,8 @@ review_booking runs, the date, the time, the number of guests (and a chosen tabl
 guest's own recent messages. If one is not, the tool refuses and tells the AI which question to ask.
 
 It understands English and Roman Urdu: numbers as digits or words ("4", "four", "chaar"), hours ("8 baje", "8pm", "20:00"),
-days ("aaj", "kal", "tomorrow", "Monday", "peer", "14 December"), and lengths ("90 min", "dedh ghanta", "2 hours").
+days ("aaj", "kal", "tomorrow", "Monday", "peer", "14 December"), and lengths ("90 min", "dedh ghanta", "2 hours"),
+also in Urdu script ("کل رات آٹھ بجے", "چار لوگ", "ڈیڑھ گھنٹہ") and with Urdu digits (۸ بجے).
 It errs on the side of asking: a guest who has not said it is asked, which costs one message, never a wrong booking.
 """
 import re
@@ -36,6 +37,20 @@ PARTY_WORDS = {                     # only in the "how many guests" sense
         "me and my husband", "do jane"],
 }
 TIME_WORDS = {1: ["ek"], 2: ["do"]}  # "ek baje", "do baje" (only used next to an hour word, see said_time)
+
+# The same words in Urdu script (docs/URDU.md). "ایک" and "دو" also mean "a" and "give", so like "ek" / "do" they count
+# only as "how many guests" or next to "بجے" / an hour word.
+NUMBER_WORDS_UR = {3: ["تین"], 4: ["چار"], 5: ["پانچ"], 6: ["چھ", "چھے"], 7: ["سات"], 8: ["آٹھ"], 9: ["نو"],
+                   10: ["دس"], 11: ["گیارہ"], 12: ["بارہ"]}
+PARTY_WORDS_UR = {1: ["اکیلا", "اکیلی", "صرف میں"], 2: ["دو لوگ", "دو لوگوں", "دو افراد", "دو بندے", "ہم دونوں"]}
+TIME_WORDS_UR = {1: ["ایک"], 2: ["دو"]}
+WEEKDAYS_UR = [["پیر", "سوموار"], ["منگل"], ["بدھ"], ["جمعرات"], ["جمعہ", "جمعے"], ["ہفتہ", "ہفتے"], ["اتوار"]]
+TODAY_WORDS_UR = ["آج", "ابھی", "آج رات", "آج شام"]
+TOMORROW_WORDS_UR = ["کل"]
+DAY_AFTER_WORDS_UR = ["پرسوں"]
+HOUR_WORDS_UR = ["گھنٹہ", "گھنٹے", "گھنٹا"]
+OCLOCK_UR = "بجے"
+URDU_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 WEEKDAYS = [  # Monday = 0
     ["monday", "mon", "peer", "pir", "somwar", "somvar"],
     ["tuesday", "tue", "tues", "mangal", "mangalwar"],
@@ -46,14 +61,24 @@ WEEKDAYS = [  # Monday = 0
     ["sunday", "sun", "itwar", "itwaar", "itvaar", "itwar"],
 ]
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-TODAY_WORDS = ["today", "tonight", "aaj", "aj", "abhi", "this evening", "is shaam", "aaj raat", "aaj shaam"]
-TOMORROW_WORDS = ["tomorrow", "tmrw", "tmr", "kal", "kl"]
-DAY_AFTER_WORDS = ["day after tomorrow", "parson", "parso", "parsoon"]
-HOUR_WORDS = ["hour", "hours", "hr", "hrs", "ghanta", "ghante", "ghantay", "gante"]
+TODAY_WORDS = ["today", "tonight", "aaj", "aj", "abhi", "this evening", "is shaam", "aaj raat", "aaj shaam"] + TODAY_WORDS_UR
+TOMORROW_WORDS = ["tomorrow", "tmrw", "tmr", "kal", "kl"] + TOMORROW_WORDS_UR
+DAY_AFTER_WORDS = ["day after tomorrow", "parson", "parso", "parsoon"] + DAY_AFTER_WORDS_UR
+HOUR_WORDS = ["hour", "hours", "hr", "hrs", "ghanta", "ghante", "ghantay", "gante"] + HOUR_WORDS_UR
+for _n, _w in NUMBER_WORDS_UR.items():
+    NUMBER_WORDS.setdefault(_n, []).extend(_w)
+for _n, _w in PARTY_WORDS_UR.items():
+    PARTY_WORDS.setdefault(_n, []).extend(_w)
+for _n, _w in TIME_WORDS_UR.items():
+    TIME_WORDS.setdefault(_n, []).extend(_w)
+for _i, _w in enumerate(WEEKDAYS_UR):
+    WEEKDAYS[_i] = WEEKDAYS[_i] + _w
 
 
 def _words(text: str) -> str:
-    return " " + re.sub(r"[^a-z0-9:.]+", " ", (text or "").lower()) + " "
+    """Lower case, Urdu digits as 0-9, and only letters (English or Urdu), digits, ':' and '.' kept."""
+    plain = re.sub(r"[\u060c\u061b\u061f\u06d4]", " ", (text or "").lower().translate(URDU_DIGITS))   # ، ؛ ؟ ۔
+    return " " + re.sub(r"[^a-z0-9:.\u0600-\u06ff]+", " ", plain) + " "
 
 
 def _has_word(text: str, word: str) -> bool:
@@ -80,7 +105,7 @@ def said_time(text: str, hhmm: str) -> bool:
     candidates = {hour, hour - 12 if hour > 12 else hour, 12 if hour in (0, 12) else hour}
     if any(_has_number(t, h) for h in candidates if h > 0):
         return True
-    if any(f" {w} baje " in t or f" {w} bje " in t for h in candidates for w in TIME_WORDS.get(h, [])):
+    if any(f" {w} {o} " in t for o in ("baje", "bje", OCLOCK_UR) for h in candidates for w in TIME_WORDS.get(h, [])):
         return True
     return (hour == 0 and _has_word(t, "midnight")) or (hour == 12 and _has_word(t, "noon"))
 
@@ -111,12 +136,12 @@ def said_stay(text: str, minutes: int) -> bool:
     if _has_number(t, int(minutes)):
         return True
     has_hours = any(_has_word(t, w) for w in HOUR_WORDS)
-    if minutes == 60 and any(f" {w} {h} " in t for w in ("ek", "one", "1") for h in HOUR_WORDS):
+    if minutes == 60 and any(f" {w} {h} " in t for w in ("ek", "one", "1", "ایک") for h in HOUR_WORDS):
         return True
-    if minutes == 120 and any(f" {w} {h} " in t for w in ("do", "two", "2") for h in HOUR_WORDS):
+    if minutes == 120 and any(f" {w} {h} " in t for w in ("do", "two", "2", "دو") for h in HOUR_WORDS):
         return True
     if minutes == 90:
-        return "dedh" in t or ("1.5" in t and has_hours) or ("one and a half" in t)
+        return "dedh" in t or "ڈیڑھ" in t or ("1.5" in t and has_hours) or ("one and a half" in t)
     if minutes % 60 == 0 and has_hours:
         return _has_number(t, minutes // 60)
     return False

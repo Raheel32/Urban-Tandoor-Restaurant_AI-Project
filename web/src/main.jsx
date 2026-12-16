@@ -9,6 +9,7 @@ import "@fontsource/manrope/latin-600.css";
 import "@fontsource/manrope/latin-700.css";
 import "@fontsource/manrope/latin-800.css";
 import "@fontsource/fraunces/latin-700.css";
+import "@fontsource/noto-nastaliq-urdu/arabic-400.css";  // Urdu script; loaded only when Urdu text is on the screen
 import "./styles.css";
 
 createRoot(document.getElementById("root")).render(

@@ -276,11 +276,14 @@ class ChatService:
         except Exception:                                # a suggestion must never break the chat
             log.exception("deal hint failed")
             hint = None
-        return {"deal_hint": hint, "quick_replies": suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
-                                                       branch_id=cart.branch_id, card=card, upsell_offer=offer,
-                                                       has_orders=bool(ctx.agent.toolbox.orders), choices=choices,
-                                                       booking_review=reviewed, booking_talk=booking_talk),
-                "upsell": offer}
+        replies = suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
+                                        branch_id=cart.branch_id, card=card, upsell_offer=offer,
+                                        has_orders=bool(ctx.agent.toolbox.orders), choices=choices,
+                                        booking_review=reviewed, booking_talk=booking_talk)
+        last = user_text or next((m["content"] for m in reversed(ctx.agent.transcript) if m["role"] == "user"), "")
+        if suggest.is_urdu(last):                       # an Urdu-script chat: Urdu-script buttons (docs/URDU.md)
+            replies = suggest.in_urdu(replies)
+        return {"deal_hint": hint, "quick_replies": replies, "urdu": suggest.is_urdu(last), "upsell": offer}
 
     def _offer(self, ctx: Ctx) -> dict | None:
         try:
