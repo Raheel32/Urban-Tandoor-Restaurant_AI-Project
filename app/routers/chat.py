@@ -28,6 +28,7 @@ import re
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 from pymongo.database import Database
 
 from .. import abuse, config, customers
@@ -240,6 +241,25 @@ def cart_branch(sid: str, body: BranchIn, svc: ChatService = Depends(service),
 def cart_add(sid: str, body: AddIn, svc: ChatService = Depends(service),
              account: dict | None = Depends(current_customer)):
     return run(svc.add, sid, body.menu_id, body.quantity, body.variant_id, body.addon_ids, body.notes, account=account)
+
+
+@router.post("/{sid}/voice", summary="A voice note (logged in): its words come back to check; nothing is sent or saved",
+             openapi_extra={"requestBody": {"required": True, "content": {"audio/webm": {"schema": {"type": "string",
+                                                                                               "format": "binary"}}}}})
+async def voice_note(sid: str, request: Request, svc: ChatService = Depends(service),
+                     account: dict = Depends(need_customer),
+                     x_voice_seconds: float | None = Header(None, description="How long the recording is (the app's timer)")):
+    """The raw recording is the request body (Content-Type audio/webm, audio/ogg or audio/mp4). docs/VOICE.md"""
+    limit = config.VOICE_MAX_KB * 1024
+    if int(request.headers.get("content-length") or 0) > limit:
+        raise HTTPException(413, f"The voice note is too long. Please keep it under {config.VOICE_MAX_SECONDS} seconds.")
+    audio = bytearray()
+    async for chunk in request.stream():                # read at most the limit, never a huge upload into memory
+        audio += chunk
+        if len(audio) > limit:
+            raise HTTPException(413, f"The voice note is too long. Please keep it under {config.VOICE_MAX_SECONDS} seconds.")
+    return await run_in_threadpool(run, svc.voice_note, sid, bytes(audio), request.headers.get("content-type"),
+                                   seconds=x_voice_seconds, account=account)
 
 
 @router.post("/{sid}/orders/{order_no}/complaint", summary="Report a problem with one of this customer's orders")

@@ -30,12 +30,13 @@ from app import deals as deal_service
 from app import orders as order_service
 from app.common import find_branch
 from app.embeddings import get_embedder
-from . import cards, persona, suggest
+from . import cards, persona, suggest, voice
 from .agent import ChatAgent
 from .cart import CartError
 from .catalog import Catalog
 from .clock import now_pkt
 from .imagestore import ImageStore
+from .llm import LLMError
 from .sessions import SessionStore, clean_session_id, new_session_id
 
 log = logging.getLogger(__name__)
@@ -496,6 +497,26 @@ class ChatService:
             raise ChatError("That order was not placed from this chat or your account.", 404)
         return self.order_view(order_service.get_order(self.db, number))
 
+    def voice_note(self, sid, audio: bytes, content_type: str | None, *, seconds: float | None = None,
+                   account: dict | None = None) -> dict:
+        """A voice note -> its words, for the customer to check before sending (chatbot/voice.py). Nothing is saved:
+        not the recording, not the text (the text only enters the chat when the customer presses Send)."""
+        if account is None:
+            raise ChatError("Please log in to send voice notes.", 401)
+        ctx = self.open(sid, account)                    # the chat must exist (and be this customer's)
+        try:
+            mime = voice.check(audio, content_type, seconds)
+            voice.take_try(self.db, account["_id"], now_fn=self.now_fn)
+            if self.llm is None or not hasattr(self.llm, "transcribe"):
+                raise voice.VoiceError("Voice notes are not available right now. Please type your message.", 503)
+            text = voice.transcribe(self.llm, audio, mime)
+        except voice.VoiceError as exc:
+            raise ChatError(str(exc), exc.status)
+        except LLMError as exc:
+            raise ChatError(str(exc), 503)
+        log.info("voice note from chat %s: %d bytes -> %d characters", ctx.sid[:6], len(audio), len(text))
+        return {"text": text, "urdu": suggest.is_urdu(text)}
+
     def report_problem(self, sid, order_no: str, kind: str, text: str, account: dict | None = None) -> dict:
         """The customer reports a problem with one of THEIR orders (app/complaints.py). Staff are alerted."""
         ctx = self.open(sid, account)
@@ -620,4 +641,6 @@ def public_settings() -> dict:
             "pin_digits": [config.CUSTOMER_PIN_MIN, config.CUSTOMER_PIN_MAX],
             "remember_days": config.CUSTOMER_REMEMBER_DAYS, "max_addresses": config.CUSTOMER_MAX_ADDRESSES,
             "chat_ttl_hours": config.CHAT_SESSION_TTL_HOURS, "max_message_chars": config.CHAT_MAX_INPUT_CHARS,
-            "restaurant_phone": config.RESTAURANT_PHONE or None}
+            "restaurant_phone": config.RESTAURANT_PHONE or None,
+            "voice": {"enabled": config.VOICE_ENABLED, "max_seconds": config.VOICE_MAX_SECONDS,
+                      "max_kb": config.VOICE_MAX_KB, "logged_in_only": True}}

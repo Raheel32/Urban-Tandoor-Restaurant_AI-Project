@@ -80,6 +80,13 @@ LIVE_CHAT_IDLE_MINUTES = float(os.getenv("LIVE_CHAT_IDLE_MINUTES", "10"))   # no
 COMPLAINT_DAYS = int(os.getenv("COMPLAINT_DAYS", "7"))                       # how long after an order a complaint can be made
 COMPLAINT_CREDIT_DAYS = int(os.getenv("COMPLAINT_CREDIT_DAYS", "30"))        # a credit on the next order is valid this long
 COMPLAINT_MAX_CREDIT_PKR = float(os.getenv("COMPLAINT_MAX_CREDIT_PKR", "2000"))  # the largest credit a manager can give
+# voice notes in the app (docs/VOICE.md) - logged-in customers only; the audio is never stored
+VOICE_ENABLED = os.getenv("VOICE_ENABLED", "true").lower() in ("1", "true", "yes")
+VOICE_MAX_SECONDS = int(os.getenv("VOICE_MAX_SECONDS", "60"))                # the app stops recording here
+VOICE_MAX_KB = int(os.getenv("VOICE_MAX_KB", "1500"))                        # a bigger file is refused (60 s is ~250-500 KB)
+VOICE_PER_HOUR = int(os.getenv("VOICE_PER_HOUR", "20"))                      # voice notes per customer per hour
+VOICE_URDU_AS = "urdu" if os.getenv("VOICE_URDU_AS", "roman").strip().lower() == "urdu" else "roman"  # spoken Urdu written as
+GEMINI_VOICE_MODEL = os.getenv("GEMINI_VOICE_MODEL", "").strip() or GEMINI_CHAT_MODEL   # empty = the chat model
 # printing on a thermal receipt printer (docs/PRINTING.md)
 PRINT_PAPER_MM = 58 if os.getenv("PRINT_PAPER_MM", "80").strip() == "58" else 80   # 80 (default) or 58 mm paper
 RES_STAY_CHOICES = tuple(int(x) for x in os.getenv("RES_STAY_CHOICES", "60,90,120").split(","))  # a guest may choose

@@ -97,11 +97,7 @@ Plain rules, **no AI call** (free and instant):
 |---|---|
 | `send` | send `value` as a chat message (e.g. "Haan, place karo" after an order summary) |
 | `add` | `POST /chat/{sid}/cart/add` with `value` as the dish: **no AI call** |
-| `branch` | `POST /chat/{sid}/orders/{no}/complaint` | `{"kind", "text"}` | report a problem ([COMPLAINTS.md](COMPLAINTS.md)); the order view shows `complaint` |
-| `POST /chat/{sid}/staff` | `{"reason"?}` | talk to a real person ([LIVE_CHAT.md](LIVE_CHAT.md)); poll `GET /chat/{sid}/live` |
-| `POST /chat/{sid}/cart/deal` | `{"deal_id", "quantity"?, "choices"?}` | a deal as one cart line (its parts in `includes`) |
-| `POST /chat/{sid}/cart/deal/switch` | `{"deal_id"}` | the dishes in the cart become that cheaper deal (`suggestions.deal_hint`) |
-| `POST /chat/{sid}/cart/branch` |
+| `branch` | `POST /chat/{sid}/cart/branch` |
 | `menu` | open the picture menu |
 | `checkout` | open the Checkout screen |
 | `track` | open the tracking screen for order `value` |
@@ -138,6 +134,8 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 | `POST /chat/{sid}/message` | `{"text"}` | **the only call that uses Gemini**; counts toward the message limits |
 | `POST /chat/{sid}/cart/branch` | `{"branch": "PECHS", "move"?: true}` | `move`: the cart has dishes; add them again at that branch |
 | `POST /chat/{sid}/cart/add` | `{"menu_id", "quantity", "variant_id"?, "addon_ids"?, "notes"?}` | returns the upsell |
+| `POST /chat/{sid}/cart/deal` | `{"deal_id", "quantity"?, "choices"?}` | a deal as one cart line (its parts in `includes`) ([DEALS.md](DEALS.md)) |
+| `POST /chat/{sid}/cart/deal/switch` | `{"deal_id"}` | the dishes in the cart become that cheaper deal (`suggestions.deal_hint`) |
 | `POST /chat/{sid}/cart/set` | `{"line_id": "L1", "quantity": 3}` | the – / + buttons; 0 removes the line |
 | `DELETE /chat/{sid}/cart` | | empties the cart, keeps the branch |
 | `POST /chat/{sid}/reorder` | `{"order_no"}` | "Dobara"; logged in; today's prices and stock apply |
@@ -146,6 +144,9 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 | `GET /chat/{sid}/orders/{order_no}` | | live status + `steps` for the tracking screen; poll every `poll_seconds` (15) |
 | `GET /chat/{sid}/orders/{order_no}/receipt` | | the bill as a receipt (see below) |
 | `POST /chat/{sid}/orders/{order_no}/cancel` | | only while the order still waits for the restaurant |
+| `POST /chat/{sid}/orders/{order_no}/complaint` | `{"kind", "text"}` | report a problem ([COMPLAINTS.md](COMPLAINTS.md)); the order view shows `complaint` |
+| `POST /chat/{sid}/staff` | `{"reason"?}` | talk to a real person ([LIVE_CHAT.md](LIVE_CHAT.md)); poll `GET /chat/{sid}/live` |
+| `POST /chat/{sid}/voice` | the recording itself (`Content-Type: audio/webm`, `audio/ogg` or `audio/mp4`; header `X-Voice-Seconds`) | **logged in only**; returns `{"text", "urdu"}` to check before sending; nothing is saved ([VOICE.md](VOICE.md)) |
 | `DELETE /chat/{sid}` | | deletes the saved chat |
 
 Logged in? Add the header `Authorization: Bearer <token>`. Then name, phone and saved addresses are filled in, the
