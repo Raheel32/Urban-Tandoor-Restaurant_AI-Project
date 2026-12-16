@@ -89,7 +89,9 @@ Plain rules, **no AI call** (free and instant):
 
 - After something is added, the app gets **one** suggestion: a **drink** if the cart has food but no drink, otherwise a
   **dessert**. It must be orderable at that branch right now, cost at least `UPSELL_MIN_PKR` (200, so never water or tea),
-  and be that branch's best seller of the last 30 days. Before there are sales, the cheapest one is picked.
+  and be the one people order **together** with what is in the cart ("goes well with", [PAIRINGS.md](PAIRINGS.md));
+  without enough order history, that branch's best seller of the last 30 days. Before there are sales, the cheapest one.
+  The suggestion carries `reason`: `goes_with` or `best_seller`.
 - **At most one drink and one dessert suggestion per chat**, so "Nahi shukriya" is respected.
 - Quick-reply buttons come with every answer. Each one tells the app what to do when tapped:
 

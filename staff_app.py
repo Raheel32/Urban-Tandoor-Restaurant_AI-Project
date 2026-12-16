@@ -63,6 +63,7 @@ from app import deals as dls                            # noqa: E402
 from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
+from app import pairings as prs                         # noqa: E402
 from app import tickets as tkt                          # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
@@ -78,7 +79,8 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Pickup & delivery": "orders.handover",
          "Floor": "floor.manage", "Reservations": "reservations.manage", "Bills": "bills.manage", "Day Close": "day.manage",
          "Today": "orders.view", "Stock": "inventory.view", "Purchasing": ("purchasing.manage", "inventory.receive"),
-         "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
+         "Stock count": "inventory.count", "Reports": "reports.view", "Pairings": "reports.view",
+         "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
          "Deals": "store.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
          "Complaints": "complaints.manage", "Leads": "leads.view",
@@ -2150,6 +2152,48 @@ def view_complaints(db, branch_id, now) -> None:
         st.bar_chart(week, horizontal=True)
 
 
+# ---------------------------------------------------------------- Pairings: "goes well with" (docs/PAIRINGS.md)
+def pairings_count_again() -> None:
+    ss = st.session_state
+    try:
+        guard("reports.view")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+        return
+    doc = prs.count(ss.db, ss.branch_id)
+    flash("success", f"Counted again: {doc['orders']} orders of the last {doc['days']} days.")
+
+
+def view_pairings(db, branch_id, now) -> None:
+    st.caption("Which dishes customers order TOGETHER at this branch, from real orders. The app uses this for its "
+               "\"Saath mein kuch peene ko?\" / \"Meetha bhi ho jaye?\" suggestion: it offers the drink or dessert people "
+               "most often take with what is already in the cart. Use it for deals too.")
+    doc = prs.get(db, branch_id, refresh=False) or prs.count(db, branch_id)
+    a, b, c = st.columns(3)
+    a.metric("Orders counted", doc["orders"])
+    b.metric("Pairs found", len(doc["pairs"]))
+    c.metric("Counted at", doc["computed_at"][11:16], help=f"{doc['computed_at'][:10]}; counted again every "
+                                                            f"{config.PAIRINGS_REFRESH_HOURS:g} hours by itself")
+    st.button("🔄 Count again now", on_click=pairings_count_again, key="pr_again")
+    if not config.PAIRINGS_ENABLED:
+        st.warning("PAIRINGS_ENABLED is false: the app suggests best sellers, not pairings.")
+    elif not prs.enough_data(doc):
+        st.info(f"Not enough orders yet: {doc['orders']} of the {config.PAIRINGS_MIN_ORDERS} needed in the last "
+                f"{doc['days']} days. Until then the app suggests this branch's best sellers.")
+    rows = prs.report(doc, Catalog(db))
+    if not rows:
+        st.info(f"No dishes were ordered together at least {config.PAIRINGS_MIN_TOGETHER} times yet.")
+        return
+    st.dataframe([{"Dish": r["dish"], "Goes with": r["goes_with"], "Orders together": r["orders_together"],
+                   "% of dish orders": r["share_pct"], "% the other way": r["reverse_pct"]} for r in rows],
+                 hide_index=True)
+    st.caption("Read a row as: of all orders with the Dish, this % also had the Goes-with dish. A pair is used for the "
+               f"suggestion when it was ordered together at least {config.PAIRINGS_MIN_TOGETHER} times and in at least "
+               f"{config.PAIRINGS_MIN_SHARE:.0%} of the orders with the dish.")
+    st.download_button("Download CSV", rpt.to_csv(rows), file_name=f"pairings_{branch_id}_{now:%Y-%m-%d}.csv",
+                       mime="text/csv", key="pr_csv")
+
+
 # ---------------------------------------------------------------- Leads: who agreed to offers (docs/MARKETING.md)
 def leads_downloaded(rows: list, filters: str) -> None:
     """The CSV button was pressed: write it to the activity log (who, when, how many numbers)."""
@@ -2391,7 +2435,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Pickup & delivery": view_handover, "Floor": view_floor,
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
-                       "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
+                       "Reports": view_reports, "Pairings": view_pairings, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Opening hours": view_hours, "Deals": view_deals,
                        "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints,
                        "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
