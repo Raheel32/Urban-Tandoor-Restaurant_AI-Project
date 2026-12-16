@@ -26,16 +26,18 @@ from dataclasses import dataclass, field
 
 from app import abuse, complaints, config, customers, delivery, hours, livechat
 from app import bills as bill_service
+from app import marketing as marketing_consent
 from app import deals as deal_service
 from app import orders as order_service
 from app.common import find_branch
 from app.embeddings import get_embedder
-from . import cards, persona, suggest
+from . import cards, persona, suggest, voice
 from .agent import ChatAgent
 from .cart import CartError
 from .catalog import Catalog
 from .clock import now_pkt
 from .imagestore import ImageStore
+from .llm import LLMError
 from .sessions import SessionStore, clean_session_id, new_session_id
 
 log = logging.getLogger(__name__)
@@ -276,11 +278,14 @@ class ChatService:
         except Exception:                                # a suggestion must never break the chat
             log.exception("deal hint failed")
             hint = None
-        return {"deal_hint": hint, "quick_replies": suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
-                                                       branch_id=cart.branch_id, card=card, upsell_offer=offer,
-                                                       has_orders=bool(ctx.agent.toolbox.orders), choices=choices,
-                                                       booking_review=reviewed, booking_talk=booking_talk),
-                "upsell": offer}
+        replies = suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
+                                        branch_id=cart.branch_id, card=card, upsell_offer=offer,
+                                        has_orders=bool(ctx.agent.toolbox.orders), choices=choices,
+                                        booking_review=reviewed, booking_talk=booking_talk)
+        last = user_text or next((m["content"] for m in reversed(ctx.agent.transcript) if m["role"] == "user"), "")
+        if suggest.is_urdu(last):                       # an Urdu-script chat: Urdu-script buttons (docs/URDU.md)
+            replies = suggest.in_urdu(replies)
+        return {"deal_hint": hint, "quick_replies": replies, "urdu": suggest.is_urdu(last), "upsell": offer}
 
     def _offer(self, ctx: Ctx) -> dict | None:
         try:
@@ -437,7 +442,7 @@ class ChatService:
                 **self.view(ctx), "suggestions": self.suggestions(ctx, card=card)}
 
     def checkout_place(self, sid, token: str, account: dict | None = None, *, new_pin: str | None = None,
-                       remember: bool = False) -> dict:
+                       remember: bool = False, marketing: bool = False) -> dict:
         """The customer confirmed the summary: send the order. Optionally make an account with `new_pin` (first order)."""
         ctx = self.open(sid, account)
         box = ctx.agent.toolbox
@@ -452,6 +457,9 @@ class ChatService:
         card = {"kind": "order", "order_no": order["order_no"]}
         ctx.agent.record_exchange("Haan, place karo", f"Order {order['order_no']} is placed. "
                                                       f"{order_service.status_label(order)}.", card)
+        if marketing and order["customer"].get("phone"):   # the customer ticked "Send me offers" (docs/MARKETING.md)
+            marketing_consent.set_consent(self.db, order["customer"]["phone"], True, source="checkout",
+                                          name=order["customer"].get("name"), now_fn=self.now_fn)
         login = None
         if new_pin and not account:
             login = self._account_from_order(order, new_pin, remember)
@@ -492,6 +500,26 @@ class ChatService:
         if number not in self._own_orders(ctx, number):
             raise ChatError("That order was not placed from this chat or your account.", 404)
         return self.order_view(order_service.get_order(self.db, number))
+
+    def voice_note(self, sid, audio: bytes, content_type: str | None, *, seconds: float | None = None,
+                   account: dict | None = None) -> dict:
+        """A voice note -> its words, for the customer to check before sending (chatbot/voice.py). Nothing is saved:
+        not the recording, not the text (the text only enters the chat when the customer presses Send)."""
+        if account is None:
+            raise ChatError("Please log in to send voice notes.", 401)
+        ctx = self.open(sid, account)                    # the chat must exist (and be this customer's)
+        try:
+            mime = voice.check(audio, content_type, seconds)
+            voice.take_try(self.db, account["_id"], now_fn=self.now_fn)
+            if self.llm is None or not hasattr(self.llm, "transcribe"):
+                raise voice.VoiceError("Voice notes are not available right now. Please type your message.", 503)
+            text = voice.transcribe(self.llm, audio, mime)
+        except voice.VoiceError as exc:
+            raise ChatError(str(exc), exc.status)
+        except LLMError as exc:
+            raise ChatError(str(exc), 503)
+        log.info("voice note from chat %s: %d bytes -> %d characters", ctx.sid[:6], len(audio), len(text))
+        return {"text": text, "urdu": suggest.is_urdu(text)}
 
     def report_problem(self, sid, order_no: str, kind: str, text: str, account: dict | None = None) -> dict:
         """The customer reports a problem with one of THEIR orders (app/complaints.py). Staff are alerted."""
@@ -602,7 +630,8 @@ class ChatService:
         orders = []
         for o in customers.past_orders(self.db, account["_id"]):
             orders.append(self.order_view(order_service.public(o)))
-        return {**customers.public(account), "orders": orders}
+        return {**customers.public(account), "orders": orders,
+                "marketing": marketing_consent.status(self.db, account["_id"])}
 
 
 def public_settings() -> dict:
@@ -617,4 +646,6 @@ def public_settings() -> dict:
             "pin_digits": [config.CUSTOMER_PIN_MIN, config.CUSTOMER_PIN_MAX],
             "remember_days": config.CUSTOMER_REMEMBER_DAYS, "max_addresses": config.CUSTOMER_MAX_ADDRESSES,
             "chat_ttl_hours": config.CHAT_SESSION_TTL_HOURS, "max_message_chars": config.CHAT_MAX_INPUT_CHARS,
-            "restaurant_phone": config.RESTAURANT_PHONE or None}
+            "restaurant_phone": config.RESTAURANT_PHONE or None,
+            "voice": {"enabled": config.VOICE_ENABLED, "max_seconds": config.VOICE_MAX_SECONDS,
+                      "max_kb": config.VOICE_MAX_KB, "logged_in_only": True}}

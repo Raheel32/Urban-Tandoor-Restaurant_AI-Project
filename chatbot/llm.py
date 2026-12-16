@@ -127,6 +127,22 @@ class GeminiLLM:
             raise LLMError("The Gemini API key was rejected. Check GEMINI_API_KEY in .env.") from last_exc
         raise LLMError("I couldn't reach the AI service just now. Please try again.") from last_exc
 
+    def transcribe(self, audio: bytes, mime: str, instruction: str) -> str:
+        """A voice note -> the words in it (docs/VOICE.md). The audio goes to Gemini only for this call; we keep nothing."""
+        cfg = self.types.GenerateContentConfig(temperature=0)
+        parts = [self.types.Part.from_bytes(data=audio, mime_type=mime), self.types.Part.from_text(text=instruction)]
+        try:
+            resp = self.client.models.generate_content(model=config.GEMINI_VOICE_MODEL,
+                                                       contents=[self.types.Content(role="user", parts=parts)], config=cfg)
+        except Exception as exc:
+            code = getattr(exc, "code", None)
+            if code == 429:
+                raise LLMError("The assistant is very busy right now. Please type your message instead.") from exc
+            if code in (400, 404):
+                raise LLMError("This voice note could not be read. Please try again or type your message.") from exc
+            raise LLMError("I couldn't hear that just now. Please try again or type your message.") from exc
+        return (getattr(resp, "text", None) or "").strip()
+
     @staticmethod
     def _usage(resp) -> dict:
         meta = getattr(resp, "usage_metadata", None)

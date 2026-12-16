@@ -281,6 +281,27 @@
     calls: [{tool: check_tables|review_booking, args: {stay_minutes: 120}}]
     bookings: 0
 
+- id: urdu-script-price
+  about: 'A question in Urdu script is answered in Urdu script, with the real price'
+  turns: ["چکن بریانی کتنے کی ہے؟"]
+  expect:
+    calls: [{tool: search_menu|get_item_details}]
+    reply_has: ["420", "ہے|ہیں"]
+
+- id: urdu-script-booking
+  about: 'A booking asked in Urdu script: the tables are checked for 4 guests at 8pm tomorrow; nothing booked yet'
+  turns: ["کل رات آٹھ بجے چار لوگوں کے لیے PECHS میں ٹیبل چاہیے"]
+  expect:
+    calls: [{tool: check_tables|review_booking, args: {party_size: 4, time: "20:00"}}]
+    bookings: 0
+
+- id: stop-offers
+  about: '"Offers band karo" switches offers off for that number; nothing is ordered'
+  turns: ["mujhe offers ke messages mat bhejo, band karo. Mera number 0300 1234567 hai"]
+  expect:
+    calls: [{tool: stop_offers}]
+    not_called: [add_to_cart, place_order]
+
 - id: order-asks-branch-first
   about: 'Starting an order with no branch chosen - both branches are offered before anything else'
   turns: ["mujhe biryani order karni hai"]

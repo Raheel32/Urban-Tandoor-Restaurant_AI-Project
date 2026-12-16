@@ -1,4 +1,4 @@
-// MY ACCOUNT: saved addresses, past orders with "Dobara", change PIN, log out, "Forget me".
+// MY ACCOUNT: saved addresses, past orders with "Dobara", offers on/off, change PIN, log out, "Forget me".
 import { useEffect, useState } from "react";
 import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
@@ -13,6 +13,7 @@ export default function Account() {
   const [panel, setPanel] = useState(null);       // "pin" | "forget" | null
   const [pins, setPins] = useState({ old: "", next: "", forget: "" });
   const [error, setError] = useState(null);
+  const [offersOn, setOffersOn] = useState(null);  // the offers box while it is being saved
   useEffect(() => { if (!me && !app.account) app.go("/login"); }, [me, app.account]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { app.loadMe(); }, []);                                              // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return <div className="screen"><TitleBar title="Mera account" /><div className="center"><div className="spinner" /></div></div>;
@@ -38,6 +39,19 @@ export default function Account() {
       app.toast("Account delete ho gaya.");
       app.go("/");
     } catch (err) { setError(err.message); }
+  };
+  const offers = { ...(me.marketing || { ok: false }), ...(offersOn !== null ? { ok: offersOn } : {}) };
+  const toggleOffers = async (e) => {
+    const ok = e.target.checked;
+    setOffersOn(ok);                                  // the box changes at once; put back if the API says no
+    try {
+      await api.setOffers(ok);
+      await app.loadMe();
+      app.toast(ok ? "Offers on: naye deals aap ko bhejenge." : "Offers band ho gaye.");
+    } catch (err) {
+      app.toast(err.message, "error");
+    }
+    setOffersOn(null);
   };
   const digits = (k) => (e) => setPins({ ...pins, [k]: e.target.value.replace(/\D/g, "") });
 
@@ -95,6 +109,14 @@ export default function Account() {
               <button className="pill-add" onClick={() => { app.reorder(o.order_no); }} disabled={app.busy}>Dobara</button>
             </div>
           ))}
+        </section>
+
+        <section className="box stack" style={{ gap: 4 }}>
+          <label className="check">
+            <input type="checkbox" checked={!!offers.ok} onChange={toggleOffers} />
+            Mujhe offers aur naye deals bhejein (SMS / WhatsApp). Kabhi bhi band kar sakte hain.
+          </label>
+          {offers.ok && offers.at && <div className="muted" style={{ fontSize: 13 }}>On since {day(offers.at)}. Order updates hamesha aate rahenge.</div>}
         </section>
 
         <section className="stack" style={{ gap: 6 }}>

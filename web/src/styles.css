@@ -174,6 +174,15 @@ a { color: var(--red); }
 }
 .composer input { flex: 1; min-width: 0; min-height: 48px; border-radius: 14px; border: none; background: var(--bubble); padding: 0 16px; font-size: 16px; }
 .composer .send { width: 48px; height: 48px; border: none; border-radius: 14px; background: var(--red); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* voice notes (docs/VOICE.md) */
+.composer .mic { width: 48px; height: 48px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); color: var(--red); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.composer .mic:disabled { opacity: 0.6; }
+.composer.recording { justify-content: space-between; }
+.rec-cancel { min-height: 48px; padding: 0 14px; border: none; background: none; color: var(--muted); font-weight: 600; font-size: 15px; }
+.rec-time { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #d23a2a; animation: rec-pulse 1.2s ease-in-out infinite; }
+@keyframes rec-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
 .cart-bar {
   flex-shrink: 0; margin: 4px 16px 10px; min-height: 52px; border-radius: var(--radius); border: none;
   background: var(--red); color: #fff; font-weight: 700; font-size: 15px;
@@ -321,3 +330,8 @@ a { color: var(--red); }
 .live-bar { display: flex; justify-content: center; margin: 10px 0 4px; font-size: 14px; }
 .live-bar.waiting, .live-bar.on { background: var(--saffron-tint); border-radius: 12px; padding: 8px 12px; font-weight: 700; }
 .complaint-form { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; background: var(--card, #fff); }
+
+/* Urdu script (docs/URDU.md): right to left, Nastaliq needs more line height */
+[data-urdu] { font-family: "Noto Nastaliq Urdu", var(--ui); line-height: 2.1; text-align: right; }
+[data-urdu] .who { font-family: var(--ui); line-height: 1.4; }
+#msg:dir(rtl) { font-family: "Noto Nastaliq Urdu", var(--ui); }

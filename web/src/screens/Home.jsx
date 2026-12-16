@@ -1,9 +1,9 @@
 // HOME = the Welcome screen until the customer writes something, then the chat (same screen, same message box).
 import { Fragment, useEffect, useRef, useState } from "react";
-import { rs } from "../api.js";
+import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { AddOrStep, CartBar, Header, QuickReplies, realSize, Thumb } from "../components/ui.jsx";
-import { Again, CategoryIcon, Clock, Retry, Send, Stop, Wifi } from "../components/Icons.jsx";
+import { Again, CategoryIcon, Clock, Mic, Retry, Send, Square, Stop, Wifi } from "../components/Icons.jsx";
 
 export default function Home() {
   const app = useApp();
@@ -161,6 +161,12 @@ function LiveBar() {
 // The masked number is set aside first (even when the AI writes it in bold), then put back unchanged.
 const BOLD = /(\*\*[^*\s](?:[^*]*[^*\s])?\*\*)/g;
 const MASKED = /\+92 3\*\* \*\*\* \d{4}/g;
+// Urdu script reads right to left, in a Nastaliq font (docs/URDU.md)
+const URDU = /[\u0600-\u06ff]/g;
+function rtl(text) {
+  return (String(text || "").match(URDU) || []).length >= 3 ? { dir: "rtl", lang: "ur", "data-urdu": "" } : {};
+}
+
 function Rich({ text }) {
   const kept = [];
   const safe = String(text || "").replace(MASKED, (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
@@ -177,9 +183,9 @@ const STATES = {
 
 function Message({ m }) {
   const app = useApp();
-  if (m.role === "user") return <div className="msg user">{m.text}</div>;
+  if (m.role === "user") return <div className="msg user" {...rtl(m.text)}>{m.text}</div>;
   if (m.role === "staff") {
-    return <div className="msg bot staff"><span className="who">👤 {m.name || "Staff"} · Urban Tandoor</span>{m.text}</div>;
+    return <div className="msg bot staff" {...rtl(m.text)}><span className="who">👤 {m.name || "Staff"} · Urban Tandoor</span>{m.text}</div>;
   }
   if (m.state || m.error) {
     const st = STATES[m.state || "error"];
@@ -196,7 +202,7 @@ function Message({ m }) {
   }
   return (
     <>
-      <div className="msg bot"><Rich text={m.text} /></div>
+      <div className="msg bot" {...rtl(m.text)}><Rich text={m.text} /></div>
       {m.card?.kind === "menu" && <MenuCard category={m.card.category} />}
       {m.card?.kind === "review" && <ReviewCard card={m.card} />}
       {m.card?.kind === "order" && <OrderCard card={m.card} onTrack={() => app.go(`/order/${m.card.order_no}`)} />}
@@ -285,24 +291,118 @@ function Upsell({ offer }) {
   );
 }
 
+// ---------------------------------------------------------------- voice notes (docs/VOICE.md)
+// Tap the mic, speak (up to 60 s), tap again: the words appear in the message box to check, then Send as usual.
+// Only for logged-in customers. The microphone works on https:// or http://localhost only (a browser rule).
+const canRecord = () => typeof window !== "undefined" && !!window.MediaRecorder && !!navigator.mediaDevices?.getUserMedia;
+const AUDIO_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+
+function useVoiceNote(maxSeconds, onText) {
+  const app = useApp();
+  const [state, setState] = useState("idle");          // idle | recording | listening (Gemini is writing it down)
+  const [seconds, setSeconds] = useState(0);
+  const rec = useRef(null);
+
+  const stopStream = () => rec.current?.stream.getTracks().forEach((t) => t.stop());
+  useEffect(() => () => { stopStream(); clearInterval(rec.current?.timer); }, []);
+
+  const start = async () => {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      app.toast("Microphone ki ijazat nahi mili. Browser settings mein mic allow karein, ya type karein.", "error");
+      return;
+    }
+    const type = AUDIO_TYPES.find((t) => window.MediaRecorder.isTypeSupported?.(t));
+    const recorder = new window.MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+    const chunks = [];
+    const began = Date.now();
+    rec.current = { recorder, stream, chunks, began, cancelled: false };
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.onstop = async () => {
+      clearInterval(rec.current.timer);
+      stopStream();
+      const took = (Date.now() - began) / 1000;
+      if (rec.current.cancelled) { setState("idle"); return; }
+      if (took < 0.8) { setState("idle"); app.toast("Mic dabayein, bolein, phir dobara dabayein."); return; }
+      setState("listening");
+      try {
+        const blob = new Blob(chunks, { type: (recorder.mimeType || type || "audio/webm").split(";")[0] });
+        const out = await api.voice(app.sid, blob, Math.min(took, maxSeconds));
+        onText(out.text);
+      } catch (e) {
+        app.toast(e.message, "error");
+      }
+      setState("idle");
+    };
+    recorder.start(1000);
+    setSeconds(0);
+    setState("recording");
+    rec.current.timer = setInterval(() => {
+      const s = Math.floor((Date.now() - began) / 1000);
+      setSeconds(s);
+      if (s >= maxSeconds && recorder.state === "recording") recorder.stop();   // the 60-second limit
+    }, 250);
+  };
+  const stop = () => rec.current?.recorder.state === "recording" && rec.current.recorder.stop();
+  const cancel = () => { if (rec.current) rec.current.cancelled = true; stop(); };
+  return { state, seconds, start, stop, cancel };
+}
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
 // ---------------------------------------------------------------- the message box
 function Composer() {
   const app = useApp();
   const [text, setText] = useState("");
+  const input = useRef(null);
   const max = app.settings?.max_message_chars || 500;
   const out = app.messagesLeft === 0;
+  const voiceRules = app.settings?.voice;
+  const maxSeconds = voiceRules?.max_seconds || 60;
+  const voice = useVoiceNote(maxSeconds, (words) => {
+    setText((old) => (old.trim() ? `${old.trim()} ${words}` : words).slice(0, max));
+    setTimeout(() => input.current?.focus(), 50);
+  });
+  const showMic = voiceRules?.enabled && canRecord() && !out;
   const submit = (e) => {
     e.preventDefault();
     if (!text.trim() || app.sending || out) return;
     app.send(text.slice(0, max));
     setText("");
   };
+  const mic = () => {
+    if (!app.account) {
+      app.toast("Voice note ke liye pehle login karein.", "warn");
+      app.go("/login");
+      return;
+    }
+    voice.start();
+  };
+  if (voice.state === "recording") {
+    return (
+      <div className="composer recording" role="group" aria-label="Recording a voice note">
+        <button type="button" className="rec-cancel" onClick={voice.cancel}>Cancel</button>
+        <div className="rec-time" aria-live="polite"><span className="rec-dot" /> {clock(voice.seconds)} / {clock(maxSeconds)}</div>
+        <button type="button" className="send" aria-label="Stop recording" onClick={voice.stop}><Square /></button>
+      </div>
+    );
+  }
+  const listening = voice.state === "listening";
   return (
     <form className="composer" onSubmit={submit}>
       <label htmlFor="msg" className="sr-only">Message</label>
-      <input id="msg" value={text} onChange={(e) => setText(e.target.value)} maxLength={max} autoComplete="off"
-             placeholder={out ? "Is chat ke messages khatam" : "Apna message likhein…"} disabled={out} enterKeyHint="send" />
-      <button className="send" aria-label="Send" disabled={!text.trim() || app.sending || out}>
+      <input id="msg" ref={input} dir="auto" value={text} onChange={(e) => setText(e.target.value)} maxLength={max} autoComplete="off"
+             placeholder={out ? "Is chat ke messages khatam" : listening ? "Sun rahe hain…" : "Apna message likhein…"}
+             disabled={out || listening} enterKeyHint="send" />
+      {showMic && (
+        <button type="button" className="mic" aria-label="Voice note" title={app.account ? "Voice note" : "Voice note (login needed)"}
+                onClick={mic} disabled={listening || app.sending}>
+          {listening ? <Clock /> : <Mic />}
+        </button>
+      )}
+      <button className="send" aria-label="Send" disabled={!text.trim() || app.sending || out || listening}>
         {app.sending ? <Clock /> : <Send />}
       </button>
     </form>

@@ -20,6 +20,7 @@ from app import deals as deal_service
 from app import delivery
 from app import hours
 from app import livechat
+from app import marketing
 from app import complaints
 from app import orders as order_service
 from app import reservations as booking_service
@@ -89,6 +90,13 @@ TOOL_SPECS = [
      "parameters": {"type": "object", "properties": {
          "reason": {"type": "string", "description": "One short line for the staff, e.g. 'wants to change the address of "
                                                      "UT-260101-0007'"}}}},
+    {"name": "stop_offers",
+     "description": "The customer asks to STOP getting offers, deals or promotional messages ('stop', 'unsubscribe', "
+                    "'offers band karo', 'mujhe messages mat bhejo'). Switches offers off for their number. It can only "
+                    "switch offers OFF; never use it to sign anyone up.",
+     "parameters": {"type": "object", "properties": {
+         "phone": {"type": "string", "description": "Only when the customer is NOT logged in: the mobile number they want "
+                                                    "taken off the offers list, exactly as they typed it"}}}},
     {"name": "add_deal_to_cart",
      "description": "Add a deal (deal_id from get_deals) to the cart as one line. If the deal has choices, pass the customer's "
                     "pick for each choice, in order, as menu_ids in `choices` (ask them first). Stock is checked.",
@@ -470,6 +478,17 @@ class ToolBox:
                 "tell_the_customer": "A staff member has been asked to join this chat and will reply here soon "
                                      f"(usually within {config.LIVE_CHAT_WAIT_MINUTES:g} minutes). Say this in one short "
                                      "line and nothing else."}
+
+    def tool_stop_offers(self, phone: str | None = None) -> dict:
+        """Offers off (docs/MARKETING.md). The answer never says whether the number was on the list."""
+        number = self.account["_id"] if self.account else order_service.normalize_phone(phone)
+        if not number:
+            return {"error": "Ask the customer for the mobile number to take off the offers list (or to log in)."}
+        marketing.opt_out(self.db, number, source="chat", now_fn=self.now_fn)
+        return {"done": True,
+                "tell_the_customer": f"Offers are switched off for {order_service.mask_phone(number)}. They will not get "
+                                     "offers or deal messages from us any more; order updates still come. They can switch "
+                                     "offers on again in Account. Say this in one or two short lines."}
 
     def tool_add_deal_to_cart(self, deal_id: str, quantity=1, choices=None) -> dict:
         line, warnings = self.cart.add_deal(deal_id, quantity, choices)

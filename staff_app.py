@@ -62,6 +62,7 @@ from app import hours as hrs                            # noqa: E402
 from app import deals as dls                            # noqa: E402
 from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
+from app import marketing as mkt                        # noqa: E402
 from app import tickets as tkt                          # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
@@ -80,13 +81,13 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Stock count": "inventory.count", "Reports": "reports.view", "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
          "Deals": "store.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
-         "Complaints": "complaints.manage",
+         "Complaints": "complaints.manage", "Leads": "leads.view",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
                    "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer.",
-                   "Customer chats": "chat.", "Complaints": "complaint."}
+                   "Customer chats": "chat.", "Complaints": "complaint.", "Offers list downloads": "leads."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -2149,6 +2150,58 @@ def view_complaints(db, branch_id, now) -> None:
         st.bar_chart(week, horizontal=True)
 
 
+# ---------------------------------------------------------------- Leads: who agreed to offers (docs/MARKETING.md)
+def leads_downloaded(rows: list, filters: str) -> None:
+    """The CSV button was pressed: write it to the activity log (who, when, how many numbers)."""
+    ss = st.session_state
+    try:
+        guard("leads.export")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+        return
+    mkt.log_export(ss.db, rows, by=_staff(), filters=filters, now=now_pkt())
+
+
+def view_leads(db, branch_id, now) -> None:
+    st.caption("Customers who ticked \"Send me offers\" at sign-up, at checkout or in Account. Only people who said YES may "
+               "get offers. Numbers are hidden here; a manager can download the list with full numbers (every download is "
+               "written to the Activity log).")
+    c = mkt.counts(db)
+    a, b = st.columns(2)
+    a.metric("Said yes to offers", c["yes"])
+    b.metric("Switched offers off", c["no"])
+    names = _branch_names(db)
+    f1, f2, f3 = st.columns(3)
+    consent = f1.radio("Show", ["Yes", "No", "All"], horizontal=True, key="ld_consent")
+    branch = f2.selectbox("Has ordered at", ["Any branch", *names.values()], key="ld_branch")
+    active = f3.selectbox("Last order", ["Any time", "In the last 30 days", "In the last 90 days", "No order needed"],
+                          key="ld_active")
+    g1, g2 = st.columns(2)
+    source = g1.selectbox("Where they said it", ["Anywhere", *mkt.SOURCES.values()], key="ld_source")
+    since = g2.date_input("Changed on or after", value=None, key="ld_since")
+    branch_id_ = next((k for k, v in names.items() if v == branch), None)
+    source_ = next((k for k, v in mkt.SOURCES.items() if v == source), None)
+    days = {"In the last 30 days": 30, "In the last 90 days": 90}.get(active)
+    rows = mkt.leads(db, consent=consent.lower(), source=source_, branch_id=branch_id_,
+                     since=since.isoformat() if since else None, ordered_within_days=days, now_fn=lambda: now)
+    if not rows:
+        st.info("Nobody matches. Customers appear here once they tick \"Send me offers\".")
+        return
+    st.dataframe([{"Name": r["name"], "Number": r["phone_masked"], "Offers": "✅ Yes" if r["ok"] else "⛔ No",
+                   "Since": (r["at"] or "")[:10], "How": mkt.SOURCES.get(r["source"], r["source"]),
+                   "Orders": r["orders"], "Last order": r["last_order"] or "",
+                   "Last branch": names.get(r["last_branch"], "")} for r in rows], hide_index=True)
+    yes = sum(1 for r in rows if r["ok"])
+    if allowed("leads.export"):
+        filters = f"{consent}, {branch}, {active}, {source}" + (f", since {since}" if since else "")
+        st.download_button(f"⬇️ Download {yes} numbers (CSV, only people who said yes)", mkt.export_csv(db, rows),
+                           file_name=f"offers_list_{now:%Y-%m-%d}.csv", mime="text/csv", disabled=not yes,
+                           on_click=leads_downloaded, args=(rows, filters), key="ld_csv")
+        st.caption("Keep this file private. Send offers only to these numbers, and remove anyone who asks to stop.")
+    else:
+        st.caption("Downloading the list with full numbers is for managers (permission: leads.export).")
+
+
 # ---------------------------------------------------------------- my PIN
 def change_my_pin() -> None:
     ss = st.session_state
@@ -2341,7 +2394,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Reports": view_reports, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Opening hours": view_hours, "Deals": view_deals,
                        "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints,
-                       "Activity": view_activity, "Staff": view_staff})
+                       "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
 

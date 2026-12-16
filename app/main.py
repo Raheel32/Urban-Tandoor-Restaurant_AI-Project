@@ -87,7 +87,7 @@ app.include_router(customers_router)
 # The customer app runs on another address (Vite: http://localhost:5173, later Vercel), so browsers need CORS permission.
 # Only the addresses in APP_CORS_ORIGINS are allowed. No cookies are used: logins travel in the Authorization header.
 app.add_middleware(CORSMiddleware, allow_origins=config.APP_CORS_ORIGINS, allow_credentials=False,
-                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization", "Content-Type", "X-Voice-Seconds"])
 
 
 @app.exception_handler(PyMongoError)

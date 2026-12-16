@@ -14,6 +14,7 @@ has food and a drink but no dessert. It is a dish that can really be ordered rig
 UPSELL_MIN_PKR (so not water or tea), and is the branch's best seller of that kind over the last 30 days (cheapest first
 when there are no sales yet). At most one drink and one dessert are suggested per chat, so "Nahi shukriya" is respected.
 """
+import re
 from collections import Counter
 from datetime import timedelta
 
@@ -100,6 +101,31 @@ def deal_hint(catalog, cart, now_fn=now_pkt) -> dict | None:
                     "saving_pkr": deal_service._num(round(saving, 2)),
                     "text": f"Yeh dishes {deal['deal_name']} mein Rs {int(saving):,} sasti hain. Deal mein switch karein?"}
     return best
+
+
+URDU_RE = re.compile(r"[\u0600-\u06ff]")
+URDU_LABELS = {"Haan, place karo": "ہاں، آرڈر کر دیں", "Kuch change karna hai": "کچھ بدلنا ہے",
+               "Order track karein": "آرڈر ٹریک کریں", "Menu dikhao": "مینو دکھائیں", "Menu dekhein": "مینو دیکھیں",
+               "Haan, book karo": "ہاں، بک کر دیں", "Haan, add karo": "ہاں، شامل کریں", "Nahi shukriya": "نہیں، شکریہ",
+               "Checkout": "چیک آؤٹ", "Deals kya hain?": "ڈیلز کیا ہیں؟", "Table book karni hai": "ٹیبل بک کرنی ہے",
+               "Mera order kahan hai?": "میرا آرڈر کہاں ہے؟"}
+
+
+def is_urdu(text) -> bool:
+    """Written in Urdu script (at least a few Urdu letters)."""
+    return len(URDU_RE.findall(str(text or ""))) >= 3
+
+
+def in_urdu(replies: list) -> list:
+    """The same buttons with Urdu-script labels (and the words they send). Branch and dish names stay as they are."""
+    out = []
+    for r in replies:
+        label = URDU_LABELS.get(r.get("label"))
+        if label is None:
+            out.append(r)
+            continue
+        out.append({**r, "label": label, **({"value": label} if r.get("action") == "send" else {})})
+    return out
 
 
 def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, card: dict | None = None,

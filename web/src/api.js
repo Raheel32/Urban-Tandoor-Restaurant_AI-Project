@@ -46,7 +46,24 @@ async function request(method, path, body) {
 // Pictures come from the API as "/chat/images/MENU001": add the API's address in front.
 export const imageUrl = (path) => (path ? API_URL + path : null);
 
+// A voice note: the recording itself is the body (not JSON). The words come back to check before sending.
+async function sendVoice(sid, blob, seconds) {
+  const headers = { "Content-Type": (blob.type || "audio/webm").split(";")[0], "X-Voice-Seconds": String(Math.round(seconds * 10) / 10) };
+  const token = store.get("ut_token");
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let response;
+  try {
+    response = await fetch(`${API_URL}/chat/${sid}/voice`, { method: "POST", headers, body: blob });
+  } catch {
+    throw new ApiError("Restaurant se connect nahi ho pa raha. Internet check karein aur dobara koshish karein.", 0);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(data.detail || "Voice note nahi sun saka. Please type karein.", response.status);
+  return data;
+}
+
 export const api = {
+  voice: sendVoice,
   settings: () => request("GET", "/chat/settings"),
   branches: () => request("GET", "/chat/branches"),
   menu: (branch) => request("GET", `/chat/menu${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
@@ -68,14 +85,16 @@ export const api = {
   clearCart: (sid) => request("DELETE", `/chat/${sid}/cart`),
   reorder: (sid, orderNo) => request("POST", `/chat/${sid}/reorder`, { order_no: orderNo }),
   review: (sid, details) => request("POST", `/chat/${sid}/checkout/review`, details),
-  place: (sid, token, newPin, remember) =>
-    request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember }),
+  place: (sid, token, newPin, remember, marketing = false) =>
+    request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember, marketing: !!marketing }),
   order: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}`),
   receipt: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/receipt`),
   cancel: (sid, orderNo) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/cancel`),
   deleteChat: (sid) => request("DELETE", `/chat/${sid}`),
 
-  register: (phone, name, pin, remember) => request("POST", "/customer/register", { phone, name, pin, remember }),
+  register: (phone, name, pin, remember, marketing = false) =>
+    request("POST", "/customer/register", { phone, name, pin, remember, marketing: !!marketing }),
+  setOffers: (ok) => request("POST", "/customer/me/marketing", { ok: !!ok }),
   login: (phone, pin, remember) => request("POST", "/customer/login", { phone, pin, remember }),
   logout: () => request("POST", "/customer/logout"),
   me: () => request("GET", "/customer/me"),
