@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from pymongo.database import Database
 
-from .. import abuse, config, customers
+from .. import abuse, config, customers, marketing
 from ..db import get_db
 from chatbot.imagestore import ImageStore
 from chatbot.webchat import MENU_ID_RE, ChatError, ChatService, public_settings
@@ -173,6 +173,7 @@ class PlaceIn(Strict):
     token: str = Field(min_length=8, max_length=64, description="From checkout/review")
     new_pin: str | None = Field(None, max_length=12, description="Make an account with this PIN (first order)")
     remember: bool = False
+    marketing: bool = Field(False, description="The customer ticked 'Send me offers' at checkout")
 
 
 # ---------------------------------------------------------------- no chat needed
@@ -320,7 +321,8 @@ def checkout_place(sid: str, body: PlaceIn, request: Request, svc: ChatService =
     if body.new_pin and not account:
         run(customers.check_new_pin, body.new_pin)       # a bad PIN is refused BEFORE the order is sent
         run(abuse.take_ip_try, db, ip=client_ip(request), kind="signup", per_day=config.CUSTOMER_SIGNUPS_PER_IP_DAY)
-    return run(svc.checkout_place, sid, body.token, account, new_pin=body.new_pin, remember=body.remember)
+    return run(svc.checkout_place, sid, body.token, account, new_pin=body.new_pin, remember=body.remember,
+               marketing=body.marketing)
 
 
 @router.get("/{sid}/orders/{order_no}", summary="Live status of an order from this chat or your account")
@@ -345,6 +347,7 @@ class RegisterIn(Strict):
     name: str = Field(min_length=2, max_length=60)
     pin: str = Field(min_length=4, max_length=12)
     remember: bool = False
+    marketing: bool = Field(False, description="The customer ticked 'Send me offers' (never ticked for them)")
 
 
 class LoginIn(Strict):
@@ -374,6 +377,8 @@ class PinIn(Strict):
 def register(body: RegisterIn, request: Request, db: Database = Depends(get_db)):
     run(abuse.take_ip_try, db, ip=client_ip(request), kind="signup", per_day=config.CUSTOMER_SIGNUPS_PER_IP_DAY)
     run(customers.register, db, phone=body.phone, name=body.name, pin=body.pin)
+    if body.marketing:
+        marketing.set_consent(db, body.phone, True, source="signup", name=body.name)
     return run(customers.login, db, phone=body.phone, pin=body.pin, remember=body.remember)
 
 
@@ -407,6 +412,15 @@ def remove_address(address_id: str, account: dict = Depends(need_customer), db: 
     if not re.fullmatch(r"[a-f0-9]{1,16}", address_id):
         raise HTTPException(404, "That address was not found.")
     return {"addresses": run(customers.remove_address, db, account["_id"], address_id)}
+
+
+class OffersIn(Strict):
+    ok: bool = Field(description="true = send me offers and new deals; false = stop")
+
+
+@account_router.post("/me/marketing", summary="Offers and new deals: switch on or off (docs/MARKETING.md)")
+def set_offers(body: OffersIn, account: dict = Depends(need_customer), db: Database = Depends(get_db)):
+    return {"marketing": marketing.set_consent(db, account["_id"], body.ok, source="account", name=account.get("name"))}
 
 
 @account_router.post("/me/pin", summary="Change your PIN")

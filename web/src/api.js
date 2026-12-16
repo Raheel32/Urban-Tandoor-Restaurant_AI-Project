@@ -85,14 +85,16 @@ export const api = {
   clearCart: (sid) => request("DELETE", `/chat/${sid}/cart`),
   reorder: (sid, orderNo) => request("POST", `/chat/${sid}/reorder`, { order_no: orderNo }),
   review: (sid, details) => request("POST", `/chat/${sid}/checkout/review`, details),
-  place: (sid, token, newPin, remember) =>
-    request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember }),
+  place: (sid, token, newPin, remember, marketing = false) =>
+    request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember, marketing: !!marketing }),
   order: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}`),
   receipt: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/receipt`),
   cancel: (sid, orderNo) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/cancel`),
   deleteChat: (sid) => request("DELETE", `/chat/${sid}`),
 
-  register: (phone, name, pin, remember) => request("POST", "/customer/register", { phone, name, pin, remember }),
+  register: (phone, name, pin, remember, marketing = false) =>
+    request("POST", "/customer/register", { phone, name, pin, remember, marketing: !!marketing }),
+  setOffers: (ok) => request("POST", "/customer/me/marketing", { ok: !!ok }),
   login: (phone, pin, remember) => request("POST", "/customer/login", { phone, pin, remember }),
   logout: () => request("POST", "/customer/logout"),
   me: () => request("GET", "/customer/me"),

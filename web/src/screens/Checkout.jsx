@@ -41,6 +41,7 @@ export default function Checkout() {
   const [error, setError] = useState(null);
   const [working, setWorking] = useState(false);
   const [pin, setPin] = useState({ want: false, value: "", remember: true });
+  const [offers, setOffers] = useState(false);       // "Send me offers": never ticked for the customer (docs/MARKETING.md)
 
   if (!app.cart.lines.length && !review) {
     return (
@@ -98,7 +99,7 @@ export default function Checkout() {
     setError(null);
     setWorking(true);
     try {
-      const data = await api.place(app.sid, review.token, !me && pin.want ? pin.value : null, pin.remember);
+      const data = await api.place(app.sid, review.token, !me && pin.want ? pin.value : null, pin.remember, offers);
       app.applyView(data);
       app.refreshMenu(app.cart.branch?.id);          // stock went down
       if (data.login?.token) {
@@ -163,6 +164,12 @@ export default function Checkout() {
                 </>
               )}
             </section>
+          )}
+          {!(me && me.marketing?.ok) && (
+            <label className="check">
+              <input type="checkbox" checked={offers} onChange={(e) => setOffers(e.target.checked)} />
+              Mujhe offers aur naye deals bhejein (SMS / WhatsApp). Kabhi bhi band kar sakte hain.
+            </label>
           )}
           {error && <div className="alert" role="alert">{error}</div>}
           <button className="btn" onClick={place} disabled={working || !pinOk}>

@@ -75,6 +75,9 @@ PERMISSIONS = {
     "chats.view": "Read past customer chats (Chat history)",
     # Complaints (docs/COMPLAINTS.md). A credit on the next order also needs discounts.approve.
     "complaints.manage": "See customer complaints, add notes and resolve them",
+    # Marketing consent (docs/MARKETING.md)
+    "leads.view": "See which customers agreed to receive offers (Leads; numbers are masked)",
+    "leads.export": "Download the offers list with full phone numbers (CSV; every download is logged)",
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added

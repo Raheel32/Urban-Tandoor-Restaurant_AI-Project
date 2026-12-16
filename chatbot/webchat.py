@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 
 from app import abuse, complaints, config, customers, delivery, hours, livechat
 from app import bills as bill_service
+from app import marketing as marketing_consent
 from app import deals as deal_service
 from app import orders as order_service
 from app.common import find_branch
@@ -441,7 +442,7 @@ class ChatService:
                 **self.view(ctx), "suggestions": self.suggestions(ctx, card=card)}
 
     def checkout_place(self, sid, token: str, account: dict | None = None, *, new_pin: str | None = None,
-                       remember: bool = False) -> dict:
+                       remember: bool = False, marketing: bool = False) -> dict:
         """The customer confirmed the summary: send the order. Optionally make an account with `new_pin` (first order)."""
         ctx = self.open(sid, account)
         box = ctx.agent.toolbox
@@ -456,6 +457,9 @@ class ChatService:
         card = {"kind": "order", "order_no": order["order_no"]}
         ctx.agent.record_exchange("Haan, place karo", f"Order {order['order_no']} is placed. "
                                                       f"{order_service.status_label(order)}.", card)
+        if marketing and order["customer"].get("phone"):   # the customer ticked "Send me offers" (docs/MARKETING.md)
+            marketing_consent.set_consent(self.db, order["customer"]["phone"], True, source="checkout",
+                                          name=order["customer"].get("name"), now_fn=self.now_fn)
         login = None
         if new_pin and not account:
             login = self._account_from_order(order, new_pin, remember)
@@ -626,7 +630,8 @@ class ChatService:
         orders = []
         for o in customers.past_orders(self.db, account["_id"]):
             orders.append(self.order_view(order_service.public(o)))
-        return {**customers.public(account), "orders": orders}
+        return {**customers.public(account), "orders": orders,
+                "marketing": marketing_consent.status(self.db, account["_id"])}
 
 
 def public_settings() -> dict:

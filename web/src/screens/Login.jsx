@@ -6,10 +6,10 @@ import { Close, Flame } from "../components/Icons.jsx";
 export default function Login() {
   const app = useApp();
   const [mode, setMode] = useState("login");
-  const [f, setF] = useState({ phone: "", pin: "", pin2: "", name: "", remember: true });
+  const [f, setF] = useState({ phone: "", pin: "", pin2: "", name: "", remember: true, marketing: false });
   const [error, setError] = useState(null);
   const [working, setWorking] = useState(false);
-  const set = (k) => (e) => setF({ ...f, [k]: k === "remember" ? e.target.checked : k.startsWith("pin") ? e.target.value.replace(/\D/g, "") : e.target.value });
+  const set = (k) => (e) => setF({ ...f, [k]: k === "remember" || k === "marketing" ? e.target.checked : k.startsWith("pin") ? e.target.value.replace(/\D/g, "") : e.target.value });
   const [min, max] = app.settings?.pin_digits || [4, 6];
 
   const submit = async (e) => {
@@ -19,7 +19,7 @@ export default function Login() {
     setWorking(true);
     try {
       if (mode === "login") await app.login(f.phone, f.pin, f.remember);
-      else await app.register(f.phone, f.name, f.pin, f.remember);
+      else await app.register(f.phone, f.name, f.pin, f.remember, f.marketing);
       app.toast(mode === "login" ? "Welcome back!" : "Account ban gaya.");
       app.go("/account");
     } catch (err) {
@@ -75,6 +75,12 @@ export default function Login() {
             <input type="checkbox" checked={f.remember} onChange={set("remember")} />
             Is phone pe {app.settings?.remember_days || 30} din yaad rakhein
           </label>
+          {mode === "register" && (
+            <label className="check">
+              <input type="checkbox" checked={f.marketing} onChange={set("marketing")} />
+              Mujhe offers aur naye deals bhejein (SMS / WhatsApp). Kabhi bhi band kar sakte hain.
+            </label>
+          )}
           {error && <div className="alert" role="alert">{error}</div>}
           <button className="btn" disabled={working}>{working ? "Ek second…" : mode === "login" ? "Login" : "Account banayein"}</button>
         </form>

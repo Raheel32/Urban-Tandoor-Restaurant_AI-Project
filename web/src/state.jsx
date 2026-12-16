@@ -241,8 +241,8 @@ export function AppProvider({ children }) {
     await startChat(ref.current.sid);             // the chat now knows who is logged in
   }, [loadMe, startChat]);
   const login = useCallback(async (phone, pin, remember) => afterLogin(await api.login(phone, pin, remember)), [afterLogin]);
-  const register = useCallback(async (phone, name, pin, remember) =>
-    afterLogin(await api.register(phone, name, pin, remember)), [afterLogin]);
+  const register = useCallback(async (phone, name, pin, remember, marketing) =>
+    afterLogin(await api.register(phone, name, pin, remember, marketing)), [afterLogin]);
   const logout = useCallback(async () => {
     try { await api.logout(); } catch { /* already gone */ }
     store.set("ut_token", null);
