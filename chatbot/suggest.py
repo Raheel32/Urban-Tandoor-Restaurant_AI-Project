@@ -13,6 +13,8 @@ The upsell is ONE suggestion after something was added: a drink when the cart ha
 has food and a drink but no dessert. It is a dish that can really be ordered right now at that branch, costs at least
 UPSELL_MIN_PKR (so not water or tea), and is the branch's best seller of that kind over the last 30 days (cheapest first
 when there are no sales yet). At most one drink and one dessert are suggested per chat, so "Nahi shukriya" is respected.
+Among those, the dish people order TOGETHER with what is already in the cart comes first ("goes well with", from the branch's
+real orders: app/pairings.py, docs/PAIRINGS.md); with too little order history the best seller is suggested as before.
 """
 import re
 from collections import Counter
@@ -26,6 +28,7 @@ from .clock import now_pkt
 DRINK_WORDS = ("bever", "drink")
 DESSERT_WORDS = ("dessert", "sweet")
 UPSELL_TEXT = {"drink": "Saath mein kuch peene ko?", "dessert": "Meetha bhi ho jaye?"}
+GOES_WITH_TEXT = "{dish} ke saath log aksar {name} lete hain. Aap bhi?"
 
 
 def kind_of(category: str | None) -> str:
@@ -76,10 +79,31 @@ def upsell(db, catalog, cart, offered=(), now_fn=now_pkt) -> dict | None:
                and float(i["price_pkr"] or 0) >= config.UPSELL_MIN_PKR]
     if not choices:
         return None
+    goes = goes_with(db, cart.branch_id, in_cart, [i["menu_id"] for i in choices], now_fn=now_fn)
     sold = best_sellers(db, cart.branch_id, now_fn=now_fn)
-    best = sorted(choices, key=lambda i: (-sold.get(i["menu_id"], 0), float(i["price_pkr"] or 0), i["name"]))[0]
-    return {"menu_id": best["menu_id"], "name": best["name"], "price_pkr": best["price_pkr"], "kind": want,
-            "text": UPSELL_TEXT[want]}
+    best = sorted(choices, key=lambda i: (-(goes.get(i["menu_id"]) or {}).get("share", 0),
+                                          -sold.get(i["menu_id"], 0), float(i["price_pkr"] or 0), i["name"]))[0]
+    pair = goes.get(best["menu_id"])
+    out = {"menu_id": best["menu_id"], "name": best["name"], "price_pkr": best["price_pkr"], "kind": want,
+           "text": UPSELL_TEXT[want], "reason": "best_seller"}
+    if pair:                                           # "Goes well with": people order these together (docs/PAIRINGS.md)
+        with_name = (catalog.get(pair["with"]) or {}).get("item_name") or "this"
+        out.update({"reason": "goes_with", "goes_with": with_name,
+                    "text": GOES_WITH_TEXT.format(dish=with_name, name=best["name"])})
+    return out
+
+
+def goes_with(db, branch_id, cart_ids, candidates, now_fn=now_pkt) -> dict:
+    """{menu_id: {"share", "together", "with"}} from the branch's real orders; {} when switched off or data is thin."""
+    if not config.PAIRINGS_ENABLED:
+        return {}
+    from app import pairings
+    try:
+        return pairings.partners(pairings.get(db, branch_id, now_fn=now_fn), cart_ids, candidates)
+    except Exception:                                  # a suggestion must never break the cart
+        import logging
+        logging.getLogger(__name__).exception("pairings failed")
+        return {}
 
 
 def deal_hint(catalog, cart, now_fn=now_pkt) -> dict | None:

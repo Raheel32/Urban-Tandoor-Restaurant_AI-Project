@@ -157,6 +157,13 @@ CUSTOMER_SIGNUPS_PER_IP_DAY = int(os.getenv("CUSTOMER_SIGNUPS_PER_IP_DAY", "10")
 CHAT_MAX_MESSAGES_PER_SESSION = int(os.getenv("MAX_USER_MESSAGES_PER_SESSION", "40"))   # same setting as the Streamlit chat
 CHAT_REVIEW_MINUTES = int(os.getenv("CHAT_REVIEW_MINUTES", "15"))           # an order summary must be confirmed within this
 UPSELL_MIN_PKR = float(os.getenv("UPSELL_MIN_PKR", "200"))                  # never suggest water / tea as the upsell
+# "Goes well with" (docs/PAIRINGS.md): the upsell prefers the dish people order TOGETHER with what is in the cart
+PAIRINGS_ENABLED = os.getenv("PAIRINGS_ENABLED", "true").lower() in ("1", "true", "yes")
+PAIRINGS_DAYS = int(os.getenv("PAIRINGS_DAYS", "90"))                       # orders of the last 90 days are counted
+PAIRINGS_MIN_ORDERS = int(os.getenv("PAIRINGS_MIN_ORDERS", "30"))           # fewer orders at a branch = best sellers instead
+PAIRINGS_MIN_TOGETHER = int(os.getenv("PAIRINGS_MIN_TOGETHER", "3"))        # a pair needs at least 3 orders together
+PAIRINGS_MIN_SHARE = float(os.getenv("PAIRINGS_MIN_SHARE", "0.15"))         # ... and 15 % of the orders with the cart dish
+PAIRINGS_REFRESH_HOURS = float(os.getenv("PAIRINGS_REFRESH_HOURS", "24"))   # count again once a day
 APP_CORS_ORIGINS = [o.strip() for o in os.getenv("APP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
                     if o.strip()]                                           # web addresses allowed to call the API
 RESTAURANT_PHONE = os.getenv("RESTAURANT_PHONE", "").strip()              # shown in the app ("call the restaurant"); empty = hidden
