@@ -36,6 +36,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 try:                                                    # Streamlit Cloud secrets -> environment (as in streamlit_app.py)
     for _key, _value in st.secrets.items():
@@ -61,6 +62,7 @@ from app import hours as hrs                            # noqa: E402
 from app import deals as dls                            # noqa: E402
 from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
+from app import tickets as tkt                          # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
 from app.indexes import ensure_service_setup            # noqa: E402
@@ -92,6 +94,7 @@ CANCEL_REASONS = ["Guest called to cancel", "Restaurant closed", "Booked by mist
 TYPE_ICON = {"pickup": "🛍️", "dine_in": "🍽️", "delivery": "🛵"}
 
 TABLET = st.query_params.get("screen", "").lower() == "kitchen"    # ?screen=kitchen: the kitchen tablet
+AUTOPRINT = st.query_params.get("autoprint", "").lower() in ("1", "true", "yes")   # &autoprint=1: print new tickets
 st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳", layout="wide",
                    initial_sidebar_state="collapsed" if TABLET else "auto")
 # The alert sound plays from a hidden audio player; the kitchen tiles get big text and big buttons for fingers.
@@ -408,6 +411,9 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
             col.button(label, key=f"{no}_{status}", on_click=act, args=(no, status), type="primary",
                        disabled=(calling and status == svc.CONFIRMED and not st.session_state.get(f"{no}_called"))
                        or (paying_online and leaving))
+        if order["status"] in (svc.CONFIRMED, svc.READY):
+            st.button("🖨 Kitchen ticket" + (" again" if order.get("kitchen_printed_at") else ""), key=f"{no}_print",
+                      on_click=print_ticket, args=(no,))
         for show, status, title in ((reject, svc.REJECTED, "Reject"), (cancel, svc.CANCELLED, "Cancel order")):
             if show:
                 with st.expander(title):
@@ -435,6 +441,7 @@ def view_kitchen(db, branch_id, now) -> None:
             to_make[ln["item_name"]] += ln["qty"]
     if to_make:
         st.caption("Still to make: " + " · ".join(f"{qty} × {name}" for name, qty in to_make.most_common()))
+    autoprint_toggle()
     left, right = st.columns(2)
     with left:
         st.subheader(f"Cooking ({len(cooking)})")
@@ -685,7 +692,10 @@ def bill_panel(bill: dict, day_open: bool) -> None:
     left, right = st.columns([5, 4])
     with left:
         st.code(bil.receipt_text(bill), language=None)
-        st.download_button("Download receipt", bil.receipt_text(bill), file_name=f"{no}.txt", key=f"{no}_dl")
+        a, b = st.columns(2)
+        a.download_button("Download receipt", bil.receipt_text(bill), file_name=f"{no}.txt", key=f"{no}_dl")
+        b.button("🖨 Print bill", key=f"{no}_print", on_click=print_bill, args=(no,),
+                 help=f"For the receipt printer ({config.PRINT_PAPER_MM} mm).")
         if bill.get("delivery_fee_note"):
             st.caption(bill["delivery_fee_note"])
     with right:
@@ -2232,6 +2242,51 @@ def kds_tile(order: dict, now, styles: list) -> None:
         if level == "late":
             st.error(f"Late by {cooking - estimate} min")
         st.button("✅ Ready", key=f"{key}_ready", on_click=act, args=(no, svc.READY), type="primary")
+        st.button("🖨 Ticket" + (" again" if order.get("kitchen_printed_at") else ""), key=f"{key}_print",
+                  on_click=print_ticket, args=(no,))
+
+
+# ---------------------------------------------------------------- printing (app/tickets.py, docs/PRINTING.md)
+def print_ticket(order_no: str) -> None:
+    """The 🖨 button: queue this order's kitchen ticket (a reprint if it was printed before)."""
+    ss = st.session_state
+    try:
+        order = svc.get_order(ss.db, order_no)
+    except svc.OrderError as exc:
+        flash("error", str(exc))
+        return
+    again = bool(order.get("kitchen_printed_at"))
+    tkt.claim_kitchen_print(ss.db, order_no, by=_staff())
+    ss["print_job"] = {"texts": [tkt.kitchen_ticket(order, reprint=again)], "title": order_no, "n": time.time()}
+
+
+def print_bill(bill_no: str) -> None:
+    ss = st.session_state
+    ss["print_job"] = {"texts": [tkt.bill_ticket(bil.get_bill(ss.db, bill_no))], "title": bill_no, "n": time.time()}
+
+
+def autoprint_toggle() -> None:
+    st.toggle("🖨 Auto-print new tickets", value=AUTOPRINT, key="autoprint",
+              help=f"Prints every accepted order's kitchen ticket once ({config.PRINT_PAPER_MM} mm paper). For printing "
+                   "without the print window, start Chrome with --kiosk-printing (docs/PRINTING.md).")
+
+
+def print_jobs(db, branch_id, view) -> None:
+    """Prints what is queued: the 🖨 button's ticket, and (Auto-print on, kitchen screens) every new ticket once."""
+    ss = st.session_state
+    texts, title = [], "Print"
+    job = ss.pop("print_job", None)
+    if job:
+        texts, title = list(job["texts"]), job["title"]
+    if ss.get("autoprint") and view in ("Kitchen display", "Kitchen"):
+        for order in tkt.to_print(db, branch_id):
+            if tkt.claim_kitchen_print(db, order["order_no"], by=_staff()):    # only one screen wins each order
+                texts.append(tkt.kitchen_ticket(order))
+                title = order["order_no"]
+    if not texts:
+        return
+    ss["last_print"] = f"{now_pkt():%H:%M} · {len(texts)} ticket(s)"
+    components.html(tkt.page(texts, title=title) + f"<!-- {time.time()} -->", height=1)
 
 
 def view_kds(db, branch_id, now) -> None:
@@ -2244,6 +2299,7 @@ def view_kds(db, branch_id, now) -> None:
             to_make[ln["item_name"]] += ln["qty"]
     with st.container(key="kds_bar"):
         st.markdown(f"🍳 Cooking **{len(cooking)}** · ✅ Ready **{len(ready)}** · 🕐 {now:%H:%M}")
+        autoprint_toggle()
         if to_make:
             st.markdown("Still to make: " + " · ".join(f"**{qty} ×** {name}" for name, qty in to_make.most_common()))
     if not cooking:
@@ -2275,6 +2331,7 @@ def render(db, branch_id, view) -> None:
         st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
                    f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
     VIEW_FUNCTIONS[view](db, branch_id, now)
+    print_jobs(db, branch_id, view)
 
 
 VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen display": view_kds,

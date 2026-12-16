@@ -80,6 +80,8 @@ LIVE_CHAT_IDLE_MINUTES = float(os.getenv("LIVE_CHAT_IDLE_MINUTES", "10"))   # no
 COMPLAINT_DAYS = int(os.getenv("COMPLAINT_DAYS", "7"))                       # how long after an order a complaint can be made
 COMPLAINT_CREDIT_DAYS = int(os.getenv("COMPLAINT_CREDIT_DAYS", "30"))        # a credit on the next order is valid this long
 COMPLAINT_MAX_CREDIT_PKR = float(os.getenv("COMPLAINT_MAX_CREDIT_PKR", "2000"))  # the largest credit a manager can give
+# printing on a thermal receipt printer (docs/PRINTING.md)
+PRINT_PAPER_MM = 58 if os.getenv("PRINT_PAPER_MM", "80").strip() == "58" else 80   # 80 (default) or 58 mm paper
 RES_STAY_CHOICES = tuple(int(x) for x in os.getenv("RES_STAY_CHOICES", "60,90,120").split(","))  # a guest may choose
 RES_GAP_MINUTES = int(os.getenv("RES_GAP_MINUTES", "15"))                  # cleaning time after each booking
 RES_GRACE_MINUTES = int(os.getenv("RES_GRACE_MINUTES", "15"))              # late by more than this = no-show

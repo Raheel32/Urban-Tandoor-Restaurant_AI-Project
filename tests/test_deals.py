@@ -150,6 +150,14 @@ def test_a_deal_order_reserves_every_part_and_shows_them(db):
         dls.delete_deal(db, Catalog(db), "DEAL002")
 
 
+def test_an_order_with_a_deal_and_a_dish_together(db):
+    approve(db)
+    o = svc.create_order(db, branch="PECHS", order_type="pickup", customer_name="Ali", phone="0300 1234567",
+                         items=[{"deal_id": "DEAL002", "quantity": 1}, {"menu_id": "MENU001", "quantity": 1}], now_fn=now)
+    assert [ln["item_name"] for ln in o["lines"]] == ["Biryani Duo", "Chicken Biryani"] and o["total_pkr"] == 1510
+    assert o["estimated_minutes"]
+
+
 def test_reloading_the_menu_file_keeps_the_staffs_deals(db, workbooks):
     approve(db)
     lunch_deal(db)
