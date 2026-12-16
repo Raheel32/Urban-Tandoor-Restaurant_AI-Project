@@ -32,6 +32,8 @@ def ensure_order_indexes(db) -> None:
     db["orders"].create_index([("business_date", ASCENDING)])
     db["orders"].create_index([("session_id", ASCENDING)])
     db["orders"].create_index([("customer.phone", ASCENDING), ("status", ASCENDING)])     # abuse checks per phone
+    db["whatsapp_seen"].create_index("expires_at", expireAfterSeconds=0)           # WhatsApp message ids (docs/WHATSAPP.md)
+    db["whatsapp_chats"].create_index("sid")
     db["chat_limits"].create_index("expires_at", expireAfterSeconds=0)              # message counters clean themselves up
     db["orders"].create_index("client_key", unique=True, sparse=True)      # the same confirmation can never make two orders
 

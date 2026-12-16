@@ -155,6 +155,7 @@ def staff_reply(db, sid: str, text: str, *, staff_name: str, now_fn=now_pkt) -> 
     if live["state"] == WAITING:
         activity.log(db, "chat.staff_picked", by=staff_name, branch_id=live.get("branch_id"), ref=sid[:8], now=now,
                      detail=f"Answered after {_minutes(live.get('asked_at'), now)} min")
+    _to_whatsapp(db, sid, now_fn)
     return current(db, sid, now_fn)
 
 
@@ -167,7 +168,17 @@ def hand_back(db, sid: str, *, by: str, now_fn=now_pkt) -> dict | None:
     done = _end(db, sid, now, "handed_back", by, note)
     activity.log(db, "chat.handed_back", by=by, branch_id=live.get("branch_id"), ref=sid[:8], now=now,
                  detail="Chat handed back to the assistant")
+    _to_whatsapp(db, sid, now_fn)
     return done
+
+
+def _to_whatsapp(db, sid: str, now_fn) -> None:
+    """A chat that came from WhatsApp gets the staff's words there too (docs/WHATSAPP.md). Never fails the reply."""
+    try:
+        from . import whatsapp
+        whatsapp.push_live(db, sid, now_fn)
+    except Exception:
+        logging.getLogger(__name__).exception("WhatsApp staff reply failed")
 
 
 def mark_folded(db, sid: str) -> None:

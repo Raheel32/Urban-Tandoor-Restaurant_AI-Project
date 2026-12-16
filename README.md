@@ -24,6 +24,7 @@ questions about the restaurant's own numbers, and a **FastAPI** backend, all on 
 | [docs/PROTECTION.md](docs/PROTECTION.md) | abuse protection: message limits, order caps per phone, 📞 call-to-confirm |
 | [web/README.md](web/README.md) | **the customer app (React)**: run it, put it on your phone, add the widget to a website |
 | [docs/APP_API.md](docs/APP_API.md) | the API behind the customer app: chat, cart buttons, checkout, tracking, customer accounts |
+| [docs/WHATSAPP.md](docs/WHATSAPP.md) | the WhatsApp chatbot (Meta's official API): setup step by step, free test number, ngrok |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
 

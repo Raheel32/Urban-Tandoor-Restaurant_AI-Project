@@ -64,6 +64,7 @@ from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
 from app import pairings as prs                         # noqa: E402
+from app import whatsapp as wa                          # noqa: E402
 from app import tickets as tkt                          # noqa: E402
 from app import live                                    # noqa: E402
 from app.money import ApprovalError, money, out         # noqa: E402
@@ -2284,6 +2285,11 @@ def alerts(db, branch_id) -> None:
     chats = allowed("chats.reply") and config.LIVE_CHAT_ENABLED
     if not watch and not bookings and not chats and not allowed("complaints.manage"):
         return
+    if chats and wa.enabled():                    # WhatsApp chats: "nobody answered" and quiet-chat endings reach WhatsApp
+        try:
+            wa.sweep(db)
+        except Exception:
+            pass
     events = live.check(db, memory, watch=watch, bookings=bookings, chats=chats,
                         complaints=allowed("complaints.manage"))
     left, right = st.columns([3, 2], vertical_alignment="center")

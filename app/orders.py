@@ -553,7 +553,14 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
     activity.log(db, "order.status", by=entry["by"], branch_id=order["branch_id"], ref=order_no, now=now,
                  detail=f"{current} -> {new_status}" + (f": {reason}" if reason else "")
                  + (" (customer called to confirm)" if calling else ""))
-    return get_order(db, order_no)
+    updated = get_order(db, order_no)
+    if updated.get("whatsapp_to"):                    # placed on WhatsApp: tell the customer there (docs/WHATSAPP.md)
+        try:
+            from . import whatsapp
+            whatsapp.order_update(db, updated, now_fn)
+        except Exception:                             # a message that could not be sent never undoes the status
+            log.exception("WhatsApp order update failed")
+    return updated
 
 
 def cancel_by_customer(db, order_no: str, own_order_nos, now_fn=now_pkt) -> dict:

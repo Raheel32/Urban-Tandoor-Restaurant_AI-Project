@@ -167,4 +167,14 @@ PAIRINGS_REFRESH_HOURS = float(os.getenv("PAIRINGS_REFRESH_HOURS", "24"))   # co
 APP_CORS_ORIGINS = [o.strip() for o in os.getenv("APP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
                     if o.strip()]                                           # web addresses allowed to call the API
 RESTAURANT_PHONE = os.getenv("RESTAURANT_PHONE", "").strip()              # shown in the app ("call the restaurant"); empty = hidden
+# WhatsApp chatbot (docs/WHATSAPP.md): Meta's official WhatsApp Cloud API. The secrets live ONLY in .env.
+WHATSAPP_ENABLED = os.getenv("WHATSAPP_ENABLED", "false").lower() in ("1", "true", "yes")
+WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN", "").strip()                    # Meta access token (system user, permanent)
+WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()  # API Setup -> "Phone number ID"
+WHATSAPP_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "").strip()      # any secret words you choose; typed in Meta too
+WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "").strip()          # App settings -> Basic -> App secret
+WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v23.0").strip()
+WHATSAPP_ORDER_UPDATES = tuple(s.strip().upper() for s in os.getenv(
+    "WHATSAPP_ORDER_UPDATES", "CONFIRMED,READY,OUT_FOR_DELIVERY,REJECTED,CANCELLED").split(",") if s.strip())
+WHATSAPP_MAX_PER_HOUR = int(os.getenv("WHATSAPP_MAX_PER_HOUR", "60"))       # messages per WhatsApp number per hour
 API_TRUST_PROXY = os.getenv("API_TRUST_PROXY", "false").lower() in ("1", "true", "yes")   # read X-Forwarded-For (behind a proxy)

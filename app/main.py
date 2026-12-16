@@ -23,6 +23,7 @@ from .routers.inventory import counts_router, po_router, router as inventory_rou
 from .routers.assistant import router as assistant_router
 from .routers.chat import account_router as customer_account_router, router as chat_router
 from .routers.customers import router as customers_router
+from .routers.whatsapp import router as whatsapp_router
 
 log = logging.getLogger("api")
 
@@ -83,6 +84,7 @@ app.include_router(assistant_router)
 app.include_router(chat_router)
 app.include_router(customer_account_router)
 app.include_router(customers_router)
+app.include_router(whatsapp_router)
 
 # The customer app runs on another address (Vite: http://localhost:5173, later Vercel), so browsers need CORS permission.
 # Only the addresses in APP_CORS_ORIGINS are allowed. No cookies are used: logins travel in the Authorization header.

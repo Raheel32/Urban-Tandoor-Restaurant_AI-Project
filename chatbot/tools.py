@@ -695,7 +695,7 @@ class ToolBox:
         order = order_service.create_order(
             self.db, source="chat", session_id=self.session_id, client_key=f"chat:{review['token']}", by="customer (chat)",
             items=self.cart.to_state()["lines"], account=account, now_fn=self.now_fn, **review["details"])
-        if account and order.get("delivery"):         # the account remembers its delivery addresses (newest first)
+        if account and order.get("delivery") and not self.account.get("guest"):   # accounts remember addresses (newest first)
             try:
                 from app import customers
                 customers.remember_address(self.db, account, address=order["delivery"]["address"],
