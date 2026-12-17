@@ -1,0 +1,41 @@
+# Render Blueprint: puts the Urban Tandoor API online (docs/RENDER.md).
+# Render reads this file from GitHub. Secrets are NOT in this file: values marked "sync: false" are typed into
+# Render's dashboard once, when the Blueprint is created.
+services:
+  - type: web
+    name: urban-tandoor-api
+    runtime: python
+    plan: free                      # sleeps after 15 minutes without requests; wakes in about a minute
+    region: singapore               # close to Pakistan; pick the region nearest your MongoDB Atlas cluster
+    buildCommand: pip install -r requirements-api.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health        # Render checks the API and the database answer before switching to a new version
+    autoDeployTrigger: commit       # every push to main puts the new code online by itself
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      # ---- secrets: typed into Render when the Blueprint is created (never in GitHub)
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      # ---- a long random key made by Render: closes the "open until the first staff account" door on the internet
+      - key: STAFF_API_KEY
+        generateValue: true
+      # ---- plain settings
+      - key: MONGODB_DB
+        value: urban_tandoor
+      - key: WHATSAPP_ENABLED
+        value: "true"
+      - key: WHATSAPP_API_VERSION
+        value: v27.0
+      - key: API_TRUST_PROXY       # Render sits in front of the API: read the visitor's address from X-Forwarded-For
+        value: "true"

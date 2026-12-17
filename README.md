@@ -27,6 +27,7 @@ questions about the restaurant's own numbers, and a **FastAPI** backend, all on 
 | [docs/WHATSAPP.md](docs/WHATSAPP.md) | the WhatsApp chatbot (Meta's official API): setup step by step, free test number, ngrok |
 | [docs/IMAGES.md](docs/IMAGES.md) | dish pictures and the persona image |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | putting the apps online |
+| [docs/RENDER.md](docs/RENDER.md) | the API + WhatsApp chatbot online on Render (free plan), step by step |
 
 The data pipeline at the heart of it loads the two JSON files (menu catalog + two-branch inventory) into **MongoDB Atlas** as embedded
 documents, creates **Gemini embeddings** for semantic search, and exposes **CRUD for every collection**

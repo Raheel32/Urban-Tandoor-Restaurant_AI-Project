@@ -191,3 +191,6 @@ To debug a deployed problem: **Manage app → logs**. To reproduce locally with 
 The same app runs on Hugging Face Spaces (Streamlit SDK), Render or Railway: set the same settings as environment variables, use
 `requirements.txt`, and start command `streamlit run streamlit_app.py`. Hosts with a fixed outbound IP let you replace `0.0.0.0/0` in
 Atlas with that single IP, which is safer.
+
+**The API (customer app + WhatsApp chatbot)** has its own ready-made setup for Render's free plan: see **docs/RENDER.md**
+(`render.yaml`, `requirements-api.txt`).

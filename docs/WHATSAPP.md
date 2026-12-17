@@ -158,7 +158,7 @@ Try:
 
 ## Going live later (real customers)
 
-1. Put the API online (hosting) so it runs without your PC and ngrok.
+1. Put the API online so it runs without your PC and ngrok: **docs/RENDER.md** (Render, free plan).
 2. In Meta, add the restaurant's **real number**. It can't be in use on the normal WhatsApp app at the same time.
 3. Verify the business in Meta Business Manager, get the display name approved, and add a **payment method**.
 4. Make a **permanent token** (Business settings → System users) instead of the 24-hour one.
