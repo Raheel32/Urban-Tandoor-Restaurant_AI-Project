@@ -1,0 +1,73 @@
+# Urban Tandoor: Privacy Policy
+
+*Last updated: 17 December 2026*
+
+Urban Tandoor is a restaurant in Karachi, Pakistan, with branches in PECHS and Gulshan-e-Iqbal. This page explains what
+information we keep when you order, book a table or chat with us, whether on **WhatsApp**, in our **web app** or at the
+restaurant, and how you can have it deleted.
+
+## What we collect
+
+| Information | When | Why |
+|---|---|---|
+| **Mobile number** | You message us on WhatsApp, place an order, book a table or make an account | To prepare your order, send order updates and reach you if there is a problem |
+| **Name** | You give it, or it comes from your WhatsApp profile name | To put your name on the order or booking |
+| **Delivery address** | You choose delivery | To deliver your order. Account holders can have it saved for next time |
+| **Orders and bills** | You place an order | To cook, deliver, charge and keep business and tax records |
+| **Table bookings** | You book a table | To keep your table ready |
+| **Chat messages** | You chat with our assistant or our staff | To answer you. Chats are **deleted automatically 24 hours after your last message** |
+| **Complaints** | You report a problem with an order | To look into it and make it right |
+| **Offers choice** | You tick (or untick) "Send me offers" | To send offers **only** if you said yes. We keep when and where you said it |
+| **Account PIN** | You make an account in our app | To log you in. It is stored scrambled (hashed), never as the PIN itself |
+
+**Voice notes:** a voice note is turned into text to understand it, then the recording is **thrown away**. We never save
+recordings.
+
+We do **not** collect payment card numbers, and we do not sell or rent your information to anyone.
+
+## Who helps us process it
+
+- **Meta (WhatsApp):** WhatsApp messages travel through Meta's WhatsApp Business Platform.
+  [WhatsApp's privacy policy](https://www.whatsapp.com/legal/privacy-policy) applies to WhatsApp itself.
+- **Google (Gemini AI):** our chat assistant uses Google's Gemini AI to understand messages, write answers and turn
+  voice notes into text.
+- **MongoDB Atlas:** our database, where orders, bookings and accounts are stored.
+
+They process the information only to provide these services to us.
+
+## Messages we send you
+
+- **Order updates** (accepted, ready, on the way) for orders you placed.
+- **Replies** from our assistant or staff when you message us.
+- **Offers and new deals** only if you ticked "Send me offers". To stop them at any time:
+  - message us **"stop"** or **"offers band karo"**, or
+  - switch it off in **Mera account** in our app.
+
+## How long we keep it
+
+| Information | How long |
+|---|---|
+| Chat messages | 24 hours after your last message, then deleted automatically |
+| Voice recordings | Not kept at all |
+| Orders, bills and bookings | As long as needed for our business and tax records |
+| Account (name, number, saved addresses) | Until you delete it |
+| Offers choice | Until you delete your account or ask us to remove it |
+
+## Deleting your information
+
+- **App account:** in our app, open **Mera account → Forget me** and enter your PIN. Your account, saved addresses and
+  offers choice are deleted right away.
+- **WhatsApp, or anything else:** message us on WhatsApp **"Please delete my data"**, or ask at any branch. We will
+  delete your information within 30 days, except order and bill records we must keep by law.
+
+## Children
+
+Our services are meant for adults placing food orders. We do not knowingly collect information from children.
+
+## Changes
+
+If this policy changes, we will update this page and the date at the top.
+
+## Contact
+
+Questions about your information: message us on WhatsApp or ask at our PECHS or Gulshan-e-Iqbal branch.
