@@ -1,0 +1,5 @@
+# What the API server needs online (Render, docs/RENDER.md): the shared packages + FastAPI and uvicorn.
+# Smaller than requirements-dev.txt (no test tools), so builds on Render are faster.
+-r requirements.txt
+fastapi>=0.115
+uvicorn[standard]>=0.30
