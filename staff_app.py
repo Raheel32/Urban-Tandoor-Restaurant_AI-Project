@@ -29,11 +29,13 @@ user with more rights. Every button calls app/orders.py, the same rules as the A
 Everyone logs in with their own username + PIN (app/staff.py); the screens and buttons you see depend on your role. On the
 very first run there are no accounts yet, so the app asks you to create the first admin. See docs/STAFF.md.
 """
+import base64
 import hmac
 import os
 import time
 from collections import Counter
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -64,6 +66,7 @@ from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
 from app import pairings as prs                         # noqa: E402
+from app import print_settings as pst                   # noqa: E402
 from app import whatsapp as wa                          # noqa: E402
 from app import tickets as tkt                          # noqa: E402
 from app import live                                    # noqa: E402
@@ -83,7 +86,7 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Stock count": "inventory.count", "Reports": "reports.view", "Pairings": "reports.view",
          "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
-         "Deals": "store.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
+         "Deals": "store.manage", "Printing": "printing.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
          "Complaints": "complaints.manage", "Leads": "leads.view",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
@@ -99,6 +102,7 @@ TYPE_ICON = {"pickup": "🛍️", "dine_in": "🍽️", "delivery": "🛵"}
 
 TABLET = st.query_params.get("screen", "").lower() == "kitchen"    # ?screen=kitchen: the kitchen tablet
 AUTOPRINT = st.query_params.get("autoprint", "").lower() in ("1", "true", "yes")   # &autoprint=1: print new tickets
+STATION = st.query_params.get("station", "")                       # &station=BBQ: this screen prints only that station
 st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳", layout="wide",
                    initial_sidebar_state="collapsed" if TABLET else "auto")
 # The alert sound plays from a hidden audio player; the kitchen tiles get big text and big buttons for fingers.
@@ -641,6 +645,8 @@ def bill_pay(bill_no: str) -> None:
         change = f" Change: PKR {last['change']:,}." if method == "cash" and last.get("change") else ""
         flash("success", f"{bill_no}: PKR {last['amount']:,} by {bil.METHODS[method]} taken.{change} "
                          + ("Bill is fully PAID." if b["status"] == bil.PAID else f"Still to pay: PKR {b['balance']:,}."))
+        if b["status"] == bil.PAID and _print_settings(b.get("branch_id"))["auto_print_bill"]:
+            print_bill(bill_no)                       # "Auto-print the bill" is on (Printing screen)
         for key in (f"{bill_no}_amount", f"{bill_no}_received", f"{bill_no}_ref", f"{bill_no}_tipother"):
             ss.pop(key, None)
     except (bil.BillError, dys.DayError, stf.StaffError) as exc:
@@ -2153,6 +2159,157 @@ def view_complaints(db, branch_id, now) -> None:
         st.bar_chart(week, horizontal=True)
 
 
+# ---------------------------------------------------------------- Printing settings (app/print_settings.py)
+def printing_save() -> None:
+    ss = st.session_state
+    try:
+        guard("printing.manage")
+        stations = [{"name": ss.get(f"pr_st_name_{i}"), "categories": ss.get(f"pr_st_cats_{i}") or []}
+                    for i in range(ss.get("pr_station_rows", 0))]
+        pst.save(ss.db, ss["branch_id"], {
+            "paper_mm": int(ss["pr_paper"].split()[0]), "kitchen_copies": ss["pr_kcopies"],
+            "bill_copies": ss["pr_bcopies"], "auto_print_kitchen": ss["pr_auto_k"], "auto_print_bill": ss["pr_auto_b"],
+            "name": ss["pr_name"], "address": ss["pr_address"], "phone": ss["pr_phone"], "ntn": ss["pr_ntn"],
+            "footer": ss["pr_footer"], "stations": stations},
+            by=_staff(), known_categories={c.get("category_name") for c in Catalog(ss.db).categories()})
+        flash("success", "Printing settings saved for this branch.")
+    except (pst.PrintSettingsError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def printing_logo(remove: bool = False) -> None:
+    ss = st.session_state
+    try:
+        guard("printing.manage")
+        if remove:
+            pst.save(ss.db, ss["branch_id"], {"logo": None}, by=_staff())
+            flash("success", "Logo removed.")
+            return
+        up = ss.get("pr_logo_file")
+        if up is None:
+            raise pst.PrintSettingsError("Choose a picture first.")
+        pst.save(ss.db, ss["branch_id"], {"logo": pst.prepare_logo(up.getvalue())}, by=_staff())
+        flash("success", "Logo saved. It prints in black and white at the top of the bill.")
+    except (pst.PrintSettingsError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def printing_add_station() -> None:
+    ss = st.session_state
+    ss["pr_station_rows"] = min(ss.get("pr_station_rows", 0) + 1, pst.MAX_STATIONS)
+
+
+def printing_test(kind: str) -> None:
+    """A sample ticket with the CURRENT (saved) settings, to check the printer."""
+    ss = st.session_state
+    settings = _print_settings()
+    sample = {"order_no": "ORD-TEST-0001", "order_type": "pickup", "created_at": now_pkt().isoformat(),
+              "customer": {"name": "Test Print"}, "note": "This is a test ticket",
+              "lines": [{"qty": 2, "item_name": "Chicken Biryani", "menu_id": "MENU001", "notes": "extra raita"},
+                        {"qty": 1, "item_name": "Mint Margarita", "menu_id": "MENU029"}]}
+    if kind == "bill":
+        bill = {"bill_no": "BILL-TEST", "branch_name": "Test branch", "created_at": now_pkt().isoformat(),
+                "customer": "Test Print", "lines": [{"qty": 2, "item_name": "Chicken Biryani", "line_total_pkr": 840},
+                                                    {"qty": 1, "item_name": "Mint Margarita", "line_total_pkr": 390}],
+                "subtotal": 1230, "tax": 0, "total": 1230, "paid": 1230, "tips": 0, "balance": 0, "status": bil.PAID,
+                "payments": [{"method": "cash", "amount": 1230}], "tax_percent": None}
+        texts = tkt.bill_tickets(bill, settings)
+    else:
+        texts = tkt.kitchen_tickets(ss.db, sample, settings)
+    ss["print_job"] = {"texts": texts, "title": "Test print", "n": time.time(), "paper_mm": settings["paper_mm"]}
+
+
+def view_printing(db, branch_id, now) -> None:
+    s = pst.get(db, branch_id)
+    ss = st.session_state
+    if ss.get("pr_loaded") != (branch_id, s.get("updated_at")):          # fill the form with the saved settings
+        ss.update({"pr_paper": f"{s['paper_mm']} mm", "pr_kcopies": s["kitchen_copies"], "pr_bcopies": s["bill_copies"],
+                   "pr_auto_k": s["auto_print_kitchen"], "pr_auto_b": s["auto_print_bill"], "pr_name": s["name"],
+                   "pr_address": s["address"], "pr_phone": s["phone"], "pr_ntn": s["ntn"], "pr_footer": s["footer"],
+                   "pr_station_rows": len(s["stations"]), "pr_loaded": (branch_id, s.get("updated_at"))})
+        for i, station in enumerate(s["stations"]):
+            ss[f"pr_st_name_{i}"], ss[f"pr_st_cats_{i}"] = station["name"], station["categories"]
+    st.caption("These settings are for **this branch** only. Each kitchen screen and the cashier's screen print on the "
+               "printer of the computer or tablet they are open on. Setup guide: docs/PRINTER_SETUP.md")
+    if s.get("updated_at"):
+        st.caption(f"Last changed {s['updated_at'][:16].replace('T', ' ')} by {s.get('updated_by') or '?'}")
+
+    st.subheader("Paper and copies")
+    a, b, c = st.columns(3)
+    a.radio("Paper width", ["80 mm", "58 mm"], key="pr_paper", horizontal=True,
+            help="80 mm: most counter printers. 58 mm: small and Bluetooth printers.")
+    b.number_input("Kitchen tickets per order", 1, 3, key="pr_kcopies", help="Per station, e.g. 2 = one for the cook, "
+                                                                           "one for the packing table")
+    c.number_input("Bills per payment", 1, 2, key="pr_bcopies", help="2 = one for the customer, one for the shop")
+    a, b = st.columns(2)
+    a.toggle("Kitchen screens auto-print new orders", key="pr_auto_k",
+             help="New kitchen screens start with Auto-print on. A screen can still switch it off.")
+    b.toggle("Print the bill by itself when it is fully paid", key="pr_auto_b",
+             help="On the cashier's screen, right after the last payment.")
+
+    st.subheader("On the customer's bill")
+    a, b = st.columns(2)
+    a.text_input("Restaurant name (top line)", key="pr_name", max_chars=pst.TEXT_FIELDS["name"])
+    b.text_input("Phone", key="pr_phone", max_chars=pst.TEXT_FIELDS["phone"])
+    st.text_input("Address", key="pr_address", max_chars=pst.TEXT_FIELDS["address"])
+    a, b = st.columns(2)
+    a.text_input("NTN / tax number (optional)", key="pr_ntn", max_chars=pst.TEXT_FIELDS["ntn"])
+    b.text_input("Thank-you line (bottom)", key="pr_footer", max_chars=pst.TEXT_FIELDS["footer"])
+    with st.container(border=True):
+        st.markdown("**Logo** (prints in black and white at the top of the bill)")
+        if s.get("logo"):
+            st.image(base64.b64decode(s["logo"]["png_b64"]), width=160)
+            st.button("Remove logo", key="pr_logo_remove", on_click=printing_logo, args=(True,))
+        st.file_uploader("PNG or JPG, a simple dark logo on white works best", type=["png", "jpg", "jpeg"],
+                         key="pr_logo_file")
+        st.button("Save logo", key="pr_logo_save", on_click=printing_logo)
+
+    st.subheader("Kitchen stations")
+    st.caption("Leave empty to print everything on one kitchen ticket. Add a station to send some menu categories to "
+               "their own printer, e.g. **BBQ** → BBQ, **Counter** → Beverages + Desserts. Everything else goes to "
+               "**Kitchen**. Then open each station's screen with its own link (below).")
+    cats = [c.get("category_name") for c in Catalog(db).categories() if c.get("category_name")]
+    for i in range(ss.get("pr_station_rows", 0)):
+        a, b = st.columns([1, 3])
+        a.text_input("Station name", key=f"pr_st_name_{i}", max_chars=24, placeholder="e.g. BBQ")
+        if ss.get(f"pr_st_cats_{i}"):
+            ss[f"pr_st_cats_{i}"] = [c for c in ss[f"pr_st_cats_{i}"] if c in cats]
+        b.multiselect("Menu categories", cats, key=f"pr_st_cats_{i}")
+    st.button("➕ Add a station", key="pr_add_station", on_click=printing_add_station,
+              disabled=ss.get("pr_station_rows", 0) >= pst.MAX_STATIONS)
+    st.caption("To delete a station, empty its name and categories, then save.")
+
+    st.button("💾 Save printing settings", key="pr_save", type="primary", on_click=printing_save)
+
+    st.subheader("Test and links")
+    a, b = st.columns(2)
+    a.button("🖨 Test kitchen ticket", key="pr_test_k", on_click=printing_test, args=("kitchen",))
+    b.button("🖨 Test bill", key="pr_test_b", on_click=printing_test, args=("bill",))
+    st.caption("The test uses the SAVED settings: save first.")
+    base = "http://<this-pc>:8501/?screen=kitchen&autoprint=1"
+    links = [f"- **All stations:** `{base}`"] + [f"- **{n}:** `{base}&station={quote(n)}`" for n in pst.station_names(s)
+                                                  if len(pst.station_names(s)) > 1]
+    st.markdown("Kitchen screen links (replace `<this-pc>` with the computer's address):\n" + "\n".join(links))
+    with st.expander("Preview"):
+        sample_settings = s
+        a, b = st.columns(2)
+        a.code(tkt.kitchen_ticket({"order_no": "ORD-2026-00042", "order_type": "pickup", "created_at": now.isoformat(),
+                                   "customer": {"name": "Ali Khan"}, "lines": [
+                                       {"qty": 2, "item_name": "Chicken Biryani"}, {"qty": 1, "item_name": "Raita"}]},
+                                  sample_settings["paper_mm"], now_fn=lambda: now), language=None)
+        b.code(bil.receipt_text({"bill_no": "BILL-PREVIEW", "branch_name": "PECHS", "created_at": now.isoformat(),
+                                 "customer": "Ali Khan", "lines": [{"qty": 2, "item_name": "Chicken Biryani",
+                                                                     "line_total_pkr": 840}],
+                                 "subtotal": 840, "tax": 0, "total": 840, "paid": 840, "tips": 0, "balance": 0,
+                                 "status": bil.PAID, "payments": [], "tax_percent": None}, for_customer=True,
+                                width=tkt.columns(sample_settings["paper_mm"]),
+                                header=[sample_settings["name"], "PECHS"] + [x for x in (
+                                    sample_settings["address"], sample_settings["phone"] and
+                                    f"Tel: {sample_settings['phone']}", sample_settings["ntn"] and
+                                    f"NTN: {sample_settings['ntn']}") if x], footer=sample_settings["footer"]),
+               language=None)
+
+
 # ---------------------------------------------------------------- Pairings: "goes well with" (docs/PAIRINGS.md)
 def pairings_count_again() -> None:
     ss = st.session_state
@@ -2350,46 +2507,81 @@ def kds_tile(order: dict, now, styles: list) -> None:
 
 
 # ---------------------------------------------------------------- printing (app/tickets.py, docs/PRINTING.md)
+def _print_settings(branch_id=None) -> dict:
+    ss = st.session_state
+    return pst.get(ss.db, branch_id or ss.get("branch_id"))
+
+
+def _screen_station(settings: dict) -> str | None:
+    """The station this screen prints (None = all of them), chosen on the kitchen screens or with &station= in the link."""
+    names = pst.station_names(settings)
+    chosen = st.session_state.get("print_station") or STATION
+    return chosen if len(names) > 1 and chosen in names else None
+
+
 def print_ticket(order_no: str) -> None:
-    """The 🖨 button: queue this order's kitchen ticket (a reprint if it was printed before)."""
+    """The 🖨 button: queue this order's kitchen ticket(s) (a reprint if it was printed before)."""
     ss = st.session_state
     try:
         order = svc.get_order(ss.db, order_no)
     except svc.OrderError as exc:
         flash("error", str(exc))
         return
+    settings = _print_settings(order.get("branch_id"))
+    station = _screen_station(settings)
     again = bool(order.get("kitchen_printed_at"))
-    tkt.claim_kitchen_print(ss.db, order_no, by=_staff())
-    ss["print_job"] = {"texts": [tkt.kitchen_ticket(order, reprint=again)], "title": order_no, "n": time.time()}
+    tkt.claim_kitchen_print(ss.db, order_no, by=_staff(), station=station)
+    texts = tkt.kitchen_tickets(ss.db, order, settings, station=station, reprint=again)
+    if not texts:
+        flash("info", f"{order_no} has nothing for the {station} station.")
+        return
+    ss["print_job"] = {"texts": texts, "title": order_no, "n": time.time(), "paper_mm": settings["paper_mm"]}
 
 
 def print_bill(bill_no: str) -> None:
     ss = st.session_state
-    ss["print_job"] = {"texts": [tkt.bill_ticket(bil.get_bill(ss.db, bill_no))], "title": bill_no, "n": time.time()}
+    bill = bil.get_bill(ss.db, bill_no)
+    settings = _print_settings(bill.get("branch_id"))
+    ss["print_job"] = {"texts": tkt.bill_tickets(bill, settings), "title": bill_no, "n": time.time(),
+                       "paper_mm": settings["paper_mm"]}
 
 
 def autoprint_toggle() -> None:
-    st.toggle("🖨 Auto-print new tickets", value=AUTOPRINT, key="autoprint",
-              help=f"Prints every accepted order's kitchen ticket once ({config.PRINT_PAPER_MM} mm paper). For printing "
-                   "without the print window, start Chrome with --kiosk-printing (docs/PRINTING.md).")
+    settings = _print_settings()
+    names = pst.station_names(settings)
+    if len(names) > 1:
+        options = ["All stations"] + names
+        start = STATION if STATION in names else "All stations"
+        st.selectbox("🖨 This screen prints", options, index=options.index(start), key="print_station_pick",
+                     help="Each kitchen station can have its own printer and screen. Choose which tickets THIS screen "
+                          "prints (or add &station=BBQ to the screen's link).")
+        pick = st.session_state.get("print_station_pick")
+        st.session_state["print_station"] = None if pick == "All stations" else pick
+    st.toggle("🖨 Auto-print new tickets", value=AUTOPRINT or settings["auto_print_kitchen"], key="autoprint",
+              help=f"Prints every accepted order's kitchen ticket once ({settings['paper_mm']} mm paper, "
+                   f"{settings['kitchen_copies']} cop{'y' if settings['kitchen_copies'] == 1 else 'ies'}). For printing "
+                   "without the print window, start Chrome with --kiosk-printing (docs/PRINTER_SETUP.md).")
 
 
 def print_jobs(db, branch_id, view) -> None:
     """Prints what is queued: the 🖨 button's ticket, and (Auto-print on, kitchen screens) every new ticket once."""
     ss = st.session_state
     texts, title = [], "Print"
+    settings = pst.get(db, branch_id)
+    paper = settings["paper_mm"]
     job = ss.pop("print_job", None)
     if job:
-        texts, title = list(job["texts"]), job["title"]
+        texts, title, paper = list(job["texts"]), job["title"], job.get("paper_mm") or paper
     if ss.get("autoprint") and view in ("Kitchen display", "Kitchen"):
-        for order in tkt.to_print(db, branch_id):
-            if tkt.claim_kitchen_print(db, order["order_no"], by=_staff()):    # only one screen wins each order
-                texts.append(tkt.kitchen_ticket(order))
+        station = _screen_station(settings)
+        for order in tkt.to_print(db, branch_id, station=station, settings=settings):
+            if tkt.claim_kitchen_print(db, order["order_no"], by=_staff(), station=station):   # one screen wins each order
+                texts += tkt.kitchen_tickets(db, order, settings, station=station)
                 title = order["order_no"]
     if not texts:
         return
     ss["last_print"] = f"{now_pkt():%H:%M} · {len(texts)} ticket(s)"
-    components.html(tkt.page(texts, title=title) + f"<!-- {time.time()} -->", height=1)
+    components.html(tkt.page(texts, paper_mm=paper, title=title) + f"<!-- {time.time()} -->", height=1)
 
 
 def view_kds(db, branch_id, now) -> None:
@@ -2443,6 +2635,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Pairings": view_pairings, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Opening hours": view_hours, "Deals": view_deals,
+                       "Printing": view_printing,
                        "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints,
                        "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
