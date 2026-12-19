@@ -337,12 +337,14 @@ def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, 
 
 
 # ------------------------------------------------------------------ receipt
-def receipt_text(bill: dict, for_customer: bool = False, width: int = 40) -> str:
+def receipt_text(bill: dict, for_customer: bool = False, width: int = 40, header: list | None = None,
+                 footer: str | None = None) -> str:
     """A plain-text receipt (shown on screen, downloadable, printed: app/tickets.py). for_customer=True leaves out what is
     only for staff (the discount's reason, the "tax not configured" note). width = characters per line (32 on 58 mm paper)."""
     a = {k: money(bill[k]) for k in ("subtotal", "tax", "total", "paid", "tips", "balance")}
     w = max(28, int(width))
-    rows = ["URBAN TANDOOR & GRILL".center(w), bill["branch_name"].center(w), "-" * w,
+    top = header or ["URBAN TANDOOR & GRILL", bill["branch_name"]]       # the branch's print settings can change it
+    rows = [part.center(w) for line in top if line for part in _cut_lines(str(line), w)] + ["-" * w,
             f"Bill: {bill['bill_no']}", f"Date: {bill['created_at'][:16].replace('T', ' ')}",
             f"Customer: {bill['customer']}"]
     if bill.get("table_nos"):
@@ -379,8 +381,29 @@ def receipt_text(bill: dict, for_customer: bool = False, width: int = 40) -> str
         row("BALANCE DUE", f"{out(a['balance']):,}")
     if bill.get("tax_percent") is None and not for_customer:
         rows.append("Tax not included (not configured).")
-    rows += ["-" * w, "Thank you! Shukriya!".center(w)]
+    end = "Thank you! Shukriya!" if footer is None else footer
+    rows += ["-" * w] + [part.center(w) for part in _cut_lines(end, w) if end]
     return "\n".join(rows)
+
+
+def _cut_lines(text: str, width: int) -> list:
+    """A long header or footer line broken on spaces to the paper's width."""
+    out, line = [], ""
+    for word in str(text).split():
+        while len(word) > width:
+            if line:
+                out.append(line)
+                line = ""
+            out.append(word[:width])
+            word = word[width:]
+        if line and len(line) + 1 + len(word) > width:
+            out.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    if line:
+        out.append(line)
+    return out
 
 
 # ------------------------------------------------------------------ what the CUSTOMER may see (the customer app)
