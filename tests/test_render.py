@@ -37,3 +37,25 @@ def test_every_setting_exists_in_config():
 def test_api_requirements_have_the_server():
     text = (ROOT / "requirements-api.txt").read_text()
     assert "-r requirements.txt" in text and "fastapi" in text and "uvicorn" in text
+
+
+def test_a_slow_database_does_not_stop_the_api_from_starting(monkeypatch):
+    """Render gives up when the port does not open in time: the database setup must not block startup."""
+    import threading
+    import time
+
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+    started, release = threading.Event(), threading.Event()
+
+    def slow(db):
+        started.set()
+        release.wait(10)                                  # a database that answers very slowly
+    monkeypatch.setattr(main, "ensure_indexes", slow)
+    monkeypatch.setattr(main, "STARTUP_WAIT_SECONDS", 0.2)
+    t0 = time.monotonic()
+    with TestClient(main.app) as client:
+        assert started.is_set() and time.monotonic() - t0 < 3                 # the API is up while the setup still runs
+        assert client.get("/docs").status_code == 200
+    release.set()

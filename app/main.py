@@ -2,6 +2,8 @@
 FastAPI application.   Run:  uvicorn app.main:app --reload     then open http://127.0.0.1:8000/docs
 """
 import logging
+import threading
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -52,13 +54,28 @@ CRUD API for the **Urban Tandoor** restaurant data stored in MongoDB.
 """
 
 
+STARTUP_WAIT_SECONDS = 5          # wait at most this long for the database setup before opening the port
+
+
+def _setup_database(get) -> None:
+    started = time.monotonic()
+    try:
+        ensure_indexes(get())                 # cheap and idempotent
+        log.warning("Database ready (indexes checked) in %.1f s", time.monotonic() - started)
+    except Exception as exc:                  # keep the app up so /health can show what is wrong
+        log.warning("Could not ensure indexes at startup: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        db = app.dependency_overrides.get(get_db, get_db)()      # honours test overrides
-        ensure_indexes(db)                   # cheap and idempotent
-    except Exception as exc:                 # keep the app up so /health can show what is wrong
-        log.warning("Could not ensure indexes at startup: %s", exc)
+    """The database setup runs in the background. Hosts like Render give up when the port does not open quickly, and a
+    slow database must not keep the API from starting (/health shows the database's state)."""
+    get = app.dependency_overrides.get(get_db, get_db)          # honours test overrides
+    setup = threading.Thread(target=_setup_database, args=(get,), name="db-setup", daemon=True)
+    setup.start()
+    setup.join(STARTUP_WAIT_SECONDS)          # usually done in a second or two; otherwise it carries on in the background
+    if setup.is_alive():
+        log.warning("Database setup is still running; the API starts now and the setup finishes in the background")
     yield
     close_client()
 
