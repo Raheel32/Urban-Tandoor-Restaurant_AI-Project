@@ -10,7 +10,8 @@ _client: MongoClient | None = None
 def get_client() -> MongoClient:
     global _client
     if _client is None:
-        _client = MongoClient(config.MONGODB_URI, serverSelectionTimeoutMS=8000, appname="urban-tandoor")
+        _client = MongoClient(config.MONGODB_URI, serverSelectionTimeoutMS=8000, connectTimeoutMS=10000,
+                              socketTimeoutMS=60000, appname="urban-tandoor")      # never wait forever on a stuck network
     return _client
 
 
