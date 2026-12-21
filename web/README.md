@@ -91,7 +91,15 @@ After the app is online (e.g. on Vercel), paste ONE line before `</body>` of the
 <script src="https://YOUR-APP.vercel.app/widget.js" async></script>
 ```
 
-The red bubble appears bottom-right; tapping it opens the app in a panel (full screen on a phone). The app runs in an
+The red bubble appears bottom-right; tapping it opens the app in a panel (full screen on a phone). Buttons on the website can open
+the panel at a screen, with words ready in the message box (the customer still presses send):
+
+```html
+<a href="https://YOUR-APP.vercel.app/#/menu" data-ut-open="/menu">Order online</a>
+<button data-ut-open="/" data-ut-say="I'd like to book a table">Book a table</button>
+```
+
+The restaurant's own website (`site/`, see **site/README.md**) uses exactly this. The app runs in an
 iframe from its own address, so the website cannot read the chat. Add the app's address to `APP_CORS_ORIGINS` in the
 API's `.env`.
 

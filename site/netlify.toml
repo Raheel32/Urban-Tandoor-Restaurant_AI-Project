@@ -1,0 +1,7 @@
+# Netlify reads this when the site's "Base directory" is site (see site/README.md).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
