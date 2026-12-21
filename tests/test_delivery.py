@@ -1,5 +1,6 @@
 """Delivery areas (app/delivery.py): the sample areas, finding the area in an address, the fee / minimum / free delivery, the
 branch that delivers there, moving a cart to that branch, the chat tool, the app API and the staff screen."""
+from tests.staffkit import go, screens
 from datetime import datetime
 
 import pytest
@@ -207,8 +208,8 @@ def test_a_saved_address_remembers_its_area(api, db):
 def test_the_delivery_areas_screen(monkeypatch, db):
     from tests.staffkit import open_staff_app
     at = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    assert "Delivery areas" in at.sidebar.radio(key="view").options
-    at.sidebar.radio(key="view").set_value("Delivery areas").run()
+    assert "Delivery areas" in screens(at)
+    go(at, "Delivery areas")
     assert not at.exception and "SAMPLE areas" in at.info[0].value
     prefix = f"zone_{PECHS.replace('-', '_')}_pechs"
     at.number_input(key=f"{prefix}_fee").set_value(120)
@@ -222,4 +223,4 @@ def test_the_delivery_areas_screen(monkeypatch, db):
     at.button(key="zone_add").click().run()
     assert not at.exception and dlv.find_zone(db, "khadda")["branch_id"] == PECHS
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
-    assert "Delivery areas" not in cashier.sidebar.radio(key="view").options
+    assert "Delivery areas" not in screens(cashier)

@@ -1,5 +1,6 @@
 """Extra order details from the chat: nearest landmark and rider instructions (delivery), pickup time, and how the
 customer pays (cash / card / online transfer, with the transfer checked before the food leaves)."""
+from tests.staffkit import go, screens
 from datetime import datetime, timedelta
 
 import pytest
@@ -147,7 +148,7 @@ def test_staff_card_shows_the_details(monkeypatch, db):
     svc.change_status(db, no, svc.CONFIRMED, phone_confirmed=True)
     svc.change_status(db, no, svc.READY)
     staff = open_staff_app(monkeypatch, db, username="asif", name="Asif Ali", role="manager")
-    staff.sidebar.radio(key="view").set_value("Pickup & delivery").run()
+    go(staff, "Pickup & delivery")
     assert any("📍 Landmark: near Agha's" in c.value for c in staff.caption)
     assert any("For the rider: Call at the gate" in i.value for i in staff.info)
     assert any("**Online transfer**" in w.value for w in staff.warning)

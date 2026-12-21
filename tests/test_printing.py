@@ -1,5 +1,6 @@
 """Printing (app/tickets.py): the kitchen ticket (no prices, sizes / add-ons / deal parts / notes, wrapped to the paper),
 80 and 58 mm, the bill, the print page, printing each new ticket only once, and the staff screens' print buttons."""
+from tests.staffkit import go, screens
 from datetime import datetime
 
 from app import bills as bil
@@ -71,7 +72,7 @@ def test_the_print_buttons_and_auto_print(monkeypatch, db):
     o = order(db)
     svc.change_status(db, o["order_no"], svc.CONFIRMED, now_fn=now)
     at = open_staff_app(monkeypatch, db, username="chef", name="Chef Ali", role="kitchen")
-    at.sidebar.radio(key="view").set_value("Kitchen display").run()
+    go(at, "Kitchen display")
     assert not at.exception
     at.toggle(key="autoprint").set_value(True).run()
     assert not at.exception and svc.get_order(db, o["order_no"])["kitchen_printed_at"]
@@ -81,7 +82,7 @@ def test_the_print_buttons_and_auto_print(monkeypatch, db):
     assert not at.exception and at.session_state["last_print"].endswith("1 ticket(s)")
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
     bill = bil.create_bill(db, order_nos=[o["order_no"]])
-    cashier.sidebar.radio(key="view").set_value("Bills").run()
+    go(cashier, "Bills")
     cashier.selectbox(key="bill_pick").set_value(bill["bill_no"]).run()
     cashier.button(key=f"{bill['bill_no']}_print").click().run()
     assert not cashier.exception and "last_print" in cashier.session_state

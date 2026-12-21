@@ -1,4 +1,5 @@
 """Phase 4: staff accounts, roles, approvals, the activity log, reports, the /auth /staff /activity /reports API and screens."""
+from tests.staffkit import go, header, screens, title
 from datetime import datetime, timedelta
 
 import pytest
@@ -408,8 +409,8 @@ def test_first_run_creates_the_admin_and_logs_in(monkeypatch, db):
     at.text_input(key="fa_pin").set_value("5791")
     at.text_input(key="fa_pin2").set_value("5791").run()
     at.button(key="fa_go").click().run()
-    assert not at.exception and at.title[0].value == "New orders · PECHS"
-    assert stf.get_user(db, "owner")["role"] == "admin" and "Staff" in at.sidebar.radio(key="view").options
+    assert not at.exception and "New orders" in title(at) and "PECHS" in header(at)
+    assert stf.get_user(db, "owner")["role"] == "admin" and "Staff" in screens(at)
 
 
 def test_login_form_wrong_then_right_pin_and_logout(monkeypatch, db, team):
@@ -422,9 +423,9 @@ def test_login_form_wrong_then_right_pin_and_logout(monkeypatch, db, team):
     at.text_input(key="login_user").set_value("sana")
     at.text_input(key="login_pin").set_value(PIN).run()
     at.button(key="login_go").click().run()
-    assert not at.exception and at.sidebar.radio(key="view").options == ["Pickup & delivery", "Bills", "Day Close", "Today",
+    assert not at.exception and screens(at) == ["Pickup & delivery", "Bills", "Day Close", "Today",
                                                                                 "Live chats", "Complaints"]
-    assert any("Sana Khan" in m.value for m in at.sidebar.markdown)
+    assert any("Sana Khan" in e.label for e in at.sidebar.expander)
     at.sidebar.button(key="logout").click().run()
     assert at.title[0].value.endswith("Staff login")
     assert [r["action"] for r in activity.search(db, action="staff.log")][:2] == ["staff.logout", "staff.login"]
@@ -441,7 +442,7 @@ def test_cashier_needs_a_manager_pin_for_a_discount_on_screen(monkeypatch, db, t
     dys.start_day(db, branch="PECHS", opening_float=0)
     no = bil.create_bill(db, order_nos=[order(db)["order_no"]])["bill_no"]
     at = open_staff_app(monkeypatch, db, username="sana", role="cashier")
-    at.sidebar.radio(key="view").set_value("Bills").run()
+    go(at, "Bills")
     at.number_input(key=f"{no}_disc_value").set_value(10).run()
     at.button(key=f"{no}_disc_go").click().run()
     assert any("username and PIN" in e.value for e in at.error) and db.bills.find_one({"_id": no})["discount"] is None
@@ -456,14 +457,14 @@ def test_cashier_needs_a_manager_pin_for_a_discount_on_screen(monkeypatch, db, t
 def test_kitchen_sees_only_kitchen_screens(monkeypatch, db, team):
     order(db)
     at = open_staff_app(monkeypatch, db, username="imran", role="kitchen")
-    assert at.sidebar.radio(key="view").options == ["Kitchen", "Kitchen display", "Today", "Stock", "Purchasing", "Stock count"]
-    assert at.title[0].value == "Kitchen · PECHS" and not at.button(key="logout").disabled
+    assert screens(at) == ["Kitchen", "Kitchen display", "Today", "Stock", "Purchasing", "Stock count"]
+    assert title(at).endswith(" Kitchen") and "PECHS" in header(at) and not at.button(key="logout").disabled
     assert not [b for b in at.button if b.key and b.key.endswith("_CONFIRMED")]          # no Accept buttons for the kitchen
 
 
 def test_admin_adds_a_person_resets_a_pin_and_changes_a_role(monkeypatch, db, team):
     at = open_staff_app(monkeypatch, db, username="owner", role="admin")
-    at.sidebar.radio(key="view").set_value("Staff").run()
+    go(at, "Staff")
     assert not at.exception and at.dataframe
     at.text_input(key="su_new_user").set_value("ali")
     at.text_input(key="su_new_name").set_value("Ali Raza")
@@ -484,7 +485,7 @@ def test_admin_adds_a_person_resets_a_pin_and_changes_a_role(monkeypatch, db, te
 
 def test_reports_and_activity_screens(monkeypatch, db, busy_day, team):
     at = open_staff_app(monkeypatch, db, username="asif", role="manager")
-    at.sidebar.radio(key="view").set_value("Reports").run()
+    go(at, "Reports")
     at.date_input(key="rep_from").set_value(T0.date()).run()
     at.date_input(key="rep_to").set_value(T0.date()).run()
     for name in rpt.REPORTS:
@@ -492,7 +493,7 @@ def test_reports_and_activity_screens(monkeypatch, db, busy_day, team):
         assert not at.exception, name
     at.radio(key="rep_name").set_value("sales").run()
     assert {m.label: m.value for m in at.metric}["Net sales"] == "1,218"
-    at.sidebar.radio(key="view").set_value("Activity").run()
+    go(at, "Activity")
     at.date_input(key="act_day").set_value(T0.date()).run()
     at.selectbox(key="act_group").set_value("Bills and payments").run()
     assert not at.exception and any("entries" in c.value for c in at.caption)

@@ -1,5 +1,6 @@
 """Opening hours (app/hours.py): 24/7 by default, weekly hours that pass midnight, closed dates, the manager's "close now",
 the last-order cut-off, and what that means for chat/app orders, pickup times, bookings, the app API and the staff screen."""
+from tests.staffkit import go, header, screens
 from datetime import datetime, timedelta
 
 import pytest
@@ -139,16 +140,16 @@ def test_the_app_sees_open_or_closed(api, db):
 def test_the_opening_hours_screen(monkeypatch, db):
     from tests.staffkit import open_staff_app
     at = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    at.sidebar.radio(key="view").set_value("Opening hours").run()
+    go(at, "Opening hours")
     assert not at.exception and "Open 24 hours" in at.markdown[0].value + "".join(m.value for m in at.markdown)
     at.text_input(key="hours_close_reason").set_value("gas issue")
     at.button(key="hours_close_now").click().run()
     assert not at.exception and hrs.get_hours(db, PECHS)["closed_now"]["reason"] == "gas issue"
-    assert any("Closed for now" in c.value for c in at.sidebar.caption)
+    assert "Closed for now" in header(at)
     at.button(key="hours_reopen").click().run()
     assert hrs.get_hours(db, PECHS)["closed_now"] is None
     at.toggle(key="hours_247").set_value(False).run()
     at.button(key="hours_save_week").click().run()
     assert not at.exception and hrs.get_hours(db, PECHS)["always_open"] is False
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
-    assert "Opening hours" not in cashier.sidebar.radio(key="view").options
+    assert "Opening hours" not in screens(cashier)

@@ -1,5 +1,6 @@
 """Phase 10 - "goes well with" (app/pairings.py, docs/PAIRINGS.md): the drink / dessert suggestion prefers what people
 order TOGETHER with the dishes in the cart, from the branch's real orders; with thin data it falls back to best sellers."""
+from tests.staffkit import go, screens
 from datetime import datetime, timedelta
 
 from app import config
@@ -143,11 +144,11 @@ def test_pairings_screen(monkeypatch, db):
     from tests.staffkit import open_staff_app
     history(db)
     at_ = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    at_.sidebar.radio(key="view").set_value("Pairings").run()
+    go(at_, "Pairings")
     assert not at_.exception
     table = str(at_.dataframe[0].value)
     assert "Zinger Burger" in table and "Mint Margarita" in table
     at_.button(key="pr_again").click().run()
     assert not at_.exception and any("Counted again" in s.value for s in at_.success)
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
-    assert "Pairings" not in cashier.sidebar.radio(key="view").options
+    assert "Pairings" not in screens(cashier)

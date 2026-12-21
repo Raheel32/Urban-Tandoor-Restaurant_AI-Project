@@ -1,5 +1,6 @@
 """Abuse protection for the public chat (app/abuse.py): message limits, order and booking caps per phone and per chat,
 and the 📞 'call to confirm' flag that staff must clear before accepting."""
+from tests.staffkit import go, screens
 from datetime import datetime, timedelta
 
 import pytest
@@ -189,7 +190,7 @@ def test_api_accept_with_phone_confirmed(client, db):
 def test_staff_screen_needs_the_tick(monkeypatch, db):
     no = chat_order(db, minutes=-5)["order_no"]
     staff = open_staff_app(monkeypatch, db, username="asif", name="Asif Ali", role="manager")
-    staff.sidebar.radio(key="view").set_value("New orders").run()
+    go(staff, "New orders")
     assert any("**Call to confirm** before accepting: first order" in w.value for w in staff.warning)   # (📞 shows as the icon)
     accept = next(b for b in staff.button if b.key == f"{no}_CONFIRMED")
     assert accept.disabled

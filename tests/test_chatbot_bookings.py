@@ -1,4 +1,5 @@
 """Table booking through the chatbot (review -> confirm in a later message), the customer page and the staff Floor/Reservations."""
+from tests.staffkit import go, header, screens, title
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -134,8 +135,8 @@ def staff(monkeypatch, db):
 
 def test_staff_floor_seats_a_walk_in_and_clears_the_table(monkeypatch, db):
     at = staff(monkeypatch, db)
-    at.sidebar.radio(key="view").set_value("Floor").run()
-    assert not at.exception and at.title[0].value == "Floor · PECHS"
+    go(at, "Floor")
+    assert not at.exception and "Floor" in title(at) and "PECHS" in header(at)
     at.number_input(key="wi_party").set_value(3).run()
     at.text_input(key="wi_name").set_value("Hamza").run()
     at.button(key="wi_go").click().run()
@@ -147,7 +148,7 @@ def test_staff_floor_seats_a_walk_in_and_clears_the_table(monkeypatch, db):
 
 def test_staff_reservations_take_a_phone_booking_then_seat_it(monkeypatch, db):
     at = staff(monkeypatch, db)
-    at.sidebar.radio(key="view").set_value("Reservations").run()
+    go(at, "Reservations")
     when = _next_slot(30)
     at.date_input(key="res_day").set_value(when.date()).run()
     at.date_input(key="nb_date").set_value(when.date()).run()
@@ -167,7 +168,7 @@ def test_staff_reservations_take_a_phone_booking_then_seat_it(monkeypatch, db):
 def test_staff_booking_shows_only_tables_that_fit_and_books_the_one_picked(monkeypatch, db):
     at = staff(monkeypatch, db)
     at.sidebar.selectbox(key="branch").set_value("Gulshan-e-Iqbal").run()
-    at.sidebar.radio(key="view").set_value("Reservations").run()
+    go(at, "Reservations")
     when = _next_slot(60)
     at.date_input(key="res_day").set_value(when.date()).run()
     at.date_input(key="nb_date").set_value(when.date()).run()
@@ -188,7 +189,7 @@ def test_staff_booking_shows_only_tables_that_fit_and_books_the_one_picked(monke
 
 def test_staff_walk_in_picker_seats_at_the_table_picked(monkeypatch, db):
     at = staff(monkeypatch, db)
-    at.sidebar.radio(key="view").set_value("Floor").run()
+    go(at, "Floor")
     at.number_input(key="wi_party").set_value(4).run()
     assert len([b for b in at.button if b.key and b.key.startswith("wi_pick_")]) >= 1
     at.button(key="wi_pick_7").click().run()

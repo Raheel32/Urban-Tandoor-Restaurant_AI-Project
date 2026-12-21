@@ -1,5 +1,6 @@
 """Printer settings per branch (app/print_settings.py): paper, copies, auto-print, bill text, logo, kitchen stations,
 and the staff page's Printing screen (docs/PRINTING.md, docs/PRINTER_SETUP.md)."""
+from tests.staffkit import go, screens
 import base64
 import io
 from datetime import datetime
@@ -143,7 +144,7 @@ def test_bill_uses_name_address_footer_and_logo(db):
 def test_printing_screen_saves_and_auto_prints_the_bill(monkeypatch, db):
     from tests.staffkit import open_staff_app
     at = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    at.sidebar.radio(key="view").set_value("Printing").run()
+    go(at, "Printing")
     assert not at.exception
     at.radio(key="pr_paper").set_value("58 mm")
     at.number_input(key="pr_kcopies").set_value(2)
@@ -165,8 +166,8 @@ def test_printing_screen_saves_and_auto_prints_the_bill(monkeypatch, db):
     o = order(db, [{"menu_id": "MENU001", "quantity": 1}])
     bill = bil.create_bill(db, order_nos=[o["order_no"]])
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
-    assert "Printing" not in cashier.sidebar.radio(key="view").options
-    cashier.sidebar.radio(key="view").set_value("Bills").run()
+    assert "Printing" not in screens(cashier)
+    go(cashier, "Bills")
     cashier.selectbox(key="bill_pick").set_value(bill["bill_no"]).run()
     before = cashier.session_state["last_print"] if "last_print" in cashier.session_state else None
     cashier.button(key=f"{bill['bill_no']}_pay").click().run()
@@ -181,7 +182,7 @@ def test_kitchen_screen_prints_only_its_station(monkeypatch, db):
     o = order(db, [{"menu_id": "MENU001", "quantity": 1}, {"menu_id": "MENU029", "quantity": 1}])
     svc.change_status(db, o["order_no"], svc.CONFIRMED, now_fn=now, phone_confirmed=True)
     at = open_staff_app(monkeypatch, db, username="chef", name="Chef Ali", role="kitchen")
-    at.sidebar.radio(key="view").set_value("Kitchen display").run()
+    go(at, "Kitchen display")
     at.selectbox(key="print_station_pick").set_value("Counter").run()
     assert not at.exception and at.toggle(key="autoprint").value is True                 # on from the settings
     printed = svc.get_order(db, o["order_no"]).get("kitchen_printed") or {}

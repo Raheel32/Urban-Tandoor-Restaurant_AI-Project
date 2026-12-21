@@ -1,6 +1,7 @@
 """Phase 6: the AI manager assistant - permissions, branches, the look-up tools, drafts, the number check, the daily limit,
 the new reports (slow sellers, busiest hours, delivery times), the /assistant API and the Ask AI screen.
 No real AI is used: ScriptedLLM plays the model's part."""
+from tests.staffkit import go, screens
 from datetime import timedelta
 
 import pytest
@@ -302,8 +303,8 @@ def test_ask_ai_screen(monkeypatch, db):
         db_, user, ScriptedLLM([call(("today", {})), say("1 new order is waiting at PECHS.")]),
         home_branch=home_branch, now_fn=now))
     at = open_staff_app(monkeypatch, db, username="asif", name="Asif Ali", role="manager")
-    assert "Ask AI" in at.sidebar.radio(key="view").options
-    at.sidebar.radio(key="view").set_value("Ask AI").run()
+    assert "Ask AI" in screens(at)
+    go(at, "Ask AI")
     assert any("Questions left today" in c.value for c in at.caption)
     next(b for b in at.button if b.label == "What is happening right now?").click().run()
     assert not at.exception
@@ -312,4 +313,4 @@ def test_ask_ai_screen(monkeypatch, db):
     assert any(e.label.startswith("🔎 What I looked up (1)") for e in at.expander)
     assert activity.search(db, action="assistant.")[0]["by"] == "Asif Ali"
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana Khan", role="cashier")
-    assert "Ask AI" not in cashier.sidebar.radio(key="view").options
+    assert "Ask AI" not in screens(cashier)
