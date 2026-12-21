@@ -202,10 +202,11 @@ A browser only lets a page on one address (the app on `http://localhost:5173`) c
 `http://127.0.0.1:8000`) if the API says so. That permission is **CORS**. The API allows only the addresses in:
 
 ```
-APP_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+APP_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174
 ```
 
-When the app goes on Vercel, add its address here (e.g. `https://urban-tandoor.vercel.app`).
+When the app and the website (`site/`) go on Vercel, add both addresses here (e.g.
+`https://urban-tandoor-app.vercel.app,https://urban-tandoor.vercel.app`, see site/README.md).
 
 `RESTAURANT_PHONE=021 111 000 000` shows a "Call karein" button on the tracking screen (empty = hidden).
 

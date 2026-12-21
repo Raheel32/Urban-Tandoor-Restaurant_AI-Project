@@ -17,6 +17,16 @@ function readRoute() {
 
 export const embedded = new URLSearchParams(window.location.search).has("embed");   // inside the website widget
 
+// The website around the widget may open the chat at a screen with words ready in the message box ("Book a table"
+// button). The words only FILL the box: the customer still presses send. Screens are limited to the app's own.
+const SCREENS = new Set(["home", "menu", "checkout", "order", "login", "account"]);
+const DRAFT_MAX = 200;
+const cleanDraft = (text) => (typeof text === "string" ? text.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, DRAFT_MAX) : "");
+const safePath = (path) => {
+  if (typeof path !== "string" || !/^\/[\w\-/%.]*$/.test(path)) return null;
+  return SCREENS.has(path.split("/").filter(Boolean)[0] || "home") ? path : null;
+};
+
 export function AppProvider({ children }) {
   const [route, setRoute] = useState(readRoute);
   const [s, setS] = useState({
@@ -28,6 +38,8 @@ export function AppProvider({ children }) {
     live: null, liveChat: false,                         // talk to staff (docs/LIVE_CHAT.md)
     sending: false, busy: false,
     menus: {}, me: null, toast: null, cartOpen: false,
+    draft: embedded && cleanDraft(new URLSearchParams(window.location.search).get("prefill"))
+      ? { text: cleanDraft(new URLSearchParams(window.location.search).get("prefill")), at: Date.now() } : null,
   });
   const ref = useRef(s);           // the latest state, for actions that run after an await
   ref.current = s;
@@ -39,6 +51,20 @@ export function AppProvider({ children }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const go = useCallback((path) => { window.location.hash = path; }, []);
+
+  // Messages from the website around the widget (widget.js): open a screen, put words in the message box.
+  useEffect(() => {
+    if (!embedded) return undefined;
+    const onMessage = (event) => {
+      if (event.source !== window.parent || !event.data || event.data.type !== "urban-tandoor:open") return;
+      const path = safePath(event.data.path);
+      if (path) window.location.hash = path;
+      const text = cleanDraft(event.data.prefill);
+      if (text) patch({ draft: { text, at: Date.now() } });
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toast = useCallback((text, kind = "info") => {
     patch({ toast: { text, kind, at: Date.now() } });

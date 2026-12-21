@@ -11,6 +11,12 @@
       data-app="https://..."      the app's address (default: where widget.js was loaded from)
       data-open="true"            open the panel straight away
       data-label="Order karein"   the bubble's label for screen readers
+
+  Buttons on the website can open the chat at a screen, with words ready in the message box (the customer still
+  presses send):
+      <a href="#" data-ut-open="/menu">See the menu</a>
+      <button data-ut-open="/" data-ut-say="I want to book a table">Book a table</button>
+  or from JavaScript:  UrbanTandoor.open({ path: "/menu/BBQ", prefill: "..." });  UrbanTandoor.close();
 */
 (function () {
   if (window.__urbanTandoorWidget) return;               // pasted twice? only one bubble
@@ -45,14 +51,28 @@
   var CLOSE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   bubble.innerHTML = CHAT;
 
-  function setOpen(open) {
-    if (open && !frame.src) frame.src = app + "/?embed=1";   // load the app only when first opened
+  function setOpen(open, path, prefill) {
+    if (open && !frame.src) {                                // load the app only when first opened
+      frame.src = app + "/?embed=1" + (prefill ? "&prefill=" + encodeURIComponent(prefill) : "") + (path ? "#" + path : "");
+    } else if (open && (path || prefill) && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: "urban-tandoor:open", path: path || null, prefill: prefill || null }, app);
+    }
     frame.classList.toggle("open", open);
     bubble.innerHTML = open ? CLOSE : CHAT;
     bubble.setAttribute("aria-expanded", String(open));
     bubble.setAttribute("aria-label", open ? "Close chat" : label);
   }
   bubble.addEventListener("click", function () { setOpen(!frame.classList.contains("open")); });
+  document.addEventListener("click", function (e) {         // <a data-ut-open="/menu" data-ut-say="...">
+    var el = e.target.closest && e.target.closest("[data-ut-open]");
+    if (!el) return;
+    e.preventDefault();
+    setOpen(true, el.getAttribute("data-ut-open") || "/", el.getAttribute("data-ut-say") || "");
+  });
+  window.UrbanTandoor = {
+    open: function (opts) { opts = opts || {}; setOpen(true, opts.path || "", opts.prefill || ""); },
+    close: function () { setOpen(false); }
+  };
   window.addEventListener("message", function (event) {     // the app's own close button
     if (event.origin === app && event.data && event.data.type === "urban-tandoor:close") setOpen(false);
   });

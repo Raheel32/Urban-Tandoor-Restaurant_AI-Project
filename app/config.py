@@ -164,7 +164,7 @@ PAIRINGS_MIN_ORDERS = int(os.getenv("PAIRINGS_MIN_ORDERS", "30"))           # fe
 PAIRINGS_MIN_TOGETHER = int(os.getenv("PAIRINGS_MIN_TOGETHER", "3"))        # a pair needs at least 3 orders together
 PAIRINGS_MIN_SHARE = float(os.getenv("PAIRINGS_MIN_SHARE", "0.15"))         # ... and 15 % of the orders with the cart dish
 PAIRINGS_REFRESH_HOURS = float(os.getenv("PAIRINGS_REFRESH_HOURS", "24"))   # count again once a day
-APP_CORS_ORIGINS = [o.strip() for o in os.getenv("APP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+APP_CORS_ORIGINS = [o.strip() for o in os.getenv("APP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174").split(",")
                     if o.strip()]                                           # web addresses allowed to call the API
 RESTAURANT_PHONE = os.getenv("RESTAURANT_PHONE", "").strip()              # shown in the app ("call the restaurant"); empty = hidden
 # WhatsApp chatbot (docs/WHATSAPP.md): Meta's official WhatsApp Cloud API. The secrets live ONLY in .env.

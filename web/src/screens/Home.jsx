@@ -366,6 +366,11 @@ function Composer() {
     setTimeout(() => input.current?.focus(), 50);
   });
   const showMic = voiceRules?.enabled && canRecord() && !out;
+  useEffect(() => {                                   // words sent by the website's "Book a table" button etc.
+    if (!app.draft) return;
+    setText(app.draft.text.slice(0, max));
+    setTimeout(() => input.current?.focus(), 50);
+  }, [app.draft]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = (e) => {
     e.preventDefault();
     if (!text.trim() || app.sending || out) return;
