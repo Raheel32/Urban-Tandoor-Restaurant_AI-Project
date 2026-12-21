@@ -1,5 +1,6 @@
 """Talk to staff (app/livechat.py): the customer asks for a person, the AI goes quiet, a staff member answers, the chat goes
 back to the assistant (button, quiet time, or nobody answering), the history keeps what was said, alerts, and the screens."""
+from tests.staffkit import go, screens
 from datetime import datetime, timedelta
 
 import pytest
@@ -141,9 +142,9 @@ def test_the_live_chats_and_history_screens(monkeypatch, db):
     sid = session(db)
     lch.request(db, sid, branch={"_id": PECHS, "branch_name": "PECHS"}, customer={"name": "Ali"}, reason="refund")
     at = open_staff_app(monkeypatch, db, username="sana", name="Sana Malik", role="cashier")
-    assert "Live chats" in at.sidebar.radio(key="view").options and "Chat history" not in at.sidebar.radio(key="view").options
-    assert any("1 customer(s) waiting" in c.value for c in at.sidebar.caption)
-    at.sidebar.radio(key="view").set_value("Live chats").run()
+    assert "Live chats" in screens(at) and "Chat history" not in screens(at)
+    assert at.sidebar.button(key="nav_Live chats").label.endswith("·  1")
+    go(at, "Live chats")
     assert not at.exception and "Reason: refund" in "".join(c.value for c in at.caption)
     at.text_area(key=f"chat_reply_{sid}").set_value("Ji, main Sana. Bataiye?")
     at.button(key=f"chat_send_{sid}").click().run()
@@ -151,5 +152,5 @@ def test_the_live_chats_and_history_screens(monkeypatch, db):
     at.button(key=f"chat_back_{sid}").click().run()
     assert lch.current(db, sid)["state"] == "ended"
     boss = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    boss.sidebar.radio(key="view").set_value("Chat history").run()
+    go(boss, "Chat history")
     assert not boss.exception and any("03** *** 4567" in m.value for m in boss.markdown)

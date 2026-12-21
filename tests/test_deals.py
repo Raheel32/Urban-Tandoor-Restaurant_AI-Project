@@ -1,6 +1,7 @@
 """Deals and combos (app/deals.py): only approved deals can be ordered, choices (which drink), branches / days / times,
 every part must be orderable and in stock, the "switch to the deal" offer, orders / bills / receipts with the parts, the chat
 tools, the app API, the menu reload keeping the staff's changes, and the staff screen."""
+from tests.staffkit import go, screens
 from datetime import datetime
 
 import pytest
@@ -219,11 +220,11 @@ def test_the_app_lists_adds_switches_and_orders_deals(api, db):
 def test_the_deals_screen(monkeypatch, db):
     from tests.staffkit import open_staff_app
     at = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    at.sidebar.radio(key="view").set_value("Deals").run()
+    go(at, "Deals")
     assert not at.exception and "Biryani Duo (DEAL002)" in str(at.dataframe[0].value)
     at.selectbox(key="deal_pick").set_value("DEAL002").run()
     at.button(key="deal_Approved_DEAL002").click().run()
     assert not at.exception and dls.get(db, "DEAL002")["approval_status"] == dls.APPROVED
     assert "Customers can order it" in at.success[0].value
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
-    assert "Deals" not in cashier.sidebar.radio(key="view").options
+    assert "Deals" not in screens(cashier)

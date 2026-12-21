@@ -26,3 +26,25 @@ def open_staff_app(monkeypatch, db, *, username="admin", name="Test Admin", role
         at.session_state["staff_user"] = username
         at.session_state["last_active"] = time.time()
     return at.run()
+
+
+def go(at, view: str):
+    """Open one staff screen, as a click on that screen in the sidebar menu does."""
+    at.session_state["view"] = view
+    return at.run()
+
+
+def screens(at) -> list:
+    """The screens this person may open (the sidebar menu, without Home)."""
+    return list(at.session_state["my_views"])
+
+
+def title(at) -> str:
+    """The screen's title in the page header, e.g. "🔔 New orders" (the menu group sits above it)."""
+    html = next((m.value for m in at.markdown if 'class="ut-title"' in m.value), "")
+    return html.split('class="ut-title">', 1)[-1].split("</div>", 1)[0] if html else ""
+
+
+def header(at) -> str:
+    """The chips at the top right: branch, taking orders or closed, day open."""
+    return next((m.value for m in at.markdown if 'class="ut-chips"' in m.value), "")

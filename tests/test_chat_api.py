@@ -1,5 +1,6 @@
 """The customer app's API (/chat, /customer, /customers): chat sessions, cart buttons, upsell and quick replies, checkout,
 order tracking and customer accounts. No real AI: ScriptedLLM plays the model's part."""
+from tests.staffkit import go, screens
 import pytest
 
 from app import config, customers
@@ -418,8 +419,8 @@ def test_staff_customers_screen(monkeypatch, db):
     from tests.staffkit import open_staff_app
     customers.register(db, phone="0300 1234567", name="Ali Khan", pin="4826")
     at = open_staff_app(monkeypatch, db, username="asif", name="Asif Ali", role="manager")
-    assert "Customers" in at.sidebar.radio(key="view").options
-    at.sidebar.radio(key="view").set_value("Customers").run()
+    assert "Customers" in screens(at)
+    go(at, "Customers")
     assert not at.exception and at.dataframe[0].value["Name"][0] == "Ali Khan"
     phone = "+923001234567"
     next(b for b in at.button if b.label == "New PIN").click().run()               # not called yet: refused
@@ -433,4 +434,4 @@ def test_staff_customers_screen(monkeypatch, db):
     next(b for b in at.button if b.label == "Delete account").click().run()
     assert db.customers.count_documents({}) == 0
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana Khan", role="cashier")
-    assert "Customers" not in cashier.sidebar.radio(key="view").options
+    assert "Customers" not in screens(cashier)

@@ -294,7 +294,7 @@ password can run them.
 
 * Right after logging in, orders that are already there do **not** ring (only new ones do).
 * **Browsers only play sound after you tap the page once.** Logging in counts. If you don't hear anything, press
-  **▶ Test** next to the **🔔 Sound alerts** switch once. The switch mutes this screen only. The pop-ups still show.
+  **▶ Test** next to the **🔔 Sound** switch once. The switch mutes this screen only. The pop-ups still show.
 * Turn the volume up on the PC or tablet. Keep the staff app open in a tab: a closed tab cannot ring.
 
 **The kitchen tablet.** A screen made for a tablet on the kitchen wall:

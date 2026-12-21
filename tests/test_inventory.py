@@ -1,4 +1,5 @@
 """Phase 5: stock, wastage, corrections, deliveries, purchase orders, stock counts, reports, the API and the screens."""
+from tests.staffkit import go, screens
 import copy
 from datetime import datetime
 
@@ -340,8 +341,8 @@ def test_inventory_api_permissions(client, db, team):
 # ------------------------------------------------------------------ the staff screens
 def test_kitchen_records_wastage_on_the_stock_screen(monkeypatch, db, team):
     at = open_staff_app(monkeypatch, db, username="imran", role="kitchen")
-    assert at.sidebar.radio(key="view").options == ["Kitchen", "Kitchen display", "Today", "Stock", "Purchasing", "Stock count"]
-    at.sidebar.radio(key="view").set_value("Stock").run()
+    assert screens(at) == ["Kitchen", "Kitchen display", "Today", "Stock", "Purchasing", "Stock count"]
+    go(at, "Stock")
     assert not at.exception and {m.label for m in at.metric} >= {"Stock value (PKR)", "Low: reorder"}
     at.selectbox(key="iw_ing").set_value("ING001")
     at.number_input(key="iw_qty").set_value(5.0)
@@ -357,7 +358,7 @@ def test_kitchen_records_wastage_on_the_stock_screen(monkeypatch, db, team):
 
 def test_manager_orders_and_kitchen_receives_on_screen(monkeypatch, db, team):
     at = open_staff_app(monkeypatch, db, username="asif", role="manager")
-    at.sidebar.radio(key="view").set_value("Purchasing").run()
+    go(at, "Purchasing")
     at.button(key="po_auto").click().run()
     pos = list(db.purchase_orders.find().sort("_id"))
     assert len(pos) == 2 and not at.exception
@@ -365,7 +366,7 @@ def test_manager_orders_and_kitchen_receives_on_screen(monkeypatch, db, team):
     at.button(key=f"{no}_approve").click().run()
     assert db.purchase_orders.find_one({"_id": no})["status"] == "APPROVED"
     kitchen = open_staff_app(monkeypatch, db, username="imran", role="kitchen")
-    kitchen.sidebar.radio(key="view").set_value("Purchasing").run()
+    go(kitchen, "Purchasing")
     assert not [b for b in kitchen.button if b.key == "po_auto"]                         # the kitchen does not buy
     kitchen.button(key=f"{no}_recv").click().run()
     assert db.purchase_orders.find_one({"_id": no})["status"] == "RECEIVED" and db.deliveries.count_documents({}) == 1
@@ -373,7 +374,7 @@ def test_manager_orders_and_kitchen_receives_on_screen(monkeypatch, db, team):
 
 def test_count_screen_is_blind_for_the_kitchen(monkeypatch, db, team):
     kitchen = open_staff_app(monkeypatch, db, username="imran", role="kitchen")
-    kitchen.sidebar.radio(key="view").set_value("Stock count").run()
+    go(kitchen, "Stock count")
     kitchen.selectbox(key="sc_cat").set_value("Meat").run()
     kitchen.button(key="sc_start").click().run()
     no = db.stock_counts.find_one()["_id"]
@@ -381,7 +382,7 @@ def test_count_screen_is_blind_for_the_kitchen(monkeypatch, db, team):
     kitchen.button(key=f"{no}_save").click().run()
     assert not [s for s in kitchen.subheader if "Manager review" in s.value]                # no expected numbers shown
     manager = open_staff_app(monkeypatch, db, username="asif", role="manager")
-    manager.sidebar.radio(key="view").set_value("Stock count").run()
+    go(manager, "Stock count")
     assert any("Manager review" in s.value for s in manager.subheader)
     manager.button(key=f"{no}_finish").click().run()
     assert db.stock_counts.find_one({"_id": no})["status"] == "FINISHED" and row(db, "ING003")["on_hand"] == pytest.approx(10)
@@ -389,7 +390,7 @@ def test_count_screen_is_blind_for_the_kitchen(monkeypatch, db, team):
 
 def test_inventory_reports_on_screen(monkeypatch, db, team):
     at = open_staff_app(monkeypatch, db, username="asif", role="manager")
-    at.sidebar.radio(key="view").set_value("Reports").run()
+    go(at, "Reports")
     for name in ("stock", "wastage", "purchases", "usage", "food_cost"):
         at.radio(key="rep_name").set_value(name).run()
         assert not at.exception, name

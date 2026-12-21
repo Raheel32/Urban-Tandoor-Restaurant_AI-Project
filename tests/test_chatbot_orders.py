@@ -1,4 +1,5 @@
 """Ordering through the chatbot (review -> confirm in a later message -> place), the customer page and the staff app."""
+from tests.staffkit import go, header, screens, title
 from datetime import datetime
 from pathlib import Path
 
@@ -149,19 +150,19 @@ def staff(monkeypatch, db, code=""):
 def test_staff_app_moves_an_order_from_new_to_completed(monkeypatch, db):
     no = svc.create_order(db, branch="PECHS", items=[{"menu_id": "MENU001", "quantity": 2}], note="Extra raita", **PICKUP)["order_no"]
     at = staff(monkeypatch, db)
-    assert not at.exception and at.title[0].value == "New orders · PECHS"
+    assert not at.exception and "New orders" in title(at) and "PECHS" in header(at)
     assert any(no in m.value for m in at.markdown) and any("Extra raita" in w.value for w in at.warning)
     at.button(key=f"{no}_CONFIRMED").click().run()
     assert db.orders.find_one({"_id": no})["status"] == "CONFIRMED"
     assert db.orders.find_one({"_id": no})["status_history"][-1]["by"] == "Test Admin"
 
-    at.sidebar.radio(key="view").set_value("Kitchen").run()
+    go(at, "Kitchen")
     assert any("2 × Chicken Biryani" in c.value for c in at.caption)               # still-to-make list
     at.button(key=f"{no}_READY").click().run()
-    at.sidebar.radio(key="view").set_value("Pickup & delivery").run()
+    go(at, "Pickup & delivery")
     at.button(key=f"{no}_COMPLETED").click().run()
     assert db.orders.find_one({"_id": no})["status"] == "COMPLETED"
-    at.sidebar.radio(key="view").set_value("Today").run()
+    go(at, "Today")
     assert not at.exception and at.metric[1].value == "1"
 
 

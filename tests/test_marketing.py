@@ -1,5 +1,6 @@
 """Phase 9 - marketing consent (app/marketing.py, docs/MARKETING.md): only people who ticked the box get offers, they can
 switch it off anywhere (Account, chat), the list is masked for staff and the full-number CSV is for managers and logged."""
+from tests.staffkit import go, screens
 import csv
 import io
 from datetime import datetime, timedelta
@@ -169,9 +170,9 @@ def test_leads_screen(monkeypatch, db):
     from tests.staffkit import open_staff_app
     mkt.set_consent(db, "0300 1111111", True, source="signup", name="Ali")
     at_ = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    at_.sidebar.radio(key="view").set_value("Leads").run()
+    go(at_, "Leads")
     assert not at_.exception
     table = str(at_.dataframe[0].value)
     assert "Ali" in table and "+92 3** *** 1111" in table and "+923001111111" not in table
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
-    assert "Leads" not in cashier.sidebar.radio(key="view").options
+    assert "Leads" not in screens(cashier)

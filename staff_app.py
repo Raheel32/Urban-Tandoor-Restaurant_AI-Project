@@ -90,6 +90,25 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Complaints": "complaints.manage", "Leads": "leads.view",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
+# The menu on the left, in groups (docs/STAFF_DESIGN.md). Every screen in VIEWS belongs to one group.
+SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Today"]),
+            ("Front of house", ["Floor", "Reservations"]),
+            ("Money", ["Bills", "Day Close"]),
+            ("Customers", ["Live chats", "Complaints", "Chat history", "Customers", "Leads"]),
+            ("Stock", ["Stock", "Purchasing", "Stock count"]),
+            ("Reports", ["Reports", "Pairings", "Ask AI", "Activity"]),
+            ("Store settings", ["Delivery areas", "Opening hours", "Deals", "Printing"]),
+            ("Admin", ["Staff"])]
+SECTION_ICONS = {"Orders": "🧾", "Front of house": "🍽️", "Money": "💰", "Customers": "💬", "Stock": "📦",
+                 "Reports": "📊", "Store settings": "⚙️", "Admin": "👥"}
+VIEW_ICONS = {"Home": "🏠", "New orders": "🔔", "Kitchen": "🍳", "Kitchen display": "📺", "Pickup & delivery": "🛵",
+              "Today": "📋", "Floor": "🪑", "Reservations": "📅", "Bills": "🧾", "Day Close": "🔒", "Live chats": "💬",
+              "Complaints": "⚠️", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
+              "Purchasing": "🚚", "Stock count": "🔢", "Reports": "📊", "Pairings": "🔗", "Ask AI": "✨",
+              "Activity": "🕘", "Delivery areas": "🗺️", "Opening hours": "🕐", "Deals": "🏷️", "Printing": "🖨️",
+              "Staff": "👥"}
+SECTION_OF = {v: name for name, views in SECTIONS for v in views}
+START_SCREEN = os.getenv("STAFF_START_SCREEN", "Home")              # "first" = the first screen the person may open
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
                    "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer.",
@@ -105,9 +124,54 @@ AUTOPRINT = st.query_params.get("autoprint", "").lower() in ("1", "true", "yes")
 STATION = st.query_params.get("station", "")                       # &station=BBQ: this screen prints only that station
 st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳", layout="wide",
                    initial_sidebar_state="collapsed" if TABLET else "auto")
-# The alert sound plays from a hidden audio player; the kitchen tiles get big text and big buttons for fingers.
+# The look (docs/STAFF_DESIGN.md): white cards on a warm page, a compact grouped menu, big kitchen tiles for fingers.
+# The alert sound plays from a hidden audio player.
 st.markdown("""<style>
 [data-testid="stAudio"], .stAudio { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+.block-container { padding-top: 2.2rem; max-width: 1400px; }
+h1, h2, h3 { letter-spacing: -0.01em; }
+[data-testid="stMain"] h2 { font-size: 1.45rem; }
+[data-testid="stMain"] h3 { font-size: 1.2rem; padding-top: 0.6rem; }
+/* cards: every bordered box is a white card */
+[data-testid="stVerticalBlockBorderWrapper"], .stVerticalBlock[class*="st-key-"] > div:has(> .stVerticalBlock) {
+  background: #FFFFFF; }
+[data-testid="stMetric"] { background: #FFFFFF; border: 1px solid #E9E1DA; border-radius: 0.6rem; padding: 0.7rem 0.9rem; }
+[data-testid="stMetricLabel"] p { color: #6B5E55; font-size: 0.85rem; }
+/* the page header */
+.ut-crumb { color: #6B5E55; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; }
+.ut-title { font-size: 1.85rem; font-weight: 750; margin: 0 0 0.6rem 0; line-height: 1.2; }
+.ut-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; margin: 0.4rem 0 0.7rem 0; }
+.ut-chip { background: #FFFFFF; border: 1px solid #E9E1DA; border-radius: 999px; padding: 0.15rem 0.65rem;
+  font-size: 0.82rem; color: #1F1A17; white-space: nowrap; }
+.ut-chip.bad { background: #FBEAE7; border-color: #F3C9C2; color: #8E2A1B; }
+.ut-chip.good { background: #E9F6EE; border-color: #C6E7D2; color: #1A7F37; }
+/* the grouped menu on the left */
+[data-testid="stSidebar"] .ut-brand { font-weight: 800; font-size: 1.15rem; margin: 0; }
+[data-testid="stSidebar"] .ut-brand span { color: #8E2A1B; }
+[data-testid="stSidebar"] .ut-section { color: #6B5E55; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.08em; margin: 0.9rem 0 0.15rem 0.2rem; }
+[data-testid="stSidebar"] [class*="st-key-nav_"] button { justify-content: flex-start; border: none; min-height: 2.1rem;
+  padding: 0.15rem 0.6rem; background: transparent; box-shadow: none; }
+[data-testid="stSidebar"] [class*="st-key-nav_"] button:hover { background: #F3EEE9; color: #1F1A17; }
+[data-testid="stSidebar"] [class*="st-key-nav_"] button[kind="primary"],
+[data-testid="stSidebar"] [class*="st-key-nav_"] button[data-testid="stBaseButton-primary"] {
+  background: #F7E9E6; color: #8E2A1B; font-weight: 700; }
+[data-testid="stSidebar"] [class*="st-key-nav_"] { margin-bottom: -0.65rem; }
+[data-testid="stSidebar"] [class*="st-key-nav_"] button p { font-size: 0.95rem; text-align: left; }
+[data-testid="stSidebar"] [class*="st-key-nav_"] button > div { width: 100%; justify-content: flex-start; text-align: left; }
+/* order cards */
+.ut-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.ut-card-head b { font-size: 1.05rem; }
+.ut-muted { color: #6B5E55; font-size: 0.88rem; }
+.ut-items { margin: 0.3rem 0 0.2rem 0; padding-left: 1.1rem; }
+.ut-items li { margin: 0.1rem 0; }
+.ut-total { font-weight: 700; }
+/* Home tiles */
+[class*="st-key-home_go_"] button > div { width: 100%; justify-content: flex-start; }
+[class*="st-key-home_go_"] button p { text-align: left; }
+[class*="st-key-home_card_"] [data-testid="stMetric"] { border: none; padding: 0; background: transparent; }
+[class*="st-key-home_card_"] [data-testid="stMetricValue"] { font-size: 2rem; }
+/* the kitchen tablet: big text and big buttons */
 [class*="st-key-kds_"] p, [class*="st-key-kds_"] li { font-size: 1.15rem; }
 [class*="st-key-kds_"] h3 { font-size: 1.6rem; margin: 0; }
 [class*="st-key-kds_"] [data-testid="stElementContainer"]:has(button), [class*="st-key-kds_"] .stButton,
@@ -367,19 +431,34 @@ def accepted_minutes(order: dict, now) -> int | None:
     return svc.minutes_since(accepted, now)
 
 
+def _esc(text) -> str:
+    import html as _html
+    return _html.escape(str(text or ""))
+
+
+STATUS_BADGE = {svc.PENDING: "orange", svc.CONFIRMED: "blue", svc.READY: "green", svc.OUT_FOR_DELIVERY: "violet",
+                svc.COMPLETED: "gray", svc.REJECTED: "red", svc.CANCELLED: "red"}
+
+
 def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bool = False) -> None:
+    """One order as a white card: who and where at the top, the dishes as a short list, the money, then the buttons.
+    Warnings (call to confirm, online transfer, late) stay on the card because they change what staff must do."""
     no, kind = order["order_no"], order["order_type"]
     with st.container(border=True):
         age = svc.minutes_since(order.get("created_at"), now)
-        st.markdown(f"**{TYPE_ICON.get(kind, '')} {no}** · {svc.ORDER_TYPE_LABELS[kind]} · "
-                    f"{svc.status_label(order)} · {age if age is not None else '?'} min ago")
+        badge = STATUS_BADGE.get(order["status"], "gray")
+        st.markdown(f"**{TYPE_ICON.get(kind, '')} {no}**  \n"
+                    f":{badge}-badge[{svc.status_label(order)}] :gray-badge[⏱ {age if age is not None else '?'} min]")
         who = order["customer"]["name"] + (f" · {order['customer']['phone']}" if order["customer"].get("phone") else "")
         drop = order.get("delivery") or {}
-        where = {"dine_in": f"Table {order.get('table_no')}",
-                 "delivery": drop.get("address", "") + (f"  \n📍 Landmark: {drop['landmark']}" if drop.get("landmark") else ""),
-                 "pickup": "Pickup at counter" + (f" · ⏰ ready by **{order['pickup_at'][11:16]}**" if order.get("pickup_at")
-                                                  else "")}[kind]
-        st.caption(f"{who}  \n{where}")
+        where = {"dine_in": f"🍽️ Table {order.get('table_no')}",
+                 "delivery": "🛵 " + drop.get("address", ""),
+                 "pickup": "🛍️ Pickup at counter" + (f" · ready by **{order['pickup_at'][11:16]}**"
+                                                     if order.get("pickup_at") else "")}[kind]
+        st.markdown(f'<div class="ut-muted">👤 {_esc(who)}</div>', unsafe_allow_html=True)
+        st.markdown(where)
+        if kind == "delivery" and drop.get("landmark"):
+            st.caption(f"📍 Landmark: {drop['landmark']}")
         if drop.get("instructions"):
             st.info(f"🛵 For the rider: {drop['instructions']}")
         paying_online = svc.needs_transfer(order)
@@ -394,11 +473,15 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
             st.warning(f"📞 **Call to confirm** before accepting: {', '.join(order['call_to_confirm']['reasons'])}.")
         elif (order.get("call_to_confirm") or {}).get("confirmed_by"):
             st.caption(f"📞 Customer called by {order['call_to_confirm']['confirmed_by']}.")
+        items = []
         for ln in order["lines"]:
             extras = f" + {', '.join(a['name'] for a in ln['add_ons'])}" if ln.get("add_ons") else ""
-            st.markdown(f"- **{ln['qty']} × {ln['item_name']}**{svc.size_suffix(ln.get('size'))}{extras}"
-                        + "".join(f"  \n  ↳ {p['qty'] * ln['qty']} × {p['item_name']}" for p in ln.get("parts") or [])
-                        + (f"  \n  _{ln['notes']}_" if ln.get("notes") else ""))
+            sub = "".join(f'<br><span class="ut-muted">↳ {p["qty"] * ln["qty"]} × {_esc(p["item_name"])}</span>'
+                          for p in ln.get("parts") or [])
+            note = f'<br><span class="ut-muted"><i>{_esc(ln["notes"])}</i></span>' if ln.get("notes") else ""
+            items.append(f"<li><b>{ln['qty']} × {_esc(ln['item_name'])}</b>{_esc(svc.size_suffix(ln.get('size')))}"
+                         f"{_esc(extras)}{sub}{note}</li>")
+        st.markdown(f'<ul class="ut-items">{"".join(items)}</ul>', unsafe_allow_html=True)
         if order.get("note"):
             st.warning(f"Note: {order['note']}")
         if order["status"] == svc.CONFIRMED and order.get("estimated_minutes"):
@@ -410,34 +493,51 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
         if (order.get("delivery") or {}).get("area"):
             fee += f" · 📍 {order['delivery']['area']}" + (f" (~{order['delivery_minutes']} min ride)"
                                                           if order.get("delivery_minutes") else "")
-        st.caption(f"PKR {order['subtotal_pkr']:,}{fee} · {order.get('payment', {}).get('method', '')}")
+        st.markdown(f'<span class="ut-total">PKR {order["subtotal_pkr"]:,}</span>'
+                    f'<span class="ut-muted">{_esc(fee)} · {_esc(order.get("payment", {}).get("method", ""))}</span>',
+                    unsafe_allow_html=True)
         if calling:
             st.checkbox("I called the customer and they confirmed", key=f"{no}_called")
-        cols = st.columns(max(len(buttons), 1))
+        extra = [x for x in ("print" if order["status"] in (svc.CONFIRMED, svc.READY) else None,
+                             "reject" if reject else None, "cancel" if cancel else None) if x]
+        cols = st.columns(len(buttons) + len(extra) or 1)
         for col, (label, status) in zip(cols, buttons):
             leaving = status == (svc.OUT_FOR_DELIVERY if kind == "delivery" else svc.COMPLETED) and order["status"] == svc.READY
             col.button(label, key=f"{no}_{status}", on_click=act, args=(no, status), type="primary",
+                       use_container_width=True,
                        disabled=(calling and status == svc.CONFIRMED and not st.session_state.get(f"{no}_called"))
                        or (paying_online and leaving))
-        if order["status"] in (svc.CONFIRMED, svc.READY):
-            st.button("🖨 Kitchen ticket" + (" again" if order.get("kitchen_printed_at") else ""), key=f"{no}_print",
-                      on_click=print_ticket, args=(no,))
-        for show, status, title in ((reject, svc.REJECTED, "Reject"), (cancel, svc.CANCELLED, "Cancel order")):
-            if show:
-                with st.expander(title):
-                    key = f"{no}_{status}_reason"
-                    st.selectbox("Reason", REJECT_REASONS, key=f"{key}_choice")
-                    st.text_input("Details (optional)", key=f"{key}_text")
-                    st.button(f"Confirm: {title.lower()}", key=f"{no}_{status}_go", on_click=act, args=(no, status, key))
+        rest = cols[len(buttons):]
+        for col, what in zip(rest, extra):
+            if what == "print":
+                col.button("🖨 Ticket" + (" again" if order.get("kitchen_printed_at") else ""), key=f"{no}_print",
+                           on_click=print_ticket, args=(no,), use_container_width=True)
+                continue
+            status, title = (svc.REJECTED, "Reject") if what == "reject" else (svc.CANCELLED, "Cancel order")
+            with col.popover(title, use_container_width=True):
+                key = f"{no}_{status}_reason"
+                st.selectbox("Reason", REJECT_REASONS, key=f"{key}_choice")
+                st.text_input("Details (optional)", key=f"{key}_text")
+                st.button(f"Confirm: {title.lower()}", key=f"{no}_{status}_go", on_click=act, args=(no, status, key),
+                          type="primary")
+
+
+def card_grid(orders: list, per_row: int, draw) -> None:
+    """Orders as cards side by side (fewer long scrolls on a wide screen)."""
+    for start in range(0, len(orders), per_row):
+        cols = st.columns(per_row)
+        for col, order in zip(cols, orders[start:start + per_row]):
+            with col:
+                draw(order)
 
 
 # ---------------------------------------------------------------- views
 def view_new(db, branch_id, now) -> None:
     pending = svc.list_orders(db, branch_id=branch_id, statuses=[svc.PENDING], oldest_first=True)
     if not pending:
-        st.info("No new orders. New orders from the chat appear here.")
-    for order in pending:
-        order_card(order, now, [("Accept", svc.CONFIRMED)], reject=allowed("orders.accept"))
+        st.info("No new orders. New orders from the chat, the app and WhatsApp appear here, oldest first.")
+    card_grid(pending, 3, lambda order: order_card(order, now, [("Accept", svc.CONFIRMED)],
+                                                   reject=allowed("orders.accept")))
 
 
 def view_kitchen(db, branch_id, now) -> None:
@@ -452,11 +552,15 @@ def view_kitchen(db, branch_id, now) -> None:
     autoprint_toggle()
     left, right = st.columns(2)
     with left:
-        st.subheader(f"Cooking ({len(cooking)})")
+        st.subheader(f"🔥 Cooking ({len(cooking)})")
+        if not cooking:
+            st.caption("Nothing cooking. Accepted orders appear here, oldest first.")
         for order in cooking:
             order_card(order, now, [("Ready", svc.READY)], cancel=allowed("orders.cancel"))
     with right:
-        st.subheader(f"Ready ({len(ready)})")
+        st.subheader(f"✅ Ready ({len(ready)})")
+        if not ready:
+            st.caption("Nothing waiting to be handed over.")
         for order in ready:
             order_card(order, now, [("Undo: back to cooking", svc.CONFIRMED)])
 
@@ -466,7 +570,9 @@ def view_handover(db, branch_id, now) -> None:
     out = svc.list_orders(db, branch_id=branch_id, statuses=[svc.OUT_FOR_DELIVERY], oldest_first=True)
     left, right = st.columns(2)
     with left:
-        st.subheader(f"Ready ({len(ready)})")
+        st.subheader(f"✅ Ready ({len(ready)})")
+        if not ready:
+            st.caption("Nothing ready yet. Orders marked Ready in the kitchen appear here.")
         for order in ready:
             if order["order_type"] == "delivery":
                 order_card(order, now, [("Out for delivery", svc.OUT_FOR_DELIVERY)])
@@ -474,7 +580,9 @@ def view_handover(db, branch_id, now) -> None:
                 label = "Served" if order["order_type"] == "dine_in" else "Handed over"
                 order_card(order, now, [(label, svc.COMPLETED)])
     with right:
-        st.subheader(f"Out for delivery ({len(out)})")
+        st.subheader(f"🛵 Out for delivery ({len(out)})")
+        if not out:
+            st.caption("No riders on the road.")
         for order in out:
             order_card(order, now, [("Delivered", svc.COMPLETED)])
 
@@ -775,25 +883,26 @@ def view_bills(db, branch_id, now) -> None:
                    "(Day Close screen).")
     ready = bil.unbilled_orders(db, branch_id)
     st.subheader(f"Ready to bill ({len(ready)})")
-    tables: dict = {}
-    for o in ready:
-        if o.get("reservation_no"):
-            tables.setdefault(o["reservation_no"], []).append(o)
-    for res_no, group in tables.items():
-        nos = ", ".join(str(n) for n in sorted({o["table_no"] for o in group if o.get("table_no")}))
-        total = sum(o["subtotal_pkr"] for o in group)
-        c1, c2 = st.columns([4, 1])
-        c1.markdown(f"🍽️ **Table {nos}** · {group[0]['customer']['name']} · {len(group)} order(s) · PKR {total:,}")
-        c2.button("Bill table", key=f"billres_{res_no}", on_click=make_bill, kwargs={"reservation_no": res_no})
-    for o in ready:
-        if o.get("reservation_no"):
-            continue
-        c1, c2 = st.columns([4, 1])
-        c1.markdown(f"{TYPE_ICON.get(o['order_type'], '')} **{o['order_no']}** · {svc.ORDER_TYPE_LABELS[o['order_type']]} · "
-                    f"{o['customer']['name']} · PKR {o['total_pkr']:,} · {svc.status_label(o)}")
-        c2.button("Bill", key=f"bill_{o['order_no']}", on_click=make_bill, kwargs={"order_nos": [o["order_no"]]})
-    if not ready:
-        st.caption("Nothing waiting. New orders appear here until they are billed.")
+    with st.container(border=True):
+        tables: dict = {}
+        for o in ready:
+            if o.get("reservation_no"):
+                tables.setdefault(o["reservation_no"], []).append(o)
+        for res_no, group in tables.items():
+            nos = ", ".join(str(n) for n in sorted({o["table_no"] for o in group if o.get("table_no")}))
+            total = sum(o["subtotal_pkr"] for o in group)
+            c1, c2 = st.columns([5, 1], vertical_alignment="center")
+            c1.markdown(f"🍽️ **Table {nos}** · {group[0]['customer']['name']} · {len(group)} order(s) · PKR {total:,}")
+            c2.button("Bill table", key=f"billres_{res_no}", on_click=make_bill, kwargs={"reservation_no": res_no})
+        for o in ready:
+            if o.get("reservation_no"):
+                continue
+            c1, c2 = st.columns([5, 1], vertical_alignment="center")
+            c1.markdown(f"{TYPE_ICON.get(o['order_type'], '')} **{o['order_no']}** · {svc.ORDER_TYPE_LABELS[o['order_type']]} · "
+                        f"{o['customer']['name']} · PKR {o['total_pkr']:,} · {svc.status_label(o)}")
+            c2.button("Bill", key=f"bill_{o['order_no']}", on_click=make_bill, kwargs={"order_nos": [o["order_no"]]})
+        if not ready:
+            st.caption("Nothing waiting. New orders appear here until they are billed.")
 
     open_bills = bil.list_bills(db, branch_id=branch_id, statuses=list(bil.OPEN_BILL_STATUSES))
     st.subheader(f"Open bills ({len(open_bills)})")
@@ -1000,7 +1109,7 @@ def view_stock(db, branch_id, now) -> None:
     st.dataframe([{"Ingredient": r["name"], "Category": r["category"], "On hand": r["on_hand"], "Held for orders": r["reserved"],
                    "Available": r["available"], "Unit": r["unit"], "Reorder at": r["reorder_level"],
                    "Status": badge[r["status"]], "Value (PKR)": r["value"], "Supplier": r["supplier"]} for r in view["rows"]],
-                 hide_index=True)
+                 hide_index=True, height=420)
     rows = data["rows"]
     ids = [r["ingredient_id"] for r in sorted(rows, key=lambda r: r["name"])]
     if allowed("inventory.waste"):
@@ -1349,7 +1458,7 @@ def view_reports(db, branch_id, now) -> None:
     if name == "busy" and rows:
         st.bar_chart({r["hour"][:5]: r["orders"] for r in rows}, y_label="Orders placed", height=220)
     if rows:
-        st.dataframe(rows, hide_index=True)
+        st.dataframe([{k.replace("_", " ").capitalize(): v for k, v in r.items()} for r in rows], hide_index=True)
         st.download_button("Download CSV", rpt.to_csv(rows), file_name=f"{name}_{result['from']}_{result['to']}.csv",
                            mime="text/csv", key="rep_csv")
     else:
@@ -1553,46 +1662,48 @@ def role_save(role: str) -> None:
 def view_staff(db, branch_id, now) -> None:
     names = _branch_names(db)
     users = stf.list_users(db)
-    st.dataframe([{"Username": u["username"], "Name": u["name"], "Role": u["role"],
-                   "Branches": ", ".join(names.get(b, b) for b in u["branch_ids"]) or "All",
-                   "Active": "Yes" if u["active"] else "No",
-                   "Last login": (u.get("last_login_at") or "")[:16].replace("T", " "),
-                   "Locked until": (u["locked_until"][11:16] if u.get("locked_until") and u["locked_until"] > now.isoformat()
-                                    else "")} for u in users], hide_index=True)
-    roles = list(stf.ROLE_DEFAULTS)
-    with st.expander("➕ Add a person"):
-        a, b, c = st.columns(3)
-        a.text_input("Username", key="su_new_user", placeholder="e.g. sana.k")
-        b.text_input("Full name", key="su_new_name")
-        c.selectbox("Role", roles, index=roles.index("waiter"), key="su_new_role")
-        d, e = st.columns(2)
-        d.multiselect("Branches (empty = all)", list(names), format_func=names.get, key="su_new_branches")
-        e.text_input("First PIN (tell them; they can change it)", type="password", key="su_new_pin")
-        st.button("Add", key="su_add", on_click=staff_add, type="primary")
-    pick = st.selectbox("Change a person", [u["username"] for u in users], key="su_pick",
-                        format_func=lambda n: next(f"{u['name']} ({n})" for u in users if u["username"] == n))
-    if pick:
-        u = next(x for x in users if x["username"] == pick)
-        with st.container(border=True):
-            a, b, c = st.columns([2, 3, 1])
-            a.selectbox("Role", roles, index=roles.index(u["role"]), key=f"su_role_{pick}")
-            b.multiselect("Branches (empty = all)", list(names), default=u["branch_ids"], format_func=names.get,
-                          key=f"su_br_{pick}")
-            c.toggle("Active", value=u["active"], key=f"su_active_{pick}")
-            st.button("Save changes", key=f"su_save_{pick}", on_click=staff_save, args=(pick,))
-            x, y = st.columns([3, 1])
-            x.text_input("New PIN (also unlocks the account)", type="password", key=f"su_pin_{pick}")
-            y.button("Set PIN", key=f"su_setpin_{pick}", on_click=staff_reset_pin, args=(pick,))
-    st.subheader("Roles and permissions")
-    role_list = stf.list_roles(db)
-    st.dataframe([{"Permission": text, **{r["label"]: "✓" if p in r["permissions"] else "" for r in role_list}}
-                  for p, text in stf.PERMISSIONS.items()], hide_index=True)
-    with st.expander("Change what a role may do"):
-        role = st.selectbox("Role", [r for r in roles if r != "admin"], key="role_pick")
-        st.multiselect("Permissions", list(stf.PERMISSIONS), default=stf.role_permissions(db, role),
-                       format_func=stf.PERMISSIONS.get, key=f"role_perms_{role}")
-        st.button("Save role", key=f"role_save_{role}", on_click=role_save, args=(role,))
-        st.caption("Admin always has every permission, so nobody can lock the restaurant out of this screen.")
+    t_people, t_roles = st.tabs([f"👥 People ({len(users)})", "🔐 Roles and permissions"])
+    with t_people:
+        st.dataframe([{"Username": u["username"], "Name": u["name"], "Role": u["role"],
+                       "Branches": ", ".join(names.get(b, b) for b in u["branch_ids"]) or "All",
+                       "Active": "Yes" if u["active"] else "No",
+                       "Last login": (u.get("last_login_at") or "")[:16].replace("T", " "),
+                       "Locked until": (u["locked_until"][11:16] if u.get("locked_until") and u["locked_until"] > now.isoformat()
+                                        else "")} for u in users], hide_index=True)
+        roles = list(stf.ROLE_DEFAULTS)
+        with st.expander("➕ Add a person"):
+            a, b, c = st.columns(3)
+            a.text_input("Username", key="su_new_user", placeholder="e.g. sana.k")
+            b.text_input("Full name", key="su_new_name")
+            c.selectbox("Role", roles, index=roles.index("waiter"), key="su_new_role")
+            d, e = st.columns(2)
+            d.multiselect("Branches (empty = all)", list(names), format_func=names.get, key="su_new_branches")
+            e.text_input("First PIN (tell them; they can change it)", type="password", key="su_new_pin")
+            st.button("Add", key="su_add", on_click=staff_add, type="primary")
+        pick = st.selectbox("Change a person", [u["username"] for u in users], key="su_pick",
+                            format_func=lambda n: next(f"{u['name']} ({n})" for u in users if u["username"] == n))
+        if pick:
+            u = next(x for x in users if x["username"] == pick)
+            with st.container(border=True):
+                a, b, c = st.columns([2, 3, 1])
+                a.selectbox("Role", roles, index=roles.index(u["role"]), key=f"su_role_{pick}")
+                b.multiselect("Branches (empty = all)", list(names), default=u["branch_ids"], format_func=names.get,
+                              key=f"su_br_{pick}")
+                c.toggle("Active", value=u["active"], key=f"su_active_{pick}")
+                st.button("Save changes", key=f"su_save_{pick}", on_click=staff_save, args=(pick,))
+                x, y = st.columns([3, 1])
+                x.text_input("New PIN (also unlocks the account)", type="password", key=f"su_pin_{pick}")
+                y.button("Set PIN", key=f"su_setpin_{pick}", on_click=staff_reset_pin, args=(pick,))
+    with t_roles:
+        role_list = stf.list_roles(db)
+        st.dataframe([{"Permission": text, **{r["label"]: "✓" if p in r["permissions"] else "" for r in role_list}}
+                      for p, text in stf.PERMISSIONS.items()], hide_index=True)
+        with st.expander("Change what a role may do"):
+            role = st.selectbox("Role", [r for r in roles if r != "admin"], key="role_pick")
+            st.multiselect("Permissions", list(stf.PERMISSIONS), default=stf.role_permissions(db, role),
+                           format_func=stf.PERMISSIONS.get, key=f"role_perms_{role}")
+            st.button("Save role", key=f"role_save_{role}", on_click=role_save, args=(role,))
+            st.caption("Admin always has every permission, so nobody can lock the restaurant out of this screen.")
 
 
 # ---------------------------------------------------------------- customer app accounts (docs/APP_API.md)
@@ -1912,76 +2023,78 @@ def view_deals(db, branch_id, now) -> None:
                          "Orderable here now": "✅ yes" if v["can_order"] else f"no: {v['note']}",
                          "When": v["when"] or "always", "Sold (30 days)": sold["qty"]})
         st.dataframe(rows, hide_index=True)
-    ids = ["__new__"] + [d["_id"] for d in all_deals]
-    pick = st.selectbox("Deal", ids, key="deal_pick",
-                        format_func=lambda i: "➕ New deal" if i == "__new__" else
-                        next(f"{d['deal_name']} ({d['_id']})" for d in all_deals if d["_id"] == i))
-    deal = None if pick == "__new__" else dls.get(db, pick)
-    if deal:
-        a, b, c = st.columns(3)
-        for col, status, label in ((a, dls.APPROVED, "✅ Approve (on offer)"), (b, dls.PAUSED, "⏸ Pause"),
-                                   (c, dls.DRAFT, "📝 Back to draft")):
-            if (deal.get("approval_status") or dls.DRAFT) != status:
-                col.button(label, key=f"deal_{status}_{pick}", on_click=deal_status, args=(pick, status))
-    dish_names = {f"{i['item_name']} ({i['menu_id']})": i["menu_id"] for i in catalog.items()}
-    by_id = {v: k for k, v in dish_names.items()}
-    branch_names = [b["branch_name"] for b in catalog.branches()]
-    d = deal or {}
-    with st.form(f"deal_form_{pick}"):
-        a, b = st.columns([3, 1])
-        name = a.text_input("Name", value=d.get("deal_name", ""), max_chars=60, placeholder="Family Deal")
-        price = b.number_input("Deal price (PKR)", min_value=0, max_value=100_000, step=10,
-                               value=int(d.get("deal_price_pkr") or 0))
-        description = st.text_input("Description (customers see it)", value=d.get("description") or "", max_chars=200)
-        st.markdown("**Always in the deal**")
-        items = st.data_editor([{"Dish": by_id.get(i["menu_id"], i["menu_id"]), "Qty": int(i.get("qty") or 1)}
-                                for i in d.get("items") or []] or [{"Dish": None, "Qty": 1}],
-                               num_rows="dynamic", hide_index=True, key=f"deal_items_{pick}",
-                               column_config={"Dish": st.column_config.SelectboxColumn("Dish", options=list(dish_names)),
-                                              "Qty": st.column_config.NumberColumn("Qty", min_value=1, max_value=20)})
-        st.markdown("**The customer chooses** (optional, e.g. which drink)")
-        groups = list(d.get("choice_groups") or [])
-        picked_groups = []
-        for n in range(2):
-            g = groups[n] if n < len(groups) else {}
-            x, y, z = st.columns([2, 1, 4])
-            label = x.text_input(f"Choice {n + 1}", value=g.get("label", ""), placeholder="Drink", key=f"deal_g{n}_label_{pick}")
-            qty = y.number_input("Qty", min_value=1, max_value=20, value=int(g.get("qty") or 1), key=f"deal_g{n}_qty_{pick}")
-            options = z.multiselect("Options", list(dish_names), key=f"deal_g{n}_opts_{pick}",
-                                    default=[by_id[o["menu_id"]] for o in g.get("options") or [] if o["menu_id"] in by_id])
-            picked_groups.append({"label": label, "qty": qty, "options": [dish_names[o] for o in options]})
-        a, b = st.columns(2)
-        current = str(d.get("branches") or "Both")
-        default_branches = branch_names if current.lower() in ("both", "all", "") else \
-            [n for n in branch_names if n.lower() in {w.strip().lower() for w in current.split(",")}]
-        where = a.multiselect("Branches", branch_names, default=default_branches)
-        days = b.multiselect("Days (empty = every day)", list(dls.DAYS), default=[x for x in d.get("days") or []],
-                             format_func=dls.DAY_LABELS.get)
-        window = str(d.get("service_window") or "All")
-        start_end = window.split("-") if "-" in window else ["", ""]
-        a, b, c = st.columns(3)
-        start = a.text_input("From time (optional)", value=start_end[0].strip(), placeholder="12:00")
-        end = b.text_input("To time (optional)", value=start_end[1].strip(), placeholder="16:00")
-        until = c.text_input("Last day (optional)", value=d.get("valid_until") or "", placeholder="2027-01-31")
-        status = st.selectbox("Status", list(dls.STATUSES), index=list(dls.STATUSES).index(d.get("approval_status") or dls.DRAFT))
-        if st.form_submit_button("💾 Save deal", type="primary"):
-            rows = items.to_dict("records") if hasattr(items, "to_dict") else list(items)
-            try:
-                saved = dls.save_deal(
-                    db, catalog, deal_id=deal["_id"] if deal else None, name=name, price_pkr=price, description=description,
-                    items=[{"menu_id": dish_names.get(r.get("Dish")), "qty": r.get("Qty") or 1} for r in rows if r.get("Dish")],
-                    choice_groups_in=[g for g in picked_groups if g["options"]],
-                    branches="Both" if set(where) == set(branch_names) or not where else ", ".join(where),
-                    days=days, start_time=start.strip() or None, end_time=end.strip() or None,
-                    valid_until=until.strip() or None, status=status, by=_staff())
-                st.session_state["deal_saved"] = saved["_id"]
-                st.success(f"{saved['deal_name']} saved ({saved['_id']}, {saved['approval_status']}).")
-            except dls.DealError as exc:
-                st.error(str(exc))
-    if deal:
-        a, b = st.columns([3, 1])
-        a.checkbox("Yes, delete this deal", key=f"deal_sure_{pick}")
-        b.button("Delete deal", key=f"deal_del_{pick}", on_click=deal_delete, args=(pick,))
+    with st.container(border=True):
+        st.markdown("#### ✏️ Add or change a deal")
+        ids = ["__new__"] + [d["_id"] for d in all_deals]
+        pick = st.selectbox("Deal", ids, key="deal_pick",
+                            format_func=lambda i: "➕ New deal" if i == "__new__" else
+                            next(f"{d['deal_name']} ({d['_id']})" for d in all_deals if d["_id"] == i))
+        deal = None if pick == "__new__" else dls.get(db, pick)
+        if deal:
+            a, b, c = st.columns(3)
+            for col, status, label in ((a, dls.APPROVED, "✅ Approve (on offer)"), (b, dls.PAUSED, "⏸ Pause"),
+                                       (c, dls.DRAFT, "📝 Back to draft")):
+                if (deal.get("approval_status") or dls.DRAFT) != status:
+                    col.button(label, key=f"deal_{status}_{pick}", on_click=deal_status, args=(pick, status))
+        dish_names = {f"{i['item_name']} ({i['menu_id']})": i["menu_id"] for i in catalog.items()}
+        by_id = {v: k for k, v in dish_names.items()}
+        branch_names = [b["branch_name"] for b in catalog.branches()]
+        d = deal or {}
+        with st.form(f"deal_form_{pick}"):
+            a, b = st.columns([3, 1])
+            name = a.text_input("Name", value=d.get("deal_name", ""), max_chars=60, placeholder="Family Deal")
+            price = b.number_input("Deal price (PKR)", min_value=0, max_value=100_000, step=10,
+                                   value=int(d.get("deal_price_pkr") or 0))
+            description = st.text_input("Description (customers see it)", value=d.get("description") or "", max_chars=200)
+            st.markdown("**Always in the deal**")
+            items = st.data_editor([{"Dish": by_id.get(i["menu_id"], i["menu_id"]), "Qty": int(i.get("qty") or 1)}
+                                    for i in d.get("items") or []] or [{"Dish": None, "Qty": 1}],
+                                   num_rows="dynamic", hide_index=True, key=f"deal_items_{pick}",
+                                   column_config={"Dish": st.column_config.SelectboxColumn("Dish", options=list(dish_names)),
+                                                  "Qty": st.column_config.NumberColumn("Qty", min_value=1, max_value=20)})
+            st.markdown("**The customer chooses** (optional, e.g. which drink)")
+            groups = list(d.get("choice_groups") or [])
+            picked_groups = []
+            for n in range(2):
+                g = groups[n] if n < len(groups) else {}
+                x, y, z = st.columns([2, 1, 4])
+                label = x.text_input(f"Choice {n + 1}", value=g.get("label", ""), placeholder="Drink", key=f"deal_g{n}_label_{pick}")
+                qty = y.number_input("Qty", min_value=1, max_value=20, value=int(g.get("qty") or 1), key=f"deal_g{n}_qty_{pick}")
+                options = z.multiselect("Options", list(dish_names), key=f"deal_g{n}_opts_{pick}",
+                                        default=[by_id[o["menu_id"]] for o in g.get("options") or [] if o["menu_id"] in by_id])
+                picked_groups.append({"label": label, "qty": qty, "options": [dish_names[o] for o in options]})
+            a, b = st.columns(2)
+            current = str(d.get("branches") or "Both")
+            default_branches = branch_names if current.lower() in ("both", "all", "") else \
+                [n for n in branch_names if n.lower() in {w.strip().lower() for w in current.split(",")}]
+            where = a.multiselect("Branches", branch_names, default=default_branches)
+            days = b.multiselect("Days (empty = every day)", list(dls.DAYS), default=[x for x in d.get("days") or []],
+                                 format_func=dls.DAY_LABELS.get)
+            window = str(d.get("service_window") or "All")
+            start_end = window.split("-") if "-" in window else ["", ""]
+            a, b, c = st.columns(3)
+            start = a.text_input("From time (optional)", value=start_end[0].strip(), placeholder="12:00")
+            end = b.text_input("To time (optional)", value=start_end[1].strip(), placeholder="16:00")
+            until = c.text_input("Last day (optional)", value=d.get("valid_until") or "", placeholder="2027-01-31")
+            status = st.selectbox("Status", list(dls.STATUSES), index=list(dls.STATUSES).index(d.get("approval_status") or dls.DRAFT))
+            if st.form_submit_button("💾 Save deal", type="primary"):
+                rows = items.to_dict("records") if hasattr(items, "to_dict") else list(items)
+                try:
+                    saved = dls.save_deal(
+                        db, catalog, deal_id=deal["_id"] if deal else None, name=name, price_pkr=price, description=description,
+                        items=[{"menu_id": dish_names.get(r.get("Dish")), "qty": r.get("Qty") or 1} for r in rows if r.get("Dish")],
+                        choice_groups_in=[g for g in picked_groups if g["options"]],
+                        branches="Both" if set(where) == set(branch_names) or not where else ", ".join(where),
+                        days=days, start_time=start.strip() or None, end_time=end.strip() or None,
+                        valid_until=until.strip() or None, status=status, by=_staff())
+                    st.session_state["deal_saved"] = saved["_id"]
+                    st.success(f"{saved['deal_name']} saved ({saved['_id']}, {saved['approval_status']}).")
+                except dls.DealError as exc:
+                    st.error(str(exc))
+        if deal:
+            a, b = st.columns([3, 1])
+            a.checkbox("Yes, delete this deal", key=f"deal_sure_{pick}")
+            b.button("Delete deal", key=f"deal_del_{pick}", on_click=deal_delete, args=(pick,))
 
 
 # ---------------------------------------------------------------- talk to staff (app/livechat.py)
@@ -2234,63 +2347,60 @@ def view_printing(db, branch_id, now) -> None:
     if s.get("updated_at"):
         st.caption(f"Last changed {s['updated_at'][:16].replace('T', ' ')} by {s.get('updated_by') or '?'}")
 
-    st.subheader("Paper and copies")
-    a, b, c = st.columns(3)
-    a.radio("Paper width", ["80 mm", "58 mm"], key="pr_paper", horizontal=True,
-            help="80 mm: most counter printers. 58 mm: small and Bluetooth printers.")
-    b.number_input("Kitchen tickets per order", 1, 3, key="pr_kcopies", help="Per station, e.g. 2 = one for the cook, "
-                                                                           "one for the packing table")
-    c.number_input("Bills per payment", 1, 2, key="pr_bcopies", help="2 = one for the customer, one for the shop")
-    a, b = st.columns(2)
-    a.toggle("Kitchen screens auto-print new orders", key="pr_auto_k",
-             help="New kitchen screens start with Auto-print on. A screen can still switch it off.")
-    b.toggle("Print the bill by itself when it is fully paid", key="pr_auto_b",
-             help="On the cashier's screen, right after the last payment.")
-
-    st.subheader("On the customer's bill")
-    a, b = st.columns(2)
-    a.text_input("Restaurant name (top line)", key="pr_name", max_chars=pst.TEXT_FIELDS["name"])
-    b.text_input("Phone", key="pr_phone", max_chars=pst.TEXT_FIELDS["phone"])
-    st.text_input("Address", key="pr_address", max_chars=pst.TEXT_FIELDS["address"])
-    a, b = st.columns(2)
-    a.text_input("NTN / tax number (optional)", key="pr_ntn", max_chars=pst.TEXT_FIELDS["ntn"])
-    b.text_input("Thank-you line (bottom)", key="pr_footer", max_chars=pst.TEXT_FIELDS["footer"])
-    with st.container(border=True):
-        st.markdown("**Logo** (prints in black and white at the top of the bill)")
-        if s.get("logo"):
-            st.image(base64.b64decode(s["logo"]["png_b64"]), width=160)
-            st.button("Remove logo", key="pr_logo_remove", on_click=printing_logo, args=(True,))
-        st.file_uploader("PNG or JPG, a simple dark logo on white works best", type=["png", "jpg", "jpeg"],
-                         key="pr_logo_file")
-        st.button("Save logo", key="pr_logo_save", on_click=printing_logo)
-
-    st.subheader("Kitchen stations")
-    st.caption("Leave empty to print everything on one kitchen ticket. Add a station to send some menu categories to "
-               "their own printer, e.g. **BBQ** → BBQ, **Counter** → Beverages + Desserts. Everything else goes to "
-               "**Kitchen**. Then open each station's screen with its own link (below).")
-    cats = [c.get("category_name") for c in Catalog(db).categories() if c.get("category_name")]
-    for i in range(ss.get("pr_station_rows", 0)):
-        a, b = st.columns([1, 3])
-        a.text_input("Station name", key=f"pr_st_name_{i}", max_chars=24, placeholder="e.g. BBQ")
-        if ss.get(f"pr_st_cats_{i}"):
-            ss[f"pr_st_cats_{i}"] = [c for c in ss[f"pr_st_cats_{i}"] if c in cats]
-        b.multiselect("Menu categories", cats, key=f"pr_st_cats_{i}")
-    st.button("➕ Add a station", key="pr_add_station", on_click=printing_add_station,
-              disabled=ss.get("pr_station_rows", 0) >= pst.MAX_STATIONS)
-    st.caption("To delete a station, empty its name and categories, then save.")
-
-    st.button("💾 Save printing settings", key="pr_save", type="primary", on_click=printing_save)
-
-    st.subheader("Test and links")
-    a, b = st.columns(2)
-    a.button("🖨 Test kitchen ticket", key="pr_test_k", on_click=printing_test, args=("kitchen",))
-    b.button("🖨 Test bill", key="pr_test_b", on_click=printing_test, args=("bill",))
-    st.caption("The test uses the SAVED settings: save first.")
-    base = "http://<this-pc>:8501/?screen=kitchen&autoprint=1"
-    links = [f"- **All stations:** `{base}`"] + [f"- **{n}:** `{base}&station={quote(n)}`" for n in pst.station_names(s)
-                                                  if len(pst.station_names(s)) > 1]
-    st.markdown("Kitchen screen links (replace `<this-pc>` with the computer's address):\n" + "\n".join(links))
-    with st.expander("Preview"):
+    t_paper, t_bill, t_stations, t_test = st.tabs(["📄 Paper and copies", "🧾 On the bill", "🍳 Kitchen stations",
+                                                    "🖨 Test and preview"])
+    with t_paper:
+        a, b, c = st.columns(3)
+        a.radio("Paper width", ["80 mm", "58 mm"], key="pr_paper", horizontal=True,
+                help="80 mm: most counter printers. 58 mm: small and Bluetooth printers.")
+        b.number_input("Kitchen tickets per order", 1, 3, key="pr_kcopies", help="Per station, e.g. 2 = one for the "
+                                                                               "cook, one for the packing table")
+        c.number_input("Bills per payment", 1, 2, key="pr_bcopies", help="2 = one for the customer, one for the shop")
+        a, b = st.columns(2)
+        a.toggle("Kitchen screens auto-print new orders", key="pr_auto_k",
+                 help="New kitchen screens start with Auto-print on. A screen can still switch it off.")
+        b.toggle("Print the bill by itself when it is fully paid", key="pr_auto_b",
+                 help="On the cashier's screen, right after the last payment.")
+    with t_bill:
+        a, b = st.columns(2)
+        a.text_input("Restaurant name (top line)", key="pr_name", max_chars=pst.TEXT_FIELDS["name"])
+        b.text_input("Phone", key="pr_phone", max_chars=pst.TEXT_FIELDS["phone"])
+        st.text_input("Address", key="pr_address", max_chars=pst.TEXT_FIELDS["address"])
+        a, b = st.columns(2)
+        a.text_input("NTN / tax number (optional)", key="pr_ntn", max_chars=pst.TEXT_FIELDS["ntn"])
+        b.text_input("Thank-you line (bottom)", key="pr_footer", max_chars=pst.TEXT_FIELDS["footer"])
+        with st.container(border=True):
+            st.markdown("**Logo** (prints in black and white at the top of the bill; saved on its own)")
+            if s.get("logo"):
+                st.image(base64.b64decode(s["logo"]["png_b64"]), width=160)
+                st.button("Remove logo", key="pr_logo_remove", on_click=printing_logo, args=(True,))
+            st.file_uploader("PNG or JPG, a simple dark logo on white works best", type=["png", "jpg", "jpeg"],
+                             key="pr_logo_file")
+            st.button("Save logo", key="pr_logo_save", on_click=printing_logo)
+    with t_stations:
+        st.caption("Leave empty to print everything on one kitchen ticket. Add a station to send some menu categories "
+                   "to their own printer, e.g. **BBQ** → BBQ, **Counter** → Beverages + Desserts. Everything else goes "
+                   "to **Kitchen**. Then open each station's screen with its own link (in Test and preview).")
+        cats = [c.get("category_name") for c in Catalog(db).categories() if c.get("category_name")]
+        for i in range(ss.get("pr_station_rows", 0)):
+            a, b = st.columns([1, 3])
+            a.text_input("Station name", key=f"pr_st_name_{i}", max_chars=24, placeholder="e.g. BBQ")
+            if ss.get(f"pr_st_cats_{i}"):
+                ss[f"pr_st_cats_{i}"] = [c for c in ss[f"pr_st_cats_{i}"] if c in cats]
+            b.multiselect("Menu categories", cats, key=f"pr_st_cats_{i}")
+        st.button("➕ Add a station", key="pr_add_station", on_click=printing_add_station,
+                  disabled=ss.get("pr_station_rows", 0) >= pst.MAX_STATIONS)
+        st.caption("To delete a station, empty its name and categories, then save.")
+    with t_test:
+        a, b = st.columns(2)
+        a.button("🖨 Test kitchen ticket", key="pr_test_k", on_click=printing_test, args=("kitchen",))
+        b.button("🖨 Test bill", key="pr_test_b", on_click=printing_test, args=("bill",))
+        st.caption("The test uses the SAVED settings: save first.")
+        base = "http://<this-pc>:8501/?screen=kitchen&autoprint=1"
+        links = [f"- **All stations:** `{base}`"] + [f"- **{n}:** `{base}&station={quote(n)}`"
+                                                      for n in pst.station_names(s) if len(pst.station_names(s)) > 1]
+        st.markdown("Kitchen screen links (replace `<this-pc>` with the computer's address):\n" + "\n".join(links))
+        st.markdown("**Preview** (saved settings)")
         sample_settings = s
         a, b = st.columns(2)
         a.code(tkt.kitchen_ticket({"order_no": "ORD-2026-00042", "order_type": "pickup", "created_at": now.isoformat(),
@@ -2308,6 +2418,8 @@ def view_printing(db, branch_id, now) -> None:
                                     f"Tel: {sample_settings['phone']}", sample_settings["ntn"] and
                                     f"NTN: {sample_settings['ntn']}") if x], footer=sample_settings["footer"]),
                language=None)
+    st.button("💾 Save printing settings", key="pr_save", type="primary", on_click=printing_save,
+              help="Saves the first three tabs. The logo has its own button.")
 
 
 # ---------------------------------------------------------------- Pairings: "goes well with" (docs/PAIRINGS.md)
@@ -2450,7 +2562,7 @@ def alerts(db, branch_id) -> None:
     events = live.check(db, memory, watch=watch, bookings=bookings, chats=chats,
                         complaints=allowed("complaints.manage"))
     left, right = st.columns([3, 2], vertical_alignment="center")
-    sound_on = left.toggle("🔔 Sound alerts", value=config.STAFF_ALERT_SOUND, key="alert_sound",
+    sound_on = left.toggle("🔔 Sound", value=config.STAFF_ALERT_SOUND, key="alert_sound",
                            help="A ding-dong for every new order, a soft tone for new bookings. Keep this screen open.")
     for e in events:
         st.toast(e["text"])
@@ -2623,13 +2735,126 @@ def render(db, branch_id, view) -> None:
     show_flashes()
     if view != "Kitchen display":                       # the tablet has its own bar with the counts
         counts = Counter(o["status"] for o in svc.list_orders(db, branch_id=branch_id, statuses=svc.OPEN_STATUSES, limit=500))
-        st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
-                   f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
+        if view not in ("Home",) and SECTION_OF.get(view) == "Orders":
+            st.caption(f"New {counts[svc.PENDING]} · Cooking {counts[svc.CONFIRMED]} · Ready {counts[svc.READY]} · "
+                       f"Out for delivery {counts[svc.OUT_FOR_DELIVERY]} · updated {now:%H:%M:%S}")
     VIEW_FUNCTIONS[view](db, branch_id, now)
     print_jobs(db, branch_id, view)
 
 
-VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen display": view_kds,
+# ---------------------------------------------------------------- the frame: header, menu, Home
+def go_to(view: str) -> None:
+    st.session_state["view"] = view
+
+
+def page_header(db, branch_id, branch_name, view) -> None:
+    """Where you are (group › screen) on the left; the branch's state as small chips on the right."""
+    left, right = st.columns([3, 2], vertical_alignment="bottom")
+    crumb = SECTION_OF.get(view, "")
+    left.markdown(f'<div class="ut-crumb">{crumb or "&nbsp;"}</div>'
+                  f'<div class="ut-title">{VIEW_ICONS.get(view, "")} {view}</div>', unsafe_allow_html=True)
+    chips = [f'<span class="ut-chip">📍 {branch_name}</span>']
+    shop = hrs.status(db, branch_id)
+    chips.append(f'<span class="ut-chip {"good" if shop["accepting"] else "bad"}">'
+                 f'{"🟢 Taking orders" if shop["accepting"] else "🔴 " + shop["text"]}</span>')
+    day = dys.current_day(db, branch_id)
+    chips.append(f'<span class="ut-chip good">💰 Day open since {day["opened_at"][11:16]}</span>' if day else
+                 '<span class="ut-chip bad">💰 Day not started</span>')
+    right.markdown(f'<div class="ut-chips">{"".join(chips)}</div>', unsafe_allow_html=True)
+
+
+def nav_badges(db, branch_id) -> dict:
+    """Small numbers next to menu items that need someone: new orders, waiting chats, open complaints."""
+    out_ = {}
+    if allowed("orders.accept"):
+        out_["New orders"] = db["orders"].count_documents({"branch_id": branch_id, "status": svc.PENDING})
+    if allowed("chats.reply") and config.LIVE_CHAT_ENABLED:
+        out_["Live chats"] = sum(c["state"] == lch.WAITING for c in lch.open_chats(db, branch_id))
+    if allowed("complaints.manage"):
+        out_["Complaints"] = db["complaints"].count_documents({"branch_id": branch_id, "status": cmp.OPEN})
+    return {k: v for k, v in out_.items() if v}
+
+
+def nav_menu(db, branch_id, my_views: list, view: str) -> None:
+    """The grouped menu: Home, then one small heading per group with its screens (only the ones you may open)."""
+    badges = nav_badges(db, branch_id)
+
+    def item(v):
+        label = f"{VIEW_ICONS.get(v, '')}  {v}" + (f"  ·  {badges[v]}" if badges.get(v) else "")
+        st.button(label, key=f"nav_{v}", on_click=go_to, args=(v,), use_container_width=True,
+                  type="primary" if v == view else "secondary")
+    item("Home")
+    for section, views in SECTIONS:
+        mine = [v for v in views if v in my_views]
+        if mine:
+            st.markdown(f'<p class="ut-section">{section}</p>', unsafe_allow_html=True)
+            for v in mine:
+                item(v)
+
+
+def view_home(db, branch_id, now) -> None:
+    """Today at a glance, with only the numbers this person's role is about, and a button to open each."""
+    today = now.date().isoformat()
+    cards = []                                         # (label, value, note, screen to open)
+    if any(allowed(p) for p in ("orders.accept", "kitchen.update", "orders.view")):
+        counts = Counter(o["status"] for o in svc.list_orders(db, branch_id=branch_id, statuses=svc.OPEN_STATUSES,
+                                                               limit=500))
+        if allowed("orders.accept"):
+            cards.append(("New orders waiting", counts[svc.PENDING], "to accept", "New orders"))
+        if allowed("kitchen.update"):
+            cards.append(("In the kitchen", counts[svc.CONFIRMED], f"{counts[svc.READY]} ready", "Kitchen"))
+        if allowed("orders.handover"):
+            cards.append(("Out for delivery", counts[svc.OUT_FOR_DELIVERY], "on the road", "Pickup & delivery"))
+    if allowed("orders.view"):
+        done = svc.list_orders(db, branch_id=branch_id, business_date=today, statuses=[svc.COMPLETED], limit=1000)
+        cards.append(("Sales today", f"PKR {sum(o['total_pkr'] for o in done):,}", f"{len(done)} completed orders", "Today"))
+    if allowed("reservations.manage") or allowed("floor.manage"):
+        rows = rsv.list_reservations(db, branch_id=branch_id, date=today, statuses=[rsv.BOOKED, rsv.SEATED])
+        seated = sum(r["status"] == rsv.SEATED for r in rows)
+        cards.append(("Bookings today", len(rows), f"{seated} seated now",
+                      "Reservations" if allowed("reservations.manage") else "Floor"))
+    if allowed("bills.manage"):
+        open_bills = bil.list_bills(db, branch_id=branch_id, statuses=list(bil.OPEN_BILL_STATUSES))
+        cards.append(("Bills to collect", len(open_bills),
+                      f"PKR {sum(b.get('balance') or 0 for b in open_bills):,} unpaid", "Bills"))
+    if allowed("chats.reply") and config.LIVE_CHAT_ENABLED:
+        waiting = sum(c["state"] == lch.WAITING for c in lch.open_chats(db, branch_id))
+        cards.append(("Customers waiting", waiting, "in Live chats", "Live chats"))
+    if allowed("complaints.manage"):
+        cards.append(("Open complaints", db["complaints"].count_documents({"branch_id": branch_id, "status": cmp.OPEN}),
+                      "not answered yet", "Complaints"))
+    if allowed("inventory.view"):
+        totals = inv.stock_view(db, branch_id)["totals"]
+        cards.append(("Stock to reorder", totals["reorder"] + totals["out"], f"{totals['out']} out of stock", "Stock"))
+
+    if cards:
+        for start in range(0, len(cards), 4):
+            cols = st.columns(4)
+            for col, (label, value, note, target) in zip(cols, cards[start:start + 4]):
+                with col.container(border=True, key=f"home_card_{target.replace(' ', '_').replace('&', 'and')}"):
+                    st.metric(label, value)
+                    st.caption(note)
+                    if target in VIEW_FUNCTIONS and any(allowed(p) for p in _perms(VIEWS.get(target))):
+                        st.button(f"Open {target} →", key=f"home_open_{target}", on_click=go_to, args=(target,),
+                                  use_container_width=True)
+    st.markdown("#### Go to")
+    groups = [(sec, [v for v in views if v in st.session_state.get("my_views", [])]) for sec, views in SECTIONS]
+    groups = [(sec, vs) for sec, vs in groups if vs]
+    for start in range(0, len(groups), 4):
+        cols = st.columns(4)
+        for col, (sec, vs) in zip(cols, groups[start:start + 4]):
+            with col.container(border=True):
+                st.markdown(f"**{SECTION_ICONS.get(sec, '')} {sec}**")
+                for v in vs:
+                    st.button(f"{VIEW_ICONS.get(v, '')} {v}", key=f"home_go_{v}", on_click=go_to, args=(v,),
+                              use_container_width=True)
+
+
+def _perms(perm) -> tuple:
+    return () if perm is None else (perm,) if isinstance(perm, str) else tuple(perm)
+
+
+VIEW_FUNCTIONS.update({"Home": view_home, "New orders": view_new, "Kitchen": view_kitchen, "Kitchen display": view_kds,
                        "Pickup & delivery": view_handover, "Floor": view_floor,
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
@@ -2638,7 +2863,7 @@ VIEW_FUNCTIONS.update({"New orders": view_new, "Kitchen": view_kitchen, "Kitchen
                        "Printing": view_printing,
                        "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints,
                        "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
-LIVE_VIEWS = ("New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
+LIVE_VIEWS = ("Home", "New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
 
 # ---------------------------------------------------------------- page
@@ -2646,45 +2871,39 @@ db = connect()
 me = sign_in(db)                                        # stops here with the login (or first-admin) form if needed
 branches = [b for b in db["branches"].find({}, {"branch_name": 1}).sort("_id") if stf.can_use_branch(me, b["_id"])]
 with st.sidebar:
-    st.header("🧑‍🍳 Staff")
-    st.markdown(f"👤 **{me['name']}** · {stf.ROLE_DEFAULTS.get(me['role'], (me['role'],))[0]}")
-    st.button("Log out", key="logout", on_click=do_logout)
+    st.markdown('<p class="ut-brand">🍽️ Urban Tandoor <span>· Staff</span></p>', unsafe_allow_html=True)
     names = {b["branch_name"]: b["_id"] for b in branches}
     if not names:
         st.error("Your account has no branch. Ask an admin.")
         st.stop()
-    branch_name = st.selectbox("Branch", list(names), key="branch")
+    branch_name = st.selectbox("Branch", list(names), key="branch", label_visibility="collapsed")
     st.session_state.branch_id = names[branch_name]
-    my_views = [v for v, perm in VIEWS.items() if any(allowed(p) for p in ((perm,) if isinstance(perm, str) else perm))]
+    my_views = [v for v, perm in VIEWS.items() if any(allowed(p) for p in _perms(perm))]
     if not my_views:
         st.warning("Your role has no screens yet. Ask an admin.")
         st.stop()
+    st.session_state["my_views"] = my_views
     if TABLET and not st.session_state.get("_tablet_view") and "Kitchen display" in my_views:
         st.session_state["view"] = "Kitchen display"            # ?screen=kitchen opens the tablet screen first
         st.session_state["_tablet_view"] = True
-    if st.session_state.get("view") not in my_views:
-        st.session_state["view"] = my_views[0]
-    view = st.radio("Screen", my_views, key="view")
+    if st.session_state.get("view") not in my_views + ["Home"]:
+        st.session_state["view"] = "Home" if START_SCREEN == "Home" else (
+            START_SCREEN if START_SCREEN in my_views else my_views[0])
+    view = st.session_state["view"]
+    nav_menu(db, names[branch_name], my_views, view)
+    st.divider()
     auto = st.toggle("Refresh automatically", value=REFRESH_SECONDS > 0, disabled=REFRESH_SECONDS <= 0, key="auto")
     if view != "Kitchen display":
         run_alerts(db, names[branch_name])
-    if allowed("chats.reply") and config.LIVE_CHAT_ENABLED:
-        waiting = [c for c in lch.open_chats(db, names[branch_name]) if c["state"] == lch.WAITING]
-        if waiting:
-            st.caption(f"💬 {len(waiting)} customer(s) waiting to talk to staff: open **Live chats**.")
-    shop = hrs.status(db, names[branch_name])
-    if not shop["accepting"]:
-        st.caption(f"🔴 {shop['text']}: customers cannot order from this branch now.")
-    open_day = dys.current_day(db, names[branch_name])
-    st.caption(f"💰 Day open since {open_day['opened_at'][11:16]} ({open_day['day_no']})" if open_day
-               else "💰 Day not started: payments are blocked until Start Day.")
-    st.caption("New chat orders wait here for **Accept**." if not config.ORDER_AUTO_ACCEPT else
+    st.caption("New chat orders wait in **New orders** for Accept." if not config.ORDER_AUTO_ACCEPT else
                "ORDER_AUTO_ACCEPT is on: chat orders go straight to the kitchen.")
-    with st.expander("🔑 Change my PIN"):
+    with st.expander(f"👤 {me['name']} · {stf.ROLE_DEFAULTS.get(me['role'], (me['role'],))[0]}"):
+        st.markdown("**Change my PIN**")
         st.text_input("Current PIN", type="password", key="my_old")
         st.text_input("New PIN", type="password", key="my_new")
         st.text_input("New PIN again", type="password", key="my_new2")
         st.button("Change PIN", key="my_pin_go", on_click=change_my_pin)
+    st.button("Log out", key="logout", on_click=do_logout, use_container_width=True)
 
 if view == "Kitchen display":                               # the tablet: orders first; a small heading + sound controls
     head, sound_box = st.columns([3, 2], vertical_alignment="center")
@@ -2692,7 +2911,7 @@ if view == "Kitchen display":                               # the tablet: orders
     with sound_box:
         run_alerts(db, names[branch_name])
 else:
-    st.title(f"{view} · {branch_name}")
+    page_header(db, names[branch_name], branch_name, view)
 if auto and REFRESH_SECONDS > 0 and view in LIVE_VIEWS:
     st.fragment(run_every=f"{REFRESH_SECONDS}s")(render)(db, names[branch_name], view)
 else:

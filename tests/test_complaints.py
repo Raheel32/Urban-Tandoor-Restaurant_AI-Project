@@ -1,6 +1,7 @@
 """Complaints (app/complaints.py): only about the customer's own order, within COMPLAINT_DAYS, one open at a time; staff notes;
 resolving with a message and an approved credit; the credit on the next bill (once); the assistant never promises money;
 alerts; the app; the staff screen."""
+from tests.staffkit import go, screens
 from datetime import datetime, timedelta
 
 import pytest
@@ -133,7 +134,7 @@ def test_the_complaints_screen_and_the_credit_on_the_bill(monkeypatch, db):
     from tests.staffkit import open_staff_app
     c = cmp.create(db, order=order(db), kind="late", text="40 minute late", now_fn=at(30))
     at_ = open_staff_app(monkeypatch, db, username="asif", name="Asif", role="manager")
-    at_.sidebar.radio(key="view").set_value("Complaints").run()
+    go(at_, "Complaints")
     assert not at_.exception and c["complaint_no"] in str(at_.dataframe[0].value)
     k = f"cmp_{c['complaint_no']}"
     at_.text_area(key=f"{k}_msg").set_value("Maazrat! Agle order par Rs 250 off.")
@@ -142,10 +143,10 @@ def test_the_complaints_screen_and_the_credit_on_the_bill(monkeypatch, db):
     assert not at_.exception and cmp.get(db, c["complaint_no"])["resolution"]["credit_pkr"] == 250
     nxt = order(db, qty=3)
     bill = bil.create_bill(db, order_nos=[nxt["order_no"]])
-    at_.sidebar.radio(key="view").set_value("Bills").run()
+    go(at_, "Bills")
     at_.selectbox(key="bill_pick").set_value(bill["bill_no"]).run()
     assert any("complaint credit" in i.value for i in at_.info)
     at_.button(key=f"{bill['bill_no']}_credit_{c['complaint_no']}").click().run()
     assert not at_.exception and bil.get_bill(db, bill["bill_no"])["discount"]["amount"] == 250
     cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
-    assert "Complaints" in cashier.sidebar.radio(key="view").options
+    assert "Complaints" in screens(cashier)

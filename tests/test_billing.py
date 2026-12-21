@@ -1,4 +1,5 @@
 """Bills, payments, discounts, splits, voids (app/bills.py), Day Close (app/days.py), the /bills and /days API and the staff screens."""
+from tests.staffkit import go, screens
 from datetime import datetime
 from pathlib import Path
 
@@ -295,12 +296,12 @@ def test_staff_start_day_bill_pay_cash_and_close(monkeypatch, db):
     o = svc.create_order(db, branch="PECHS", order_type="pickup", customer_name="Ali Khan", phone="03001234567",
                          items=[{"menu_id": "MENU001", "quantity": 2}])
     at = staff(monkeypatch, db)
-    at.sidebar.radio(key="view").set_value("Bills").run()
+    go(at, "Bills")
     assert any("payments wait for **Start Day**" in w.value for w in at.warning)
-    at.sidebar.radio(key="view").set_value("Day Close").run()
+    go(at, "Day Close")
     at.number_input(key="day_float").set_value(3000).run()
     at.button(key="day_start").click().run()
-    at.sidebar.radio(key="view").set_value("Bills").run()
+    go(at, "Bills")
     at.button(key=f"bill_{o['order_no']}").click().run()
     no = at.session_state["bill_pick"]
     at.selectbox(key=f"{no}_tipchoice").set_value("10%").run()
@@ -308,7 +309,7 @@ def test_staff_start_day_bill_pay_cash_and_close(monkeypatch, db):
     assert any("PKR 76" in c.value for c in at.caption)                              # 1000 - 840 - 84
     at.button(key=f"{no}_pay").click().run()
     assert not at.exception and db.bills.find_one({"_id": no})["status"] == "PAID"
-    at.sidebar.radio(key="view").set_value("Day Close").run()
+    go(at, "Day Close")
     dn = db.day_sessions.find_one()["_id"]
     assert not any(m.label == "Expected" for m in at.metric)                         # blind until counted
     at.number_input(key=f"count_input_{dn}").set_value(3924).run()
@@ -324,7 +325,7 @@ def test_staff_discount_and_void_in_the_bill_panel(monkeypatch, db):
                          items=[{"menu_id": "MENU001", "quantity": 2}])
     no = bil.create_bill(db, order_nos=[o["order_no"]])["bill_no"]
     at = staff(monkeypatch, db)
-    at.sidebar.radio(key="view").set_value("Bills").run()
+    go(at, "Bills")
     at.number_input(key=f"{no}_disc_value").set_value(10).run()
     assert any("Approved by you" in c.value for c in at.caption)                     # an admin approves by being logged in
     at.button(key=f"{no}_disc_go").click().run()
