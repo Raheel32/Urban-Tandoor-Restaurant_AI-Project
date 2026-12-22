@@ -27,6 +27,7 @@ export default function Menu() {
     return () => { alive = false; };
   }, [branchId]);
   const sections = menu?.sections || [];
+  const pending = !!menu && !error && (menu.branch || null) !== branchId;   // still showing the previous branch's menu
   const dealsOn = deals.length > 0;
   const current = category === "Deals" && dealsOn ? "Deals"
     : category && sections.some((s) => s.category === category) ? category : dealsOn ? "Deals" : sections[0]?.category;
@@ -91,7 +92,7 @@ export default function Menu() {
                 {item.note && <div className="muted" style={{ fontSize: 12 }}>{item.note}</div>}
                 <div className="price-row">
                   <span className="price">{rs(item.price_pkr)}</span>
-                  <AddOrStep item={item} small pill />
+                  <AddOrStep item={item} small pill pending={pending} />
                 </div>
               </div>
             </article>

@@ -94,7 +94,7 @@ function Welcome() {
                 <div className="muted">{rs(item.price_pkr)}{item.note ? ` · ${item.note}` : ""}</div>
                 <DishStars rating={item.rating} />
               </div>
-              <AddOrStep item={item} />
+              <AddOrStep item={item} pending={(menu.branch || null) !== branchId} />
             </div>
           ))}
         </section>
@@ -238,7 +238,7 @@ function MenuCard({ category }) {
             <div className="dish-name">{item.name}</div>
             <div className="muted">{rs(item.price_pkr)}{item.note ? ` · ${item.note}` : ""}</div>
           </div>
-          <AddOrStep item={item} />
+          <AddOrStep item={item} pending={(menu.branch || null) !== branchId} />
         </div>
       ))}
       {items.length > 5 && (
