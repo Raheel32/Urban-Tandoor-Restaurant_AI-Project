@@ -66,6 +66,7 @@ from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
 from app import ratings as rtg                          # noqa: E402
+from app import riders as rdr                           # noqa: E402
 from app import pairings as prs                         # noqa: E402
 from app import print_settings as pst                   # noqa: E402
 from app import menu_settings as mnu                     # noqa: E402
@@ -90,10 +91,10 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
          "Deals": "store.manage", "Menu": "store.manage", "Printing": "printing.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
          "Complaints": "complaints.manage", "Ratings": "ratings.view", "Leads": "leads.view",
-         "Activity": "activity.view",
+         "Activity": "activity.view", "Riders": ("bills.manage", "riders.manage"),
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 # The menu on the left, in groups (docs/STAFF_DESIGN.md). Every screen in VIEWS belongs to one group.
-SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Today"]),
+SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Riders", "Today"]),
             ("Front of house", ["Floor", "Reservations"]),
             ("Money", ["Bills", "Day Close"]),
             ("Customers", ["Live chats", "Complaints", "Ratings", "Chat history", "Customers", "Leads"]),
@@ -103,7 +104,7 @@ SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & de
             ("Admin", ["Staff"])]
 SECTION_ICONS = {"Orders": "🧾", "Front of house": "🍽️", "Money": "💰", "Customers": "💬", "Stock": "📦",
                  "Reports": "📊", "Store settings": "⚙️", "Admin": "👥"}
-VIEW_ICONS = {"Home": "🏠", "New orders": "🔔", "Kitchen": "🍳", "Kitchen display": "📺", "Pickup & delivery": "🛵",
+VIEW_ICONS = {"Home": "🏠", "New orders": "🔔", "Kitchen": "🍳", "Kitchen display": "📺", "Pickup & delivery": "🛵", "Riders": "🏍️",
               "Today": "📋", "Floor": "🪑", "Reservations": "📅", "Bills": "🧾", "Day Close": "🔒", "Live chats": "💬",
               "Complaints": "⚠️", "Ratings": "⭐", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
               "Purchasing": "🚚", "Stock count": "🔢", "Reports": "📊", "Pairings": "🔗", "Ask AI": "✨",
@@ -114,7 +115,7 @@ START_SCREEN = os.getenv("STAFF_START_SCREEN", "Home")              # "first" = 
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
                    "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer.",
-                   "Customer chats": "chat.", "Complaints": "complaint.", "Ratings": "rating.", "Offers list downloads": "leads."}
+                   "Customer chats": "chat.", "Complaints": "complaint.", "Ratings": "rating.", "Riders": "rider.", "Offers list downloads": "leads."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -442,6 +443,32 @@ STATUS_BADGE = {svc.PENDING: "orange", svc.CONFIRMED: "blue", svc.READY: "green"
                 svc.COMPLETED: "gray", svc.REJECTED: "red", svc.CANCELLED: "red"}
 
 
+def rider_assign(order_no: str) -> None:
+    ss = st.session_state
+    try:
+        guard("orders.handover")
+        o = rdr.assign(ss.db, order_no, ss.get(f"{order_no}_rider") or None, by=_staff())
+        flash("success", f"{order_no}: " + (f"{o['rider']['name']} is the rider." if o.get("rider") else "no rider now."))
+    except (rdr.RiderError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def rider_picker(db, order: dict) -> None:
+    """Who carries it? Choosing a name saves at once; a rider may also have taken it on their phone."""
+    no, now_with = order["order_no"], order.get("rider") or {}
+    names = {r["phone"]: r["name"] for r in rdr.list_riders(db, order["branch_id"])}
+    if now_with:
+        names.setdefault(now_with["phone"], now_with["name"])
+    if not names:
+        return
+    if not allowed("orders.handover"):
+        st.caption(f"🏍️ Rider: {now_with.get('name') or 'not chosen yet'}")
+        return
+    st.session_state[f"{no}_rider"] = now_with.get("phone") or ""
+    st.selectbox("🏍️ Rider", [""] + list(names), key=f"{no}_rider", on_change=rider_assign, args=(no,),
+                 format_func=lambda p: names.get(p, "Not chosen yet"))
+
+
 def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bool = False) -> None:
     """One order as a white card: who and where at the top, the dishes as a short list, the money, then the buttons.
     Warnings (call to confirm, online transfer, late) stay on the card because they change what staff must do."""
@@ -463,6 +490,8 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
             st.caption(f"📍 Landmark: {drop['landmark']}")
         if drop.get("instructions"):
             st.info(f"🛵 For the rider: {drop['instructions']}")
+        if kind == "delivery" and order["status"] in (svc.READY, svc.OUT_FOR_DELIVERY):
+            rider_picker(st.session_state.db, order)
         paying_online = svc.needs_transfer(order)
         if paying_online:
             st.warning(f"💳 **Online transfer**: check that PKR {order['total_pkr']:,} arrived before the food leaves.")
@@ -587,6 +616,146 @@ def view_handover(db, branch_id, now) -> None:
             st.caption("No riders on the road.")
         for order in out:
             order_card(order, now, [("Delivered", svc.COMPLETED)])
+
+
+# ---------------------------------------------------------------- Riders (app/riders.py, docs/RIDERS.md)
+def rider_hand_in(branch_id: str, phone: str) -> None:
+    ss, k = st.session_state, f"hand_{phone}"
+    try:
+        guard("bills.manage")
+        chosen = ss.get(f"{k}_orders") or []
+        owed = sum(o["amount"] for r in rdr.outstanding(ss.db, branch_id) if r["phone"] == phone
+                   for o in r["orders"] if o["order_no"] in chosen)
+        counted = ss.get(f"{k}_cash")
+        if counted is None:
+            raise rdr.RiderError("Count the cash and type the amount first.")
+        d = rdr.hand_in(ss.db, branch_id=branch_id, phone=phone, order_nos=chosen, counted=counted, note=ss.get(f"{k}_note"),
+                        approved_by=_approval(k, "cash_out.approve") if counted < owed else None, by=_staff())
+        flash("success", f"{d['name']}: PKR {d['counted']:,} received for {len(d['order_nos'])} orders."
+              + (f" Difference PKR {d['difference']:,}." if d["difference"] else " Exact."))
+        for x in ("orders", "cash", "note"):
+            ss.pop(f"{k}_{x}", None)
+    except (rdr.RiderError, stf.StaffError, ApprovalError, dys.DayError) as exc:
+        flash("error", str(exc))
+
+
+def rider_card(order_no: str) -> None:
+    ss = st.session_state
+    try:
+        guard("bills.manage")
+        rdr.confirm_card(ss.db, order_no, reference=ss.get(f"slip_{order_no}"), by=_staff())
+        flash("success", f"{order_no}: card payment recorded.")
+    except (rdr.RiderError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def rider_add() -> None:
+    ss = st.session_state
+    try:
+        guard("riders.manage")
+        r = rdr.add(ss.db, name=ss.get("rn_name"), phone=ss.get("rn_phone"), pin=ss.get("rn_pin"),
+                    branch_ids=ss.get("rn_branches"), by=_staff())
+        flash("success", f"{r['name']} added. They log in with {r['phone_text']} (or their name) and the PIN you set.")
+        for x in ("rn_name", "rn_phone"):
+            ss.pop(x, None)
+    except (rdr.RiderError, stf.StaffError) as exc:
+        flash("error", str(exc))
+    finally:
+        ss.pop("rn_pin", None)
+
+
+def rider_save(phone: str) -> None:
+    ss, k = st.session_state, f"re_{phone}"
+    try:
+        guard("riders.manage")
+        keep = [b for b in next(r for r in rdr.list_riders(ss.db, active_only=False) if r["phone"] == phone)["branch_ids"]
+                if not stf.can_use_branch(ss.get("me"), b)]          # branches this person cannot see stay as they are
+        r = rdr.update(ss.db, phone, name=ss.get(f"{k}_name"), branch_ids=(ss.get(f"{k}_branches") or []) + keep,
+                       active=ss.get(f"{k}_active"), new_pin=ss.get(f"{k}_pin") or None, by=_staff())
+        flash("success", f"{r['name']} saved.")
+    except (rdr.RiderError, stf.StaffError) as exc:
+        flash("error", str(exc))
+    finally:
+        ss.pop(f"{k}_pin", None)
+
+
+def view_riders(db, branch_id, now) -> None:
+    held = rdr.outstanding(db, branch_id)
+    on_road = Counter((o.get("rider") or {}).get("name") or "No rider chosen" for o in
+                      svc.list_orders(db, branch_id=branch_id, statuses=[svc.OUT_FOR_DELIVERY]))
+    a, b, c = st.columns(3)
+    a.metric("On the road", sum(on_road.values()))
+    b.metric("Cash with riders", f"PKR {sum(r['cash'] for r in held):,}")
+    c.metric("Card slips to confirm", sum(len(r["cards"]) for r in held))
+    if on_road:
+        st.caption("Out now: " + " · ".join(f"{n} ({k})" for n, k in on_road.items()))
+
+    st.subheader("Cash to hand in")
+    if allowed("bills.manage"):
+        if held and dys.current_day(db, branch_id) is None:
+            st.warning("Start the day first (Day Close screen). The cash goes into the drawer of an open day.")
+        if not held:
+            st.caption("No rider is holding any money.")
+        for r in held:
+            k = f"hand_{r['phone']}"
+            with st.container(border=True):
+                st.markdown(f"**{r['name']}** · {rdr.local_phone(r['phone'])} · cash **PKR {r['cash']:,}**")
+                if r["orders"]:
+                    amounts = {o["order_no"]: o for o in r["orders"]}
+                    if f"{k}_orders" in st.session_state:          # orders confirmed meanwhile are no longer choices
+                        st.session_state[f"{k}_orders"] = [n for n in st.session_state[f"{k}_orders"] if n in amounts]
+                    chosen = st.multiselect("Orders", list(amounts), default=None if f"{k}_orders" in st.session_state
+                                            else list(amounts), key=f"{k}_orders", format_func=lambda n, m=amounts:
+                                            f"{n} · PKR {m[n]['amount']:,}" if n in m else n)
+                    owed = sum(amounts[n]["amount"] for n in chosen if n in amounts)
+                    x, y = st.columns([1, 2], vertical_alignment="bottom")
+                    x.metric("Should be", f"PKR {owed:,}")
+                    counted = y.number_input("Cash you counted (PKR)", min_value=0.0, step=50.0, value=None, key=f"{k}_cash")
+                    if counted is not None and counted != owed:
+                        st.warning(f"PKR {out(abs(money(counted) - money(owed))):,} " + ("missing." if counted < owed else "extra."))
+                        st.text_input("Note" + (" (required)" if counted < owed else ""), key=f"{k}_note",
+                                      placeholder="e.g. gave wrong change to the customer")
+                        if counted < owed:
+                            approval_fields(k, "cash_out.approve")
+                    st.button("✅ Cash received", key=f"{k}_go", on_click=rider_hand_in, args=(branch_id, r["phone"]),
+                              type="primary")
+                for o in r["cards"]:
+                    x, y, z = st.columns([2, 2, 1], vertical_alignment="bottom")
+                    x.markdown(f"💳 {o['order_no']} · PKR {o['amount']:,}")
+                    y.text_input("Slip number (optional)", key=f"slip_{o['order_no']}")
+                    z.button("Slip received", key=f"slip_go_{o['order_no']}", on_click=rider_card, args=(o["order_no"],))
+        past = rdr.hand_ins(db, branch_id)
+        if past:
+            with st.expander("Past hand-ins"):
+                st.dataframe([{"When": h["at"][:16].replace("T", " "), "Rider": h["name"], "Orders": len(h["order_nos"]),
+                               "Expected": h["expected"], "Counted": h["counted"], "Difference": h["difference"],
+                               "Note": h.get("note") or "", "Received by": h["by"]} for h in past], hide_index=True)
+
+    if not allowed("riders.manage"):
+        return
+    st.subheader("Riders")
+    names = {x["_id"]: x["branch_name"] for x in branches}
+    if config.CUSTOMER_APP_URL:
+        st.caption(f"Riders open this on their phone and log in with their phone number or name, and PIN: "
+                   f"{config.CUSTOMER_APP_URL}/#/rider")
+    for r in [r for r in rdr.list_riders(db, active_only=False) if set(r["branch_ids"]) & set(names)]:
+        k = f"re_{r['phone']}"
+        with st.expander(f"{'🟢' if r['active'] else '⚪'} {r['name']} · {r['phone_text']}" + ("" if r["active"] else " · off")):
+            st.text_input("Name", value=r["name"], key=f"{k}_name", max_chars=40)
+            st.multiselect("Branches", list(names), default=[b for b in r["branch_ids"] if b in names], key=f"{k}_branches",
+                           format_func=names.get)
+            st.text_input("New PIN (empty = keep the old one)", type="password", key=f"{k}_pin", max_chars=6)
+            st.toggle("Can log in and get orders", value=r["active"], key=f"{k}_active")
+            st.button("Save", key=f"{k}_save", on_click=rider_save, args=(r["phone"],))
+    with st.container(border=True):
+        st.markdown("#### ➕ Add a rider")
+        a, b = st.columns(2)
+        a.text_input("Name", key="rn_name", max_chars=40, placeholder="e.g. Imran")
+        b.text_input("Phone number", key="rn_phone", max_chars=20, placeholder="0300 1234567")
+        a.text_input("PIN (4 to 6 digits)", type="password", key="rn_pin", max_chars=6)
+        b.multiselect("Branches", list(names), default=[branch_id] if "rn_branches" not in st.session_state else None,
+                      key="rn_branches", format_func=names.get)
+        st.button("Add rider", key="rn_go", on_click=rider_add, type="primary")
 
 
 def view_today(db, branch_id, now) -> None:
@@ -994,6 +1163,11 @@ def view_day(db, branch_id, now) -> None:
             st.error("Partly paid bills (finish or void them before closing): " + ", ".join(waiting["partly_paid"]))
         if waiting["unpaid"]:
             st.warning("Unpaid bills: " + ", ".join(waiting["unpaid"]))
+        held = [r for r in rdr.outstanding(db, branch_id) if r["cash"]]
+        if held:
+            st.warning("🏍️ Cash still with riders, NOT in the drawer: " + ", ".join(
+                f"{r['name']} PKR {r['cash']:,} ({len(r['orders'])} orders)" for r in held)
+                + ". Confirm it on the **Riders** screen before you count the drawer.")
 
         with st.expander("Cash in / cash out"):
             moves = dys.cash_moves(db, no)
@@ -1038,6 +1212,7 @@ def view_day(db, branch_id, now) -> None:
         st.dataframe([{"Day": d["day_no"], "Date": d["business_date"], "Closed": (d.get("closed_at") or "")[:16].replace("T", " "),
                        "Net sales": d["totals"]["net_sales"], "Tips": d["totals"]["tips"], "Expected cash": d["expected_cash"],
                        "Counted": d["counted_cash"], "Over/short": d["over_short"], "To bank": d["to_bank"],
+                       "With riders": sum(r["cash"] for r in d.get("rider_cash_at_close") or []),
                        "Note": d.get("note") or ""} for d in history], hide_index=True)
 
 
@@ -2954,7 +3129,7 @@ def _perms(perm) -> tuple:
 
 
 VIEW_FUNCTIONS.update({"Home": view_home, "New orders": view_new, "Kitchen": view_kitchen, "Kitchen display": view_kds,
-                       "Pickup & delivery": view_handover, "Floor": view_floor,
+                       "Pickup & delivery": view_handover, "Riders": view_riders, "Floor": view_floor,
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Pairings": view_pairings, "Ask AI": view_ask_ai, "Customers": view_customers,

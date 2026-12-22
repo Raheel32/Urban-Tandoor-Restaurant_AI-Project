@@ -268,7 +268,7 @@ UPDATE_TEXT = {
     "READY": {"pickup": "🛍️ *{no}* tayyar hai. Aap {branch} se pick kar sakte hain.",
               "dine_in": "🍽️ *{no}* tayyar hai, abhi serve ho raha hai.",
               "delivery": "📦 *{no}* tayyar hai, rider jald nikalega."},
-    "OUT_FOR_DELIVERY": "🛵 *{no}* rider ke saath raste mein hai.",
+    "OUT_FOR_DELIVERY": "🛵 *{no}* rider ke saath raste mein hai.{rider}",
     "COMPLETED": "🙏 *{no}* mukammal. Urban Tandoor ka shukriya! Koi masla ho toh yahin likh dein.",
     "REJECTED": "❌ Maazrat, *{no}* restaurant accept nahi kar saka{why}. Aap dobara order kar sakte hain ya call karein.",
     "CANCELLED": "❌ *{no}* cancel ho gaya{why}.",
@@ -289,9 +289,13 @@ def order_update(db, order: dict, now_fn=now_pkt) -> bool:
         template = template.get(order.get("order_type"), template["delivery"])
     note = next((h.get("note") for h in reversed(order.get("status_history") or []) if h.get("status") == status), None)
     eta = order.get("estimated_minutes")
+    rider = ""
+    if order.get("rider"):
+        from .riders import local_phone
+        rider = f"\nRider: {order['rider']['name']}, {local_phone(order['rider']['phone'])}"
     text = template.format(no=order["order_no"], branch=order.get("branch_name") or "branch",
                            eta=f" (andaazan {eta} min)" if eta and status == "CONFIRMED" else "",
-                           why=f": {note}" if note else "")
+                           why=f": {note}" if note else "", rider=rider)
     return _safe_send(db, number, text, now_fn)
 
 

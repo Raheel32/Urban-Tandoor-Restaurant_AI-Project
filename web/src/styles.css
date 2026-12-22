@@ -354,3 +354,21 @@ a { color: var(--red); }
 .link-btn { justify-self: start; background: none; border: 0; padding: 8px 0; color: var(--red); font-weight: 700; text-align: left; }
 .dish-stars { color: #8a5a00; font-size: 13px; font-weight: 700; }
 .dish-stars span { color: var(--muted); font-weight: 500; }
+
+/* ---------------------------------------------------------------- riders (rider/RiderApp.jsx, the tracking screen) */
+.rider-line { display: flex; align-items: center; gap: 12px; }
+.rider-line .btn { gap: 6px; }
+.rider h2 { margin: 6px 0 0; font-size: 17px; }
+.rider-head { padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+.rider-cash { text-align: right; background: var(--saffron-tint); border-radius: 12px; padding: 6px 12px; }
+.rider-cash span { display: block; font-size: 12px; color: var(--muted); }
+.rider-cash strong { font-size: 18px; }
+.rider-order { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: grid; gap: 10px; font-size: 15px; }
+.rider-order.out { border: 2px solid var(--saffron); }
+.rider-order a.btn { text-decoration: none; }
+.rider-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rider-who { font-size: 18px; font-weight: 800; }
+.rider-due { background: var(--red); color: #fff; font-weight: 800; border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+.rider-due.paid { background: #e3f4ea; color: var(--green-text); }
+.rider-order summary { padding: 6px 0; cursor: pointer; font-weight: 700; }
+.rider-order ul { margin: 4px 0; padding-left: 20px; }

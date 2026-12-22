@@ -24,6 +24,9 @@ restaurant, and how you can have it deleted.
 **Voice notes:** a voice note is turned into text to understand it, then the recording is **thrown away**. We never save
 recordings.
 
+**Deliveries:** the rider who carries your order sees your name, phone number and address until it is delivered. While your
+food is on its way, you see the rider's name and phone number.
+
 We do **not** collect payment card numbers, and we do not sell or rent your information to anyone.
 
 ## Who helps us process it
