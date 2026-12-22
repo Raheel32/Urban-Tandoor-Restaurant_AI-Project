@@ -65,6 +65,7 @@ from app import deals as dls                            # noqa: E402
 from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
+from app import loyalty as loy                          # noqa: E402
 from app import ratings as rtg                          # noqa: E402
 from app import riders as rdr                           # noqa: E402
 from app import pairings as prs                         # noqa: E402
@@ -90,14 +91,14 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
          "Deals": "store.manage", "Menu": "store.manage", "Printing": "printing.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
-         "Complaints": "complaints.manage", "Ratings": "ratings.view", "Leads": "leads.view",
+         "Complaints": "complaints.manage", "Ratings": "ratings.view", "Loyalty": "loyalty.view", "Leads": "leads.view",
          "Activity": "activity.view", "Riders": ("bills.manage", "riders.manage"),
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 # The menu on the left, in groups (docs/STAFF_DESIGN.md). Every screen in VIEWS belongs to one group.
 SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Riders", "Today"]),
             ("Front of house", ["Floor", "Reservations"]),
             ("Money", ["Bills", "Day Close"]),
-            ("Customers", ["Live chats", "Complaints", "Ratings", "Chat history", "Customers", "Leads"]),
+            ("Customers", ["Live chats", "Complaints", "Ratings", "Loyalty", "Chat history", "Customers", "Leads"]),
             ("Stock", ["Stock", "Purchasing", "Stock count"]),
             ("Reports", ["Reports", "Pairings", "Ask AI", "Activity"]),
             ("Store settings", ["Menu", "Delivery areas", "Opening hours", "Deals", "Printing"]),
@@ -106,7 +107,7 @@ SECTION_ICONS = {"Orders": "🧾", "Front of house": "🍽️", "Money": "💰",
                  "Reports": "📊", "Store settings": "⚙️", "Admin": "👥"}
 VIEW_ICONS = {"Home": "🏠", "New orders": "🔔", "Kitchen": "🍳", "Kitchen display": "📺", "Pickup & delivery": "🛵", "Riders": "🏍️",
               "Today": "📋", "Floor": "🪑", "Reservations": "📅", "Bills": "🧾", "Day Close": "🔒", "Start Day": "💰", "Live chats": "💬",
-              "Complaints": "⚠️", "Ratings": "⭐", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
+              "Complaints": "⚠️", "Ratings": "⭐", "Loyalty": "🎁", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
               "Purchasing": "🚚", "Stock count": "🔢", "Reports": "📊", "Pairings": "🔗", "Ask AI": "✨",
               "Activity": "🕘", "Delivery areas": "🗺️", "Opening hours": "🕐", "Deals": "🏷️", "Menu": "📋", "Printing": "🖨️",
               "Staff": "👥"}
@@ -115,7 +116,7 @@ START_SCREEN = os.getenv("STAFF_START_SCREEN", "Home")              # "first" = 
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
                    "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer.",
-                   "Customer chats": "chat.", "Complaints": "complaint.", "Ratings": "rating.", "Riders": "rider.", "Offers list downloads": "leads."}
+                   "Customer chats": "chat.", "Complaints": "complaint.", "Ratings": "rating.", "Loyalty points": "loyalty.", "Riders": "rider.", "Offers list downloads": "leads."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -529,6 +530,8 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
                 st.error(f"Late: cooking for {cooking} min (estimate {order['estimated_minutes']} min)")
         fee = f" + delivery PKR {order['delivery_fee_pkr']:,}" if order.get("delivery_fee_pkr") else \
             " + free delivery" if order.get("delivery_fee_pkr") == 0 and kind == "delivery" else ""
+        if order.get("points"):
+            fee += f" − 🎁 {order['points']['used']:,} points"
         if (order.get("delivery") or {}).get("area"):
             fee += f" · 📍 {order['delivery']['area']}" + (f" (~{order['delivery_minutes']} min ride)"
                                                           if order.get("delivery_minutes") else "")
@@ -911,6 +914,7 @@ def bill_discount(bill_no: str, remove: bool = False) -> None:
             bil.apply_discount(ss.db, bill_no, kind=ss.get(f"{k}_kind", "percent"), value=ss.get(f"{k}_value"),
                                reason=reason, approved_by=_approval(k, "discounts.approve"), by=_staff())
         flash("success", f"{bill_no}: discount {'removed' if remove else 'applied'}.")
+        ss["bill_pick"] = bill_no                          # shows the new amount in the list of open bills too
         for key in (f"{bill_no}_amount", f"{bill_no}_received"):     # the balance changed: start the payment form fresh
             ss.pop(key, None)
     except (bil.BillError, stf.StaffError, ApprovalError) as exc:
@@ -972,6 +976,66 @@ def bill_credit(bill_no: str, credit_id: str) -> None:
         flash("error", str(exc))
 
 
+def bill_points_do(bill_no: str, what: str, phone: str | None = None) -> None:
+    """what: "add" the customer to the bill, "use" their points, "remove" the points again (app/loyalty.py)."""
+    ss = st.session_state
+    try:
+        guard("bills.manage")
+        if what == "add":
+            m = loy.link_bill(ss.db, bill_no, ss.get(f"{bill_no}_pts_phone"), by=_staff())
+            flash("success", f"{m['name'] or m['phone']} added to {bill_no}: this bill earns points. Balance: {m['points']:,}.")
+        elif what == "use":
+            b = loy.use_on_bill(ss.db, bill_no, phone, int(ss.get(f"{bill_no}_pts_n") or 0), by=_staff())
+            flash("success", f"{b['points_staff']['points']:,} points used on {bill_no}. To pay: PKR {b['balance']:,}.")
+        else:
+            loy.remove_from_bill(ss.db, bill_no, by=_staff())
+            flash("success", f"{bill_no}: the points went back to the customer.")
+        ss["bill_pick"] = bill_no                          # shows the new amount in the list of open bills too
+        for key in (f"{bill_no}_amount", f"{bill_no}_received", f"{bill_no}_pts_n"):   # the balance changed: fresh form
+            ss.pop(key, None)
+    except (loy.LoyaltyError, bil.BillError, stf.StaffError) as exc:
+        flash("error", str(exc))
+
+
+def bill_points_box(bill: dict) -> None:
+    """Loyalty points on a bill: who earns, and money off with points (before the first payment; docs/LOYALTY.md)."""
+    db, no = st.session_state.db, bill["bill_no"]
+    if bill["status"] == bil.VOID or not (loy.is_on(db) or bill.get("points")):
+        return
+    members, staff_points = loy.bill_members(db, bill), bill.get("points_staff")
+    title = "🎁 Points" + (f" ({bill['points']:,} used)" if bill.get("points") else
+                          f" ({members[0]['points']:,} available)" if members else "")
+    with st.expander(title):
+        open_bill = bill["status"] == bil.UNPAID and not bill.get("payments")
+        if not members:
+            st.caption("Does the guest have an app account, or do they order on WhatsApp? Add their number: this bill then "
+                       "earns points, and they can use their points here.")
+            a, b = st.columns([3, 2], vertical_alignment="bottom")
+            a.text_input("Customer's mobile number", key=f"{no}_pts_phone", placeholder="0300 1234567")
+            b.button("Add customer", key=f"{no}_pts_add", on_click=bill_points_do, args=(no, "add"), use_container_width=True)
+        for m in members:
+            st.markdown(f"**{m['name'] or 'Customer'}** · {svc.mask_phone(m['phone'])} · balance {m['points']:,} points")
+            most = loy.usable_on_bill(db, bill, m["phone"])
+            if staff_points or not open_bill:
+                continue
+            if loy.is_locked(db, m["phone"]):
+                st.caption("Earned on WhatsApp before the app account was made: the customer must send us a WhatsApp message "
+                           "from this number first.")
+            elif most:
+                a, b = st.columns([3, 2], vertical_alignment="bottom")
+                a.number_input("Points to use (1 point = PKR 1)", min_value=1, max_value=most, value=most, step=10,
+                               key=f"{no}_pts_n")
+                b.button("Use points", key=f"{no}_pts_use_{m['phone']}", on_click=bill_points_do, args=(no, "use", m["phone"]),
+                         use_container_width=True)
+                st.caption("Only for the customer who is here: ask to see the points in their app or on WhatsApp.")
+            else:
+                st.caption(f"Points can be used from {config.LOYALTY_MIN_POINTS:,}, for at most "
+                           f"{config.LOYALTY_MAX_PERCENT:g}% of the food.")
+        if staff_points and open_bill:
+            st.button(f"Take the {staff_points['points']:,} points off again", key=f"{no}_pts_rm", on_click=bill_points_do,
+                      args=(no, "remove"))
+
+
 def approval_fields(key: str, permission: str) -> None:
     """A manager approves by being logged in, or by typing their username + PIN here (the cashier never learns it)."""
     if allowed(permission):
@@ -990,6 +1054,15 @@ def _bill_payment_index(bill: dict) -> int:
     except Exception:
         return 0
     return {"card": 1, "online": 2}.get(choices.pop(), 0) if len(choices) == 1 else 0
+
+
+def _follow(key: str, value) -> None:
+    """A number box that starts at `value` and is filled in again when `value` changes (a discount, points, a payment).
+    It is SET, not only given as a default: the browser keeps showing the old number when just the default changes."""
+    ss = st.session_state
+    if key not in ss or ss.get(f"{key}_from") != value:
+        ss[key] = float(value)
+    ss[f"{key}_from"] = value
 
 
 def bill_panel(bill: dict, day_open: bool) -> None:
@@ -1011,6 +1084,7 @@ def bill_panel(bill: dict, day_open: bool) -> None:
                         f"({credit['complaint_no']}, approved by {credit['approved_by']}, valid until {credit['valid_until']}).")
                 st.button("Apply the credit to this bill", key=f"{no}_credit_{credit['_id']}", on_click=bill_credit,
                           args=(no, credit["_id"]))
+        bill_points_box(bill)
         if bill["status"] == bil.UNPAID and not bill.get("payments"):
             with st.expander("Discount" + (f" (now {bill['discount']['amount']:,})" if bill.get("discount") else "")):
                 k = f"{no}_disc"
@@ -1031,15 +1105,17 @@ def bill_panel(bill: dict, day_open: bool) -> None:
         else:
             method = st.radio("Payment method", ["Cash", "Card", "Online"], key=f"{no}_method", horizontal=True,
                               index=_bill_payment_index(bill))
+            _follow(f"{no}_amount", bill["balance"])
             amount = st.number_input("Amount towards the bill (PKR)", min_value=0.0, max_value=float(bill["balance"]),
-                                     value=float(bill["balance"]), step=10.0, key=f"{no}_amount")
+                                     step=10.0, key=f"{no}_amount")
             tips = ["No tip", *[f"{p}%" for p in config.TIP_PRESETS], "Other amount"]
             choice = st.selectbox("Tip", tips, key=f"{no}_tipchoice")
             if choice == "Other amount":
                 st.number_input("Tip (PKR)", min_value=0.0, step=10.0, key=f"{no}_tipother")
             tip = _tip_amount(no, amount)
             if method == "Cash":
-                received = st.number_input("Cash received (PKR)", min_value=0.0, value=float(amount + tip), step=100.0,
+                _follow(f"{no}_received", amount + tip)
+                received = st.number_input("Cash received (PKR)", min_value=0.0, step=100.0,
                                            key=f"{no}_received")
                 st.caption(f"Change to give back: **PKR {max(0, out(money(received) - money(amount) - money(tip))):,}**"
                            + (f" (incl. tip {tip:,})" if tip else ""))
@@ -1184,7 +1260,7 @@ def view_day(db, branch_id, now) -> None:
         c.metric("Card", f"{totals['sales_by_method']['card']:,}")
         d.metric("Online", f"{totals['sales_by_method']['online']:,}")
         e.metric("Tips", f"{totals['tips']:,}")
-        st.caption(f"Bills paid {totals['bills_paid']} · discounts PKR {totals['discounts']:,} · voids {totals['bills_voided']} · "
+        st.caption(f"Bills paid {totals['bills_paid']} · discounts PKR {totals['discounts']:,} · points used {totals['points']:,} · voids {totals['bills_voided']} · "
                    f"refunds PKR {sum(totals['refunds_by_method'].values()):,}"
                    + (f" (+ tips refunded {totals['tips_refunded']:,})" if totals["tips_refunded"] else ""))
         waiting = dys.open_bills(db, branch_id)
@@ -1623,7 +1699,7 @@ def _metric_row(totals: dict, labels: dict) -> None:
 
 REPORT_METRICS = {
     "sales": {"net_sales": "Net sales", "bills_paid": "Bills paid", "average_bill": "Average bill", "tips": "Tips",
-              "discounts": "Discounts", "refunds": "Refunds"},
+              "discounts": "Discounts", "points": "Points used", "refunds": "Refunds"},
     "items": {"items_sold": "Items sold", "revenue": "Revenue", "different_items": "Different dishes"},
     "slow_items": {"dishes_on_menu": "Dishes on the menu", "not_sold": "Not sold at all", "sold_1_to_2": "Sold only 1-2"},
     "busy": {"orders": "Orders", "guests_seated": "Guests seated", "busiest_hour": "Busiest hour", "busiest_day": "Busiest day"},
@@ -2532,6 +2608,58 @@ def view_ratings(db, branch_id, now) -> None:
                    "never shown to customers.")
 
 
+# ---------------------------------------------------------------- Loyalty (app/loyalty.py, docs/LOYALTY.md)
+def loyalty_switch() -> None:
+    ss = st.session_state
+    try:
+        guard("store.manage")
+        on = loy.set_on(ss.db, ss["loy_on"], by=_staff())
+        flash("success", "Points are on: customers earn and use them." if on else
+              "Points are off. Nobody earns or uses points; the balances are kept.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+
+
+def view_loyalty(db, branch_id, now) -> None:
+    days = st.columns([1, 2])[0].selectbox("Period", [7, 30, 90], index=1, format_func=lambda d: f"Last {d} days", key="loy_days")
+    o = loy.overview(db, days, now_fn=lambda: now)
+    for col, label, value, help_ in zip(st.columns(4), ("Members", "Points not used yet", "Points given", "Points used"),
+                                        (o["members"], o["owed"], o["given"], o["used"]),
+                                        ("Customers who have earned points", "What customers can still take off future orders "
+                                         "(1 point = PKR 1)", f"Of these, {o['bonus']:,} bonus points", "Taken off orders and bills")):
+        col.metric(label, f"{value:,}", help=help_)
+    st.caption("All branches together: points earned at one branch can be used at the other.")
+    with st.container(border=True):
+        st.session_state["loy_on"] = loy.is_on(db)
+        st.toggle("Customers earn and use points", key="loy_on", on_change=loyalty_switch, disabled=not allowed("store.manage"))
+        bonus = (f" Every {config.LOYALTY_BONUS_EVERY}th order (of PKR {config.LOYALTY_BONUS_MIN_ORDER_PKR:,.0f} or more) gives "
+                 f"{config.LOYALTY_BONUS_POINTS:,} extra points." if config.LOYALTY_BONUS_EVERY > 0 else "")
+        st.caption(f"1 point for every PKR {config.LOYALTY_PKR_PER_POINT:g} of food, 1 point = PKR 1 off.{bonus} Points can be used "
+                   f"from {config.LOYALTY_MIN_POINTS:,}, for at most {config.LOYALTY_MAX_PERCENT:g}% of the food on an order.")
+    members = loy.top_members(db)
+    st.subheader(f"Members ({o['members']})")
+    if not members:
+        st.info("Nobody has earned points yet. Customers with an app account, and WhatsApp customers, earn them when their "
+                "order is completed.")
+        return
+    st.dataframe([{"Customer": m["name"], "Number": m["phone"], "Points": m["points"], "Earned": m["earned"], "Used": m["used"],
+                   "Orders counted": m["orders"]} for m in members], hide_index=True)
+    if o["members"] > len(members):
+        st.caption(f"The {len(members)} members with the most points.")
+    st.subheader("One customer's history")
+    text = st.columns([1, 2])[0].text_input("Mobile number", key="loy_phone", placeholder="0300 1234567")
+    if text:
+        try:
+            m = loy.find_member(db, text)
+        except loy.LoyaltyError as exc:
+            st.warning(str(exc))
+            return
+        st.markdown(f"**{m['name'] or 'Customer'}** · balance {m['points']:,} points")
+        st.dataframe([{"When": h["at"][:16].replace("T", " "), "What": loy.KIND_LABELS.get(h["kind"], h["kind"]),
+                       "Points": h["points"], "Order / bill": h.get("order_no") or h.get("bill_no") or "", "By": h["by"]}
+                      for h in loy.history(db, m["phone"])], hide_index=True)
+
+
 # ---------------------------------------------------------------- Printing settings (app/print_settings.py)
 def printing_save() -> None:
     ss = st.session_state
@@ -3164,7 +3292,7 @@ VIEW_FUNCTIONS.update({"Home": view_home, "New orders": view_new, "Kitchen": vie
                        "Reports": view_reports, "Pairings": view_pairings, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Menu": view_menu, "Opening hours": view_hours, "Deals": view_deals,
                        "Printing": view_printing,
-                       "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints, "Ratings": view_ratings,
+                       "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints, "Ratings": view_ratings, "Loyalty": view_loyalty,
                        "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("Home", "Start Day", "New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 

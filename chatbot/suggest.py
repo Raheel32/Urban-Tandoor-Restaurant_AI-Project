@@ -5,6 +5,7 @@ always the same for the same cart.
 Quick replies are buttons under the last answer. Each one says what the app should do when it is tapped:
     {"label": "Checkout", "action": "checkout"}
     {"label": "Haan, place karo", "action": "send", "value": "Haan, place karo"}   send the text as a chat message
+    {"label": "Points: Rs 200 off", "action": "points", "value": "yes"}            use loyalty points on this summary ("no": don't)
     {"label": "Haan, add karo", "action": "add", "value": "MENU029"}               add this dish (no AI call)
     {"label": "PECHS", "action": "branch", "value": "UTG-KHI-001"}                 choose this branch
     actions: send | add | branch | menu | checkout | track | dismiss
@@ -129,6 +130,7 @@ def deal_hint(catalog, cart, now_fn=now_pkt) -> dict | None:
 
 URDU_RE = re.compile(r"[\u0600-\u06ff]")
 URDU_LABELS = {"Haan, place karo": "ہاں، آرڈر کر دیں", "Kuch change karna hai": "کچھ بدلنا ہے",
+               "Points na use karein": "پوائنٹس نہ لگائیں",
                "Order track karein": "آرڈر ٹریک کریں", "Menu dikhao": "مینو دکھائیں", "Menu dekhein": "مینو دیکھیں",
                "Haan, book karo": "ہاں، بک کر دیں", "Haan, add karo": "ہاں، شامل کریں", "Nahi shukriya": "نہیں، شکریہ",
                "Checkout": "چیک آؤٹ", "Deals kya hain?": "ڈیلز کیا ہیں؟", "Table book karni hai": "ٹیبل بک کرنی ہے",
@@ -154,13 +156,16 @@ def in_urdu(replies: list) -> list:
 
 def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, card: dict | None = None,
                   upsell_offer: dict | None = None, has_orders: bool = False, choices: list | None = None,
-                  booking_review: bool = False, booking_talk: bool = False) -> list:
+                  booking_review: bool = False, booking_talk: bool = False, points: dict | None = None) -> list:
     """The buttons for under the latest answer (at most 4). In order of priority:
     an order summary or receipt > a booking summary > the AI's own answer buttons ([[choices: ...]]) > choose a branch >
     the upsell > cart buttons > general buttons."""
     kind = (card or {}).get("kind")
     if kind == "review":
-        return [{"label": "Haan, place karo", "action": "send", "value": "Haan, place karo"},
+        # points: {"used", "can_use"} of a member (app/loyalty.py): one button to use them, or to keep them
+        extra = [] if not points else [{"label": "Points na use karein", "action": "points", "value": "no"}] if points["used"] \
+            else [{"label": f"Points: Rs {points['can_use']} off", "action": "points", "value": "yes"}] if points["can_use"] else []
+        return [{"label": "Haan, place karo", "action": "send", "value": "Haan, place karo"}, *extra,
                 {"label": "Kuch change karna hai", "action": "send", "value": "Kuch change karna hai"}]
     if kind == "order":
         return [{"label": "Order track karein", "action": "track", "value": card.get("order_no")},

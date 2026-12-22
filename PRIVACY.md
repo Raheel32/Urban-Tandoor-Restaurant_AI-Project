@@ -18,6 +18,7 @@ restaurant, and how you can have it deleted.
 | **Chat messages** | You chat with our assistant or our staff | To answer you. Chats are **deleted automatically 24 hours after your last message** |
 | **Complaints** | You report a problem with an order | To look into it and make it right |
 | **Ratings and comments** | You rate an order | To improve our food and service. Other customers only see a dish's average stars, never your name or comment |
+| **Loyalty points** | Your order is completed and we know your number (app account or WhatsApp) | To keep your balance and history of points |
 | **Offers choice** | You tick (or untick) "Send me offers" | To send offers **only** if you said yes. We keep when and where you said it |
 | **Account PIN** | You make an account in our app | To log you in. It is stored scrambled (hashed), never as the PIN itself |
 
@@ -56,6 +57,7 @@ They process the information only to provide these services to us.
 | Voice recordings | Not kept at all |
 | Orders, bills and bookings | As long as needed for our business and tax records |
 | Account (name, number, saved addresses) | Until you delete it |
+| Loyalty points | Until you delete your account, or ask us to delete them |
 | Offers choice | Until you delete your account or ask us to remove it |
 
 ## Deleting your information

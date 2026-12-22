@@ -92,6 +92,14 @@ RATING_ASK_HOURS = int(os.getenv("RATING_ASK_HOURS", "6"))                   # W
 RATING_DAYS = int(os.getenv("RATING_DAYS", "7"))                             # how long an order can be rated
 RATING_LOW_STARS = int(os.getenv("RATING_LOW_STARS", "2"))                   # this many stars or fewer opens a complaint
 RATING_PUBLIC_MIN = int(os.getenv("RATING_PUBLIC_MIN", "5"))                 # customers see a dish's stars from this many ratings
+# loyalty points (docs/LOYALTY.md). 1 point = PKR 1 off the food
+LOYALTY_ENABLED = os.getenv("LOYALTY_ENABLED", "true").lower() in ("1", "true", "yes")   # until staff change it (Loyalty screen)
+LOYALTY_PKR_PER_POINT = max(1.0, float(os.getenv("LOYALTY_PKR_PER_POINT", "10")))        # 1 point per this much food (10 = 10% back)
+LOYALTY_BONUS_EVERY = int(os.getenv("LOYALTY_BONUS_EVERY", "10"))            # a bonus on every 10th completed order (0 = no bonus)
+LOYALTY_BONUS_POINTS = int(os.getenv("LOYALTY_BONUS_POINTS", "200"))
+LOYALTY_BONUS_MIN_ORDER_PKR = float(os.getenv("LOYALTY_BONUS_MIN_ORDER_PKR", "500"))   # smaller orders don't count towards it
+LOYALTY_MIN_POINTS = int(os.getenv("LOYALTY_MIN_POINTS", "100"))             # points can be used from this balance
+LOYALTY_MAX_PERCENT = min(90.0, float(os.getenv("LOYALTY_MAX_PERCENT", "50")))   # points pay at most this % of the food
 # voice notes in the app (docs/VOICE.md) - logged-in customers only; the audio is never stored
 VOICE_ENABLED = os.getenv("VOICE_ENABLED", "true").lower() in ("1", "true", "yes")
 VOICE_MAX_SECONDS = int(os.getenv("VOICE_MAX_SECONDS", "60"))                # the app stops recording here

@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo.errors import DuplicateKeyError
 
-from app import config, customers, ratings
+from app import config, customers, loyalty, ratings
 from app import orders as order_service
 from app import whatsapp as wa
 from app.common import iso
@@ -117,6 +117,7 @@ class WhatsAppBot:
         phone = order_service.normalize_phone(number)
         if not phone:
             return None                                   # not a Pakistani mobile: a normal guest chat
+        loyalty.proved_on_whatsapp(self.db, phone)
         found = customers.get(self.db, phone)
         if found:
             return found
@@ -166,6 +167,8 @@ class WhatsAppBot:
             return self.dishes(number, sid, account, name, int(page or 0))
         if action == "checkout":
             return self.say(number, sid, account, "Checkout karna hai")
+        if action == "points":
+            return self.points(number, sid, account, value == "yes")
         if action == "track":
             return self.track(number, sid, account, value)
         if action == "dismiss":
@@ -224,6 +227,15 @@ class WhatsAppBot:
         start = page * (wa.ROWS_MAX - 1)
         chunk = rows[start:start + wa.ROWS_MAX - 1]
         return chunk, start + wa.ROWS_MAX - 1 < len(rows)
+
+    def points(self, number: str, sid: str, account, use: bool) -> None:
+        """"Points: Rs 200 off" under the order summary: the summary again with the new total (docs/LOYALTY.md)."""
+        try:
+            out = self.svc.use_points(sid, use, account)
+        except ChatError as exc:
+            return self.send_text(number, f"{exc}")
+        # the summary is the whole answer: no chat text needed
+        self.render(number, {**out, "reply": {"text": "", "card": out["card"]}})
 
     def track(self, number: str, sid: str, account, order_no: str) -> None:
         view = self.svc.order(sid, order_no, account)
@@ -410,7 +422,7 @@ class WhatsAppBot:
             action, value, label = r.get("action"), r.get("value"), r.get("label") or ""
             if action == "send":
                 out.append({"id": f"send|{value or label}"[:256], "title": label})
-            elif action in ("branch", "add", "track"):
+            elif action in ("branch", "add", "track", "points"):
                 out.append({"id": f"{action}|{value}", "title": label})
             elif action == "menu":
                 out.append({"id": "menu|0", "title": label})
@@ -429,6 +441,8 @@ class WhatsAppBot:
         if card.get("delivery_fee_pkr") is not None:
             fee = float(card["delivery_fee_pkr"] or 0)
             money.append(f"Delivery: {'Free' if not fee else f'Rs {int(fee):,}'}")
+        if card.get("points_used"):
+            money.append(f"🎁 Points: -Rs {int(card['points_used']):,}")
         money.append(f"*Total: Rs {int(float(card.get('total_pkr') or 0)):,}*")
         kind = {"delivery": "🛵 Delivery", "pickup": "🛍️ Pickup", "dine_in": "🍽️ Dine-in"}.get(card.get("order_type"), "")
         return f"🧾 *Order summary* {('· ' + kind) if kind else ''} {('· ' + card['branch']) if card.get('branch') else ''}\n" \

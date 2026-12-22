@@ -111,6 +111,10 @@ def ensure_service_setup(db) -> None:
     db["orders"].create_index([("rider.phone", 1), ("status", 1)], sparse=True)
     db["orders"].create_index([("rider_cash.status", 1)], sparse=True)
     db["rider_handins"].create_index([("branch_id", 1), ("at", -1)])
+    db["loyalty_log"].create_index([("phone", 1), ("at", -1)])                 # app/loyalty.py
+    db["loyalty_log"].create_index([("at", -1)])
+    db["loyalty_log"].create_index("order_no", sparse=True)
+    db["loyalty"].create_index([("points", -1)])
     db["ratings"].create_index([("branch_id", 1), ("created_at", -1)])          # app/ratings.py
     db["ratings"].create_index([("created_at", -1)])
     db["orders"].create_index([("completed_at", 1)], sparse=True)

@@ -15,6 +15,7 @@
     POST   /chat/{sid}/cart/branch | cart/add | cart/set      DELETE /chat/{sid}/cart   (branch: {"move": true} keeps the cart)
     POST   /chat/{sid}/reorder                  {"order_no"}  ("Dobara", logged in)
     POST   /chat/{sid}/checkout/review          the order details -> summary + token (nothing sent yet)
+    POST   /chat/{sid}/checkout/points          {"use": true|false}  -> the same summary with loyalty points used or kept
     POST   /chat/{sid}/checkout/place           {"token", "new_pin"?, "remember"?}  -> the order is sent
     GET    /chat/{sid}/orders/{order_no}        live status and steps          POST .../cancel  (only while waiting)
 
@@ -33,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from pymongo.database import Database
 
-from .. import abuse, config, customers, marketing
+from .. import abuse, config, customers, loyalty, marketing
 from ..db import get_db
 from chatbot.imagestore import ImageStore
 from chatbot.webchat import MENU_ID_RE, ChatError, ChatService, public_settings
@@ -181,6 +182,11 @@ class ReviewIn(Strict):
     payment: str | None = Field(None, max_length=20, description="cash | card | online")
     note: str | None = Field(None, max_length=200)
     table_no: int | None = Field(None, ge=1, le=500)
+    use_points: bool = Field(False, description="Logged in: use as many loyalty points as possible (docs/LOYALTY.md)")
+
+
+class PointsIn(Strict):
+    use: bool = Field(description="true = use my points on the order in the summary, false = keep them")
 
 
 class PlaceIn(Strict):
@@ -192,8 +198,8 @@ class PlaceIn(Strict):
 
 # ---------------------------------------------------------------- no chat needed
 @router.get("/settings", summary="What the app needs to draw its screens")
-def settings():
-    return public_settings()
+def settings(svc: ChatService = Depends(no_ai_service)):
+    return {**public_settings(), "loyalty": loyalty.rules(svc.db)}
 
 
 @router.get("/branches", summary="Branches, with address, hours and whether they take orders")
@@ -340,6 +346,12 @@ def checkout_review(sid: str, body: ReviewIn, svc: ChatService = Depends(service
     details = body.model_dump()
     details["customer_name"] = details.pop("name")
     return run(svc.checkout_review, sid, details, account)
+
+
+@router.post("/{sid}/checkout/points", summary="Use (or keep) loyalty points: the same order again with the new total")
+def checkout_points(sid: str, body: PointsIn, svc: ChatService = Depends(service),
+                    account: dict = Depends(need_customer)):
+    return run(svc.use_points, sid, body.use, account)
 
 
 @router.post("/{sid}/checkout/place", summary="Confirm the summary: the order is sent to the restaurant")

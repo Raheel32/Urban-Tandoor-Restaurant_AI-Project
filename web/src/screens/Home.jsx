@@ -264,6 +264,7 @@ function ReviewCard({ card }) {
         </div>
       ))}
       {card.delivery_fee_pkr ? <div className="card-row line-sum"><span>Delivery</span><span>{rs(card.delivery_fee_pkr)}</span></div> : null}
+      {card.points_used ? <div className="card-row line-sum"><span>🎁 Points</span><span>−{rs(card.points_used)}</span></div> : null}
       <div className="card-foot"><span>Total</span><span>{rs(card.total_pkr ?? card.subtotal_pkr)}</span></div>
     </div>
   );

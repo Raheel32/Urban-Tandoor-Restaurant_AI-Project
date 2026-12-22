@@ -119,9 +119,25 @@ export default function Checkout() {
     }
   };
 
+  const usePoints = async (on) => {                     // the same order, checked again: a new summary with the new total
+    setError(null);
+    setWorking(true);
+    try {
+      const data = await api.usePoints(app.sid, on);
+      app.applyView(data);
+      setReview(data);
+    } catch (err) {
+      setError(err.message);
+      if (err.status === 409) setReview(null);
+    } finally {
+      setWorking(false);
+    }
+  };
+
   // ---------------------------------------------------------------- step 2: the summary
   if (review) {
     const r = review.review;
+    const points = r.points;                           // only for a logged-in customer (docs/LOYALTY.md)
     const pinOk = !pin.want || /^\d{4,6}$/.test(pin.value);
     return (
       <div className="screen">
@@ -132,6 +148,7 @@ export default function Checkout() {
             {r.items.map((line) => <div className="line-sum" key={line}><span>{line.split(" = ")[0]}</span><span>{line.split(" = ")[1]?.replace("PKR", "Rs")}</span></div>)}
             {r.delivery_fee_pkr ? <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>{rs(r.delivery_fee_pkr)}</span></div> : null}
             {r.delivery_fee_pkr === 0 && <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>Free</span></div>}
+            {points?.used > 0 && <div className="line-sum" style={{ color: "var(--red)" }}><span>🎁 Points</span><span>−{rs(points.used)}</span></div>}
             <div className="divider" />
             <div className="line-sum" style={{ fontWeight: 800, fontSize: 16 }}><span>Total</span><span>{rs(r.total_pkr)}</span></div>
             <div className="muted">{r.name} · {r.phone}{r.payment ? ` · ${r.payment}` : ""}</div>
@@ -141,6 +158,17 @@ export default function Checkout() {
             {r.delivery_minutes ? <div className="muted">🛵 Delivery andaazan {r.delivery_minutes} minute (khana tayyar hone ke baad)</div>
               : r.estimated_minutes && <div className="muted">Andaazan {r.estimated_minutes} minute</div>}
           </section>
+          {points && (points.used > 0 || points.can_use > 0) && (
+            <label className="check box">
+              <input type="checkbox" role="switch" checked={points.used > 0} disabled={working} onChange={(e) => usePoints(e.target.checked)} />
+              <span><strong>Mere points use karein: {rs(points.used || points.can_use)} ki bachat</strong><br />
+                <span className="muted">Balance {points.balance.toLocaleString("en-PK")} points</span></span>
+            </label>
+          )}
+          {points?.will_earn > 0 && <p className="muted" style={{ margin: 0 }}>🎁 Is order se {points.will_earn} points milenge.</p>}
+          {!me && app.settings?.loyalty?.enabled && (
+            <p className="muted" style={{ margin: 0 }}>🎁 Account wale customers ko har order pe points milte hain. Neeche PIN bana lein.</p>
+          )}
           {(r.charges_note || []).map((n) => <p className="muted" key={n} style={{ margin: 0 }}>{n}</p>)}
           {r.phone_check && <div className="note">📞 Order ke baad restaurant is number pe call karke confirm karega, phir khana banega.</div>}
           {r.transfer && <div className="note">💳 Online transfer: order ke baad account details milengi. Transfer check hone ke baad hi khana niklega.</div>}

@@ -141,7 +141,8 @@ All answers are JSON. Errors are `{"detail": "a message you can show the custome
 | `POST /chat/{sid}/cart/set` | `{"line_id": "L1", "quantity": 3}` | the – / + buttons; 0 removes the line |
 | `DELETE /chat/{sid}/cart` | | empties the cart, keeps the branch |
 | `POST /chat/{sid}/reorder` | `{"order_no"}` | "Dobara"; logged in; today's prices and stock apply |
-| `POST /chat/{sid}/checkout/review` | `{"order_type", "name"?, "phone"?, "address"?, "address_id"?, "area"?, "landmark"?, "delivery_instructions"?, "pickup_time"?, "payment"?, "note"?, "table_no"?}` | **nothing is sent**; returns the summary + `token` |
+| `POST /chat/{sid}/checkout/review` | `{"order_type", "name"?, "phone"?, "address"?, "address_id"?, "area"?, "landmark"?, "delivery_instructions"?, "pickup_time"?, "payment"?, "note"?, "table_no"?, "use_points"?}` | **nothing is sent**; returns the summary + `token` |
+| `POST /chat/{sid}/checkout/points` | `{"use": true}` | logged in: the same summary with loyalty points used (`false`: kept), a new total and a **new `token`** ([LOYALTY.md](LOYALTY.md)) |
 | `POST /chat/{sid}/checkout/place` | `{"token", "new_pin"?, "remember"?}` | sends the order; `new_pin` makes an account |
 | `GET /chat/{sid}/orders/{order_no}` | | live status + `steps` for the tracking screen; poll every `poll_seconds` (15) |
 | `GET /chat/{sid}/orders/{order_no}/receipt` | | the bill as a receipt (see below) |

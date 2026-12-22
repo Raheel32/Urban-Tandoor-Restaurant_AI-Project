@@ -34,7 +34,7 @@ def card_for_turn(tool_log: list, cart_summary: dict | None = None) -> dict | No
                            **({"includes": ln["includes"]} if ln.get("includes") else {})}
                           for ln in cart_summary["lines"]],
                 "subtotal_pkr": r.get("subtotal_pkr"), "delivery_fee_pkr": r.get("delivery_fee_pkr"),
-                "total_pkr": r.get("total_pkr")}
+                "total_pkr": r.get("total_pkr"), "points_used": (r.get("points") or {}).get("used") or None}
     menu = next((e for e in reversed(ok) if e["tool"] == "show_menu" and e["result"].get("shown")), None)
     if menu:
         return {"kind": "menu", "category": menu["result"].get("category")}
@@ -63,7 +63,7 @@ def clean_card(card) -> dict | None:
     if not lines:
         return None
     return {"kind": "review", "order_type": str(card.get("order_type") or "")[:20], "branch": str(card.get("branch") or "")[:40],
-            "lines": lines, **{k: card.get(k) for k in ("subtotal_pkr", "delivery_fee_pkr", "total_pkr")
+            "lines": lines, **{k: card.get(k) for k in ("subtotal_pkr", "delivery_fee_pkr", "total_pkr", "points_used")
                                if isinstance(card.get(k), (int, float))}}
 
 
