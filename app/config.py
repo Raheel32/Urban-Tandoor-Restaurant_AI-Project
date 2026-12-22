@@ -80,6 +80,13 @@ LIVE_CHAT_IDLE_MINUTES = float(os.getenv("LIVE_CHAT_IDLE_MINUTES", "10"))   # no
 COMPLAINT_DAYS = int(os.getenv("COMPLAINT_DAYS", "7"))                       # how long after an order a complaint can be made
 COMPLAINT_CREDIT_DAYS = int(os.getenv("COMPLAINT_CREDIT_DAYS", "30"))        # a credit on the next order is valid this long
 COMPLAINT_MAX_CREDIT_PKR = float(os.getenv("COMPLAINT_MAX_CREDIT_PKR", "2000"))  # the largest credit a manager can give
+# ratings after an order (docs/RATINGS.md)
+RATINGS_ENABLED = os.getenv("RATINGS_ENABLED", "true").lower() in ("1", "true", "yes")
+RATING_ASK_MINUTES = int(os.getenv("RATING_ASK_MINUTES", "30"))              # ask this long after the order is completed
+RATING_ASK_HOURS = int(os.getenv("RATING_ASK_HOURS", "6"))                   # WhatsApp: too late to ask after this
+RATING_DAYS = int(os.getenv("RATING_DAYS", "7"))                             # how long an order can be rated
+RATING_LOW_STARS = int(os.getenv("RATING_LOW_STARS", "2"))                   # this many stars or fewer opens a complaint
+RATING_PUBLIC_MIN = int(os.getenv("RATING_PUBLIC_MIN", "5"))                 # customers see a dish's stars from this many ratings
 # voice notes in the app (docs/VOICE.md) - logged-in customers only; the audio is never stored
 VOICE_ENABLED = os.getenv("VOICE_ENABLED", "true").lower() in ("1", "true", "yes")
 VOICE_MAX_SECONDS = int(os.getenv("VOICE_MAX_SECONDS", "60"))                # the app stops recording here

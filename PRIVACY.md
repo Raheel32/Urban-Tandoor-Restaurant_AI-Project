@@ -1,6 +1,6 @@
 # Urban Tandoor: Privacy Policy
 
-*Last updated: 17 December 2026*
+*Last updated: 22 December 2026*
 
 Urban Tandoor is a restaurant in Karachi, Pakistan, with branches in PECHS and Gulshan-e-Iqbal. This page explains what
 information we keep when you order, book a table or chat with us, whether on **WhatsApp**, in our **web app** or at the
@@ -17,6 +17,7 @@ restaurant, and how you can have it deleted.
 | **Table bookings** | You book a table | To keep your table ready |
 | **Chat messages** | You chat with our assistant or our staff | To answer you. Chats are **deleted automatically 24 hours after your last message** |
 | **Complaints** | You report a problem with an order | To look into it and make it right |
+| **Ratings and comments** | You rate an order | To improve our food and service. Other customers only see a dish's average stars, never your name or comment |
 | **Offers choice** | You tick (or untick) "Send me offers" | To send offers **only** if you said yes. We keep when and where you said it |
 | **Account PIN** | You make an account in our app | To log you in. It is stored scrambled (hashed), never as the PIN itself |
 
@@ -38,6 +39,7 @@ They process the information only to provide these services to us.
 ## Messages we send you
 
 - **Order updates** (accepted, ready, on the way) for orders you placed.
+- **One question after your order** asking you to rate it. You can ignore it.
 - **Replies** from our assistant or staff when you message us.
 - **Offers and new deals** only if you ticked "Send me offers". To stop them at any time:
   - message us **"stop"** or **"offers band karo"**, or

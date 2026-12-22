@@ -295,6 +295,49 @@ def order_update(db, order: dict, now_fn=now_pkt) -> bool:
     return _safe_send(db, number, text, now_fn)
 
 
+# ---------------------------------------------------------------- 5b. "how was your food?" (docs/RATINGS.md)
+STAR_WORDS = {5: "Zabardast", 4: "Achha", 3: "Theek", 2: "Kharab", 1: "Bohat kharab"}
+RATING_QUIET_MINUTES = 5          # a customer who is writing right now is not interrupted
+
+
+def star_rows(order_no: str, what: str) -> list:
+    """The five rows of a stars list. what: "food", "service" or a dish's menu_id."""
+    return [{"id": f"rate|{order_no}|{what}|{n}", "title": f"{'⭐' * n} {STAR_WORDS[n]}"} for n in range(5, 0, -1)]
+
+
+def ask_ratings(db, now_fn=now_pkt, c=None) -> int:
+    """Ask about WhatsApp orders completed RATING_ASK_MINUTES ago. Run every minute by the API (app/main.py) and by the
+    staff page. Each order is claimed first, so it is asked about once even when both run. A closed 24-hour window or a
+    failed send means: not asked (the app still offers it)."""
+    from . import ratings
+    if not config.RATINGS_ENABLED or (not enabled() and _client is None):
+        return 0
+    now, count = now_fn(), 0
+    due = {"status": "COMPLETED", "whatsapp_to": {"$exists": True}, "rating_asked_at": {"$exists": False},
+           "completed_at": {"$gte": iso(now - timedelta(hours=config.RATING_ASK_HOURS)),
+                            "$lte": iso(now - timedelta(minutes=config.RATING_ASK_MINUTES))}}
+    for order in list(db["orders"].find(due).limit(50)):
+        number = order["whatsapp_to"]
+        doc = chat_doc(db, number)
+        last = (doc or {}).get("last_in")
+        if last and now - datetime.fromisoformat(last) < timedelta(minutes=RATING_QUIET_MINUTES):
+            continue                                     # they are writing: try again in a minute
+        claimed = db["orders"].update_one({"_id": order["_id"], "rating_asked_at": {"$exists": False}},
+                                          {"$set": {"rating_asked_at": iso(now)}})
+        if claimed.modified_count != 1 or ratings.get(db, order["_id"]) or not window_open(doc, now):
+            continue
+        try:
+            send_list(number, f"🙏 *{order['_id']}* ka shukriya! Khana kaisa laga?", "⭐ Rate karein",
+                      star_rows(order["_id"], "food"), "Khana", c)
+        except WhatsAppError as exc:
+            log.warning("WhatsApp rating question to %s failed: %s", number[-4:], exc)
+            continue
+        db[CHATS].update_one({"_id": number}, {"$set": {"last_out": iso(now), "rating_wait": {
+            "order_no": order["_id"], "step": "food", "at": iso(now)}}, "$inc": {"sent": 1}})
+        count += 1
+    return count
+
+
 # ---------------------------------------------------------------- 6. staff replies (called by app/livechat.py)
 def push_live(db, sid: str, now_fn=now_pkt) -> int:
     """Send the staff (and assistant) messages of a Live chat that the WhatsApp customer has not had yet."""

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { AddOrStep, CartBar, Header, QuickReplies, realSize, Thumb } from "../components/ui.jsx";
+import { DishStars, RatingQuestion } from "../components/Rating.jsx";
 import { Again, CategoryIcon, Clock, Mic, Retry, Send, Square, Stop, Wifi } from "../components/Icons.jsx";
 
 export default function Home() {
@@ -43,6 +44,8 @@ function Welcome() {
         <h1>{first ? `Salam ${first}, bhook lagi hai?` : "Salam! Bhook lagi hai?"}</h1>
         <p>Menu dekhiye, order kijiye ya table book kijiye. English ya Roman Urdu, dono chalega.</p>
       </div>
+
+      <RatingQuestion />
 
       {!branchId && (
         <section className="stack" aria-label="Choose a branch">
@@ -89,6 +92,7 @@ function Welcome() {
               <div className="info">
                 <div className="dish-name">{item.name}</div>
                 <div className="muted">{rs(item.price_pkr)}{item.note ? ` · ${item.note}` : ""}</div>
+                <DishStars rating={item.rating} />
               </div>
               <AddOrStep item={item} />
             </div>
@@ -134,6 +138,7 @@ function Chat() {
         </Fragment>
       ))}
       {app.sending && <div className="typing" aria-label="The assistant is typing"><span /><span /><span /></div>}
+      <RatingQuestion />
       <LiveBar />
       <div ref={end} style={{ height: 1 }} />
     </main>

@@ -7,6 +7,8 @@
     GET    /chat/deals?branch=                  the deals on offer        POST /chat/{sid}/cart/deal | cart/deal/switch
     POST   /chat/{sid}/staff                    talk to a real person     GET  /chat/{sid}/live  (poll while staff answer)
     POST   /chat/{sid}/orders/{no}/complaint    report a problem with an order (docs/COMPLAINTS.md)
+    POST   /chat/{sid}/orders/{no}/rating       food and service stars, dishes, a comment (docs/RATINGS.md)
+    GET    /chat/{sid}/rating-question          the finished order to ask about now, if any
     POST   /chat/session                        {"sid": optional}  start a new chat or resume a saved one
     DELETE /chat/{sid}                          delete a saved chat
     POST   /chat/{sid}/message                  {"text"}    the only call that uses the AI
@@ -145,6 +147,18 @@ class ComplaintIn(Strict):
     text: str = Field(min_length=5, max_length=500, description="What went wrong, in the customer's words")
 
 
+class DishStars(Strict):
+    menu_id: str = Field(min_length=1, max_length=80)
+    stars: int = Field(ge=1, le=5)
+
+
+class RatingIn(Strict):
+    food: int = Field(ge=1, le=5)
+    service: int = Field(ge=1, le=5, description="Delivery or service")
+    dishes: list[DishStars] = Field(default_factory=list, max_length=40, description="Optional: stars per dish")
+    comment: str | None = Field(None, max_length=300, description="Only staff see it")
+
+
 class SetIn(Strict):
     line_id: str = Field(min_length=1, max_length=10)
     quantity: int = Field(ge=0, le=50, description="0 removes the line")
@@ -267,6 +281,19 @@ async def voice_note(sid: str, request: Request, svc: ChatService = Depends(serv
 def report_problem(sid: str, order_no: str, body: ComplaintIn, svc: ChatService = Depends(service),
                    account: dict | None = Depends(current_customer)):
     return run(svc.report_problem, sid, order_no, body.kind, body.text, account=account)
+
+
+@router.post("/{sid}/orders/{order_no}/rating", summary="Rate a completed order; 1-2 stars also open a complaint")
+def rate(sid: str, order_no: str, body: RatingIn, svc: ChatService = Depends(service),
+         account: dict | None = Depends(current_customer)):
+    return run(svc.rate, sid, order_no, body.food, body.service, {d.menu_id: d.stars for d in body.dishes}, body.comment,
+               account=account)
+
+
+@router.get("/{sid}/rating-question", summary="A completed order that is waiting for a rating, or null")
+def rating_question(sid: str, svc: ChatService = Depends(service),
+                    account: dict | None = Depends(current_customer)):
+    return run(svc.rating_question, sid, account=account)
 
 
 @router.post("/{sid}/staff", summary="Talk to a real person: a staff member takes over this chat (docs/LIVE_CHAT.md)")

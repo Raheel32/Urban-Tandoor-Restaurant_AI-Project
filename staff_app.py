@@ -65,6 +65,7 @@ from app import deals as dls                            # noqa: E402
 from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
+from app import ratings as rtg                          # noqa: E402
 from app import pairings as prs                         # noqa: E402
 from app import print_settings as pst                   # noqa: E402
 from app import menu_settings as mnu                     # noqa: E402
@@ -88,14 +89,14 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
          "Deals": "store.manage", "Menu": "store.manage", "Printing": "printing.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
-         "Complaints": "complaints.manage", "Leads": "leads.view",
+         "Complaints": "complaints.manage", "Ratings": "ratings.view", "Leads": "leads.view",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 # The menu on the left, in groups (docs/STAFF_DESIGN.md). Every screen in VIEWS belongs to one group.
 SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Today"]),
             ("Front of house", ["Floor", "Reservations"]),
             ("Money", ["Bills", "Day Close"]),
-            ("Customers", ["Live chats", "Complaints", "Chat history", "Customers", "Leads"]),
+            ("Customers", ["Live chats", "Complaints", "Ratings", "Chat history", "Customers", "Leads"]),
             ("Stock", ["Stock", "Purchasing", "Stock count"]),
             ("Reports", ["Reports", "Pairings", "Ask AI", "Activity"]),
             ("Store settings", ["Menu", "Delivery areas", "Opening hours", "Deals", "Printing"]),
@@ -104,7 +105,7 @@ SECTION_ICONS = {"Orders": "🧾", "Front of house": "🍽️", "Money": "💰",
                  "Reports": "📊", "Store settings": "⚙️", "Admin": "👥"}
 VIEW_ICONS = {"Home": "🏠", "New orders": "🔔", "Kitchen": "🍳", "Kitchen display": "📺", "Pickup & delivery": "🛵",
               "Today": "📋", "Floor": "🪑", "Reservations": "📅", "Bills": "🧾", "Day Close": "🔒", "Live chats": "💬",
-              "Complaints": "⚠️", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
+              "Complaints": "⚠️", "Ratings": "⭐", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
               "Purchasing": "🚚", "Stock count": "🔢", "Reports": "📊", "Pairings": "🔗", "Ask AI": "✨",
               "Activity": "🕘", "Delivery areas": "🗺️", "Opening hours": "🕐", "Deals": "🏷️", "Menu": "📋", "Printing": "🖨️",
               "Staff": "👥"}
@@ -113,7 +114,7 @@ START_SCREEN = os.getenv("STAFF_START_SCREEN", "Home")              # "first" = 
 ACTIVITY_GROUPS = {"Everything": None, "Orders": "order.", "Bookings and tables": ("reservation.", "table."),
                    "Bills and payments": "bill.", "Day Close": "day.", "Stock and purchasing": ("inventory.", "po."),
                    "Logins and staff": "staff.", "AI assistant": "assistant.", "Customer app accounts": "customer.",
-                   "Customer chats": "chat.", "Complaints": "complaint.", "Offers list downloads": "leads."}
+                   "Customer chats": "chat.", "Complaints": "complaint.", "Ratings": "rating.", "Offers list downloads": "leads."}
 DISCOUNT_REASONS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"]
 VOID_REASONS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"]
 STATE_BADGE = {"free": "🟢 Free", "reserved": "🟡 Reserved soon", "occupied": "🔴 Occupied", "inactive": "⚪ Not in use"}
@@ -2273,6 +2274,60 @@ def view_complaints(db, branch_id, now) -> None:
         st.bar_chart(week, horizontal=True)
 
 
+# ---------------------------------------------------------------- Ratings (app/ratings.py, docs/RATINGS.md)
+def ratings_public_save() -> None:
+    ss = st.session_state
+    try:
+        guard("store.manage")
+        shown = mnu.set_show_ratings(ss.db, ss["rtg_public"], by=_staff())
+        flash("success", "Dish stars are now shown to customers." if shown else "Dish stars are now hidden from customers.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+
+
+def view_ratings(db, branch_id, now) -> None:
+    a, b = st.columns([1, 2], vertical_alignment="bottom")
+    days = a.selectbox("Period", [7, 30, 90], index=1, format_func=lambda d: f"Last {d} days", key="rtg_days")
+    everywhere = len(branches) > 1 and b.toggle("Dishes and comments from all my branches", key="rtg_all")
+    mine = [x["_id"] for x in branches]
+    s = rtg.stats(db, branch_ids=mine if everywhere else [branch_id], days=days, now_fn=lambda: now)
+    total = s["total"]
+    show = lambda v: f"{v} ⭐" if v else "–"                                                      # noqa: E731
+    for col, label, value in zip(st.columns(4), ("Food", "Service", "Ratings", "With 1-2 stars"),
+                                 (show(total["food"]), show(total["service"]), total["ratings"], total["low"])):
+        col.metric(label, value)
+    if len(branches) > 1:
+        st.subheader("Branches")
+        per = s if everywhere else rtg.stats(db, branch_ids=mine, days=days, now_fn=lambda: now)
+        names = {x["_id"]: x["branch_name"] for x in branches}
+        st.dataframe([{"Branch": names[r["branch_id"]], "Food": r["food"], "Service": r["service"], "Ratings": r["ratings"],
+                       "With 1-2 stars": r["low"]} for r in per["branches"]], hide_index=True)
+    if not total["ratings"]:
+        st.info(f"No ratings yet in this period. Customers are asked {config.RATING_ASK_MINUTES} minutes after their order "
+                "is completed, in the app and on WhatsApp.")
+    else:
+        st.subheader(f"Dishes ({len(s['dishes'])})")
+        if s["dishes"]:
+            st.caption("Lowest average first. Rating each dish is optional, so this has fewer ratings than the total above.")
+            st.dataframe([{"Dish": d["name"], "Average": d["average"], "Ratings": d["ratings"], "With 1-2 stars": d["low"]}
+                          for d in s["dishes"]], hide_index=True)
+        else:
+            st.caption("Nobody has rated a single dish yet.")
+        st.subheader("Newest ratings")
+        only_low = st.toggle("Only 1-2 stars", key="rtg_low")
+        rows = [r for r in s["recent"] if r["low"] or not only_low][:100]
+        st.dataframe([{"When": r["created_at"][:16].replace("T", " "), "Order": r["_id"], "Food": r["food"],
+                       "Service": r.get("service"), "Comment": r.get("comment") or "",
+                       "Customer": (r.get("customer") or {}).get("name"), "Complaint": r.get("complaint_no") or "",
+                       "From": "WhatsApp" if r["source"] == "whatsapp" else "App"} for r in rows], hide_index=True)
+    with st.container(border=True):
+        st.session_state["rtg_public"] = mnu.show_ratings(db)
+        st.toggle("Show dish stars to customers", key="rtg_public", on_change=ratings_public_save,
+                  disabled=not allowed("store.manage"))
+        st.caption(f"On the website and in the app's menu, once a dish has {config.RATING_PUBLIC_MIN} ratings. Comments are "
+                   "never shown to customers.")
+
+
 # ---------------------------------------------------------------- Printing settings (app/print_settings.py)
 def printing_save() -> None:
     ss = st.session_state
@@ -2596,6 +2651,7 @@ def alerts(db, branch_id) -> None:
     if chats and wa.enabled():                    # WhatsApp chats: "nobody answered" and quiet-chat endings reach WhatsApp
         try:
             wa.sweep(db)
+            wa.ask_ratings(db)                    # "how was your food?" (the API does this too; each order once)
         except Exception:
             pass
     events = live.check(db, memory, watch=watch, bookings=bookings, chats=chats,
@@ -2862,6 +2918,10 @@ def view_home(db, branch_id, now) -> None:
     if allowed("complaints.manage"):
         cards.append(("Open complaints", db["complaints"].count_documents({"branch_id": branch_id, "status": cmp.OPEN}),
                       "not answered yet", "Complaints"))
+    if allowed("ratings.view"):
+        week = rtg.stats(db, branch_ids=[branch_id], days=7, now_fn=lambda: now)["total"]
+        cards.append(("Food rating", f"{week['food']} ⭐" if week["food"] else "–", f"{week['ratings']} ratings in 7 days",
+                      "Ratings"))
     if allowed("inventory.view"):
         totals = inv.stock_view(db, branch_id)["totals"]
         cards.append(("Stock to reorder", totals["reorder"] + totals["out"], f"{totals['out']} out of stock", "Stock"))
@@ -2900,7 +2960,7 @@ VIEW_FUNCTIONS.update({"Home": view_home, "New orders": view_new, "Kitchen": vie
                        "Reports": view_reports, "Pairings": view_pairings, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Menu": view_menu, "Opening hours": view_hours, "Deals": view_deals,
                        "Printing": view_printing,
-                       "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints,
+                       "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints, "Ratings": view_ratings,
                        "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
 LIVE_VIEWS = ("Home", "New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
