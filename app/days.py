@@ -24,7 +24,7 @@ from . import activity
 from . import config
 from .common import branch_names, find_branch, iso
 from . import staff as staff_service
-from .money import ApprovalError, clean_reason, money, out
+from .money import ApprovalError, bill_points, clean_reason, money, out
 from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
@@ -144,7 +144,7 @@ def day_totals(db, day: dict) -> dict:
     tips = {m: money(0) for m in ("cash", "card", "online")}
     refunds = {m: money(0) for m in ("cash", "card", "online")}          # refunded bill amounts
     refund_tips = {m: money(0) for m in ("cash", "card", "online")}      # refunded tips (kept apart, like tips)
-    bills_paid, discounts = 0, money(0)
+    bills_paid, discounts, points = 0, money(0), money(0)
     for bill in db[BILLS].find({"$or": [{"payments.day_no": day_no}, {"refunds.day_no": day_no}, {"paid_day_no": day_no}]}):
         for p in bill.get("payments", []):
             if p.get("day_no") == day_no:
@@ -157,6 +157,7 @@ def day_totals(db, day: dict) -> dict:
         if bill.get("paid_day_no") == day_no and bill.get("status") == "PAID":
             bills_paid += 1
             discounts += money((bill.get("discount") or {}).get("amount", 0))
+            points += bill_points(bill)
     moves = list(db[CASH_MOVES].find({"day_no": day_no}))
     cash_in = sum((money(m["amount"]) for m in moves if m["kind"] == "IN"), money(0))
     cash_out = sum((money(m["amount"]) for m in moves if m["kind"] == "OUT"), money(0))
@@ -167,7 +168,8 @@ def day_totals(db, day: dict) -> dict:
     return {"sales_by_method": {m: out(v) for m, v in sales.items()}, "tips_by_method": {m: out(v) for m, v in tips.items()},
             "refunds_by_method": {m: out(v) for m, v in refunds.items()}, "net_sales": out(net_sales),
             "tips": out(sum(tips.values(), money(0)) - sum(refund_tips.values(), money(0))),
-            "tips_refunded": out(sum(refund_tips.values(), money(0))), "discounts": out(discounts), "bills_paid": bills_paid,
+            "tips_refunded": out(sum(refund_tips.values(), money(0))), "discounts": out(discounts), "points": out(points),
+            "bills_paid": bills_paid,
             "bills_voided": voids, "cash_in": out(cash_in), "cash_out": out(cash_out),
             "opening_float": day["opening_float"], "expected_cash": out(expected)}
 

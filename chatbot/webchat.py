@@ -24,7 +24,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from app import abuse, complaints, config, customers, delivery, hours, livechat, ratings
+from app import abuse, complaints, config, customers, delivery, hours, livechat, loyalty, ratings
 from app import bills as bill_service
 from app import marketing as marketing_consent
 from app import deals as deal_service
@@ -281,11 +281,19 @@ class ChatService:
         replies = suggest.quick_replies(branches=self.catalog.branches(), cart_summary=cart.summary(),
                                         branch_id=cart.branch_id, card=card, upsell_offer=offer,
                                         has_orders=bool(ctx.agent.toolbox.orders), choices=choices,
-                                        booking_review=reviewed, booking_talk=booking_talk)
+                                        booking_review=reviewed, booking_talk=booking_talk, points=self._points(ctx, card))
         last = user_text or next((m["content"] for m in reversed(ctx.agent.transcript) if m["role"] == "user"), "")
         if suggest.is_urdu(last):                       # an Urdu-script chat: Urdu-script buttons (docs/URDU.md)
             replies = suggest.in_urdu(replies)
         return {"deal_hint": hint, "quick_replies": replies, "urdu": suggest.is_urdu(last), "upsell": offer}
+
+    def _points(self, ctx: Ctx, card: dict | None) -> dict | None:
+        """For the button under an order summary: the points used on it, and how many could be (app/loyalty.py)."""
+        box = ctx.agent.toolbox
+        if (card or {}).get("kind") != "review" or not box.review or not box.account:
+            return None
+        return {"used": box.review["details"].get("points") or 0,
+                "can_use": loyalty.usable(self.db, box.account["_id"], ctx.agent.cart.subtotal())}
 
     def _offer(self, ctx: Ctx) -> dict | None:
         try:
@@ -430,12 +438,28 @@ class ChatService:
             for key, field_name in (("landmark", "landmark"), ("instructions", "delivery_instructions"), ("area", "area")):
                 if saved.get(key):
                     details.setdefault(field_name, saved[key])
+        return self._review(ctx, details)
+
+    def use_points(self, sid, on: bool, account: dict | None = None) -> dict:
+        """The customer switched "use my points" on or off under the summary: the same order, checked again, with the new
+        total. (A new summary, so "yes" always belongs to the total the customer saw.)"""
+        ctx = self.open(sid, account)
+        if not account:
+            raise ChatError("Please log in to use your points.", 401)
+        waiting = ctx.agent.toolbox.review
+        if not waiting:
+            raise ChatError("This order summary has expired or changed. Please check your order again.", 409)
+        details = {k: v for k, v in waiting["details"].items() if k not in ("branch", "points") and v not in (None, "")}
+        return self._review(ctx, {**details, **({"use_points": True} if on else {})},
+                            said="Mere points use karein" if on else "Points use na karein")
+
+    def _review(self, ctx: Ctx, details: dict, said: str | None = None) -> dict:
         ctx.agent.toolbox.turn += 1                       # the checkout tap counts as a customer step
         result = ctx.agent.toolbox.call("review_order", details)
         if result.get("error"):
             raise ChatError(result["error"].split(" Tell the customer")[0])
         card = cards.card_for_turn([{"tool": "review_order", "args": details, "result": result}], ctx.agent.cart.summary())
-        ctx.agent.record_exchange(f"Checkout: {result['review']['order_type']}",
+        ctx.agent.record_exchange(said or f"Checkout: {result['review']['order_type']}",
                                   "Please check your order below, then confirm to send it to the restaurant.", card)
         self.save(ctx)
         return {"review": result["review"], "token": ctx.agent.toolbox.review["token"], "card": self.public_card(card),
@@ -587,7 +611,8 @@ class ChatService:
         return {**view, "lines": lines, "steps": steps, "ended": ended, "bill": bill,
                 "can_cancel": order["status"] == order_service.PENDING, "poll_seconds": 15,
                 "complaint": complaints.customer_view(complaints.for_order(self.db, order["order_no"])),
-                "complaint_kinds": complaints.KINDS, "rating": ratings.customer_view(self.db, order, self.now_fn)}
+                "complaint_kinds": complaints.KINDS, "rating": ratings.customer_view(self.db, order, self.now_fn),
+                "points": loyalty.order_view(self.db, order)}
 
     # ------------------------------------------------------------------ 4b. the bill / receipt
     def receipt(self, sid, order_no: str, account: dict | None = None) -> dict:
@@ -658,7 +683,8 @@ class ChatService:
         for o in customers.past_orders(self.db, account["_id"]):
             orders.append(self.order_view(order_service.public(o)))
         return {**customers.public(account), "orders": orders,
-                "marketing": marketing_consent.status(self.db, account["_id"])}
+                "marketing": marketing_consent.status(self.db, account["_id"]),
+                "loyalty": loyalty.customer_view(self.db, account["_id"])}
 
 
 def public_settings() -> dict:

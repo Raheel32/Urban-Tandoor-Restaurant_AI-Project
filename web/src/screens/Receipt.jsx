@@ -90,6 +90,7 @@ export default function Receipt() {
               <div className="rule" />
               <div className="item"><span>Subtotal</span><span>{rs(bill.subtotal_pkr)}</span></div>
               {bill.discount_pkr > 0 && <div className="item"><span>Discount</span><span>−{rs(bill.discount_pkr)}</span></div>}
+              {bill.points_pkr > 0 && <div className="item"><span>Points</span><span>−{rs(bill.points_pkr)}</span></div>}
               {bill.tax && <div className="item"><span>{bill.tax.label} {bill.tax.percent}%</span><span>{rs(bill.tax.amount_pkr)}</span></div>}
               {bill.delivery_fee_pkr > 0 && <div className="item"><span>Delivery</span><span>{rs(bill.delivery_fee_pkr)}</span></div>}
               <div className="item big"><span>Total</span><span>{rs(bill.total_pkr)}</span></div>

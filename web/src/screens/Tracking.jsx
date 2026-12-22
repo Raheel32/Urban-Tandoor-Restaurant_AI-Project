@@ -112,6 +112,13 @@ export default function Tracking() {
                 {order.items.map((it) => <li key={it}>{it}</li>)}
               </ul>
             </section>
+            {order.points && (order.points.used > 0 || order.points.earned > 0) && (
+              <div className="note">
+                🎁 {order.points.earned > 0
+                  ? <>Is order se aap ko <strong>{order.points.earned + order.points.bonus} points</strong> mile{order.points.bonus > 0 ? ` (${order.points.bonus} bonus)` : ""}.</>
+                  : <><strong>{order.points.used} points</strong> {order.ended ? "aap ko wapas mil gaye." : `use hue: ${rs(order.points.used)} ki bachat.`}</>}
+              </div>
+            )}
             {order.bill && (
               <button className="bill-row" onClick={() => app.go(`/receipt/${order.order_no}`)}>
                 <span>🧾 <strong>Bill {order.bill.bill_no}</strong></span>

@@ -249,6 +249,13 @@ export function AppProvider({ children }) {
     patch((old) => { const menus = { ...old.menus }; delete menus[branchId || "all"]; return { menus }; });
   }, [patch]);
 
+  // "Points: Rs 200 off" under an order summary in the chat: the same order again with the new total (docs/LOYALTY.md)
+  const usePoints = useCallback(async (use, label) => {
+    const data = await cartStep((sid) => api.usePoints(sid, use));
+    if (data) patch((old) => ({ messages: [...old.messages, { role: "user", text: label },
+      { role: "assistant", text: use ? "Points lag gaye. Naya total dekh lein:" : "Theek hai, points nahi lagaye. Total:", card: data.card }] }));
+  }, [cartStep, patch]);
+
   // What a quick-reply button does when it is tapped (see docs/APP_API.md, section 3).
   const quick = useCallback((q) => {
     if (q.action === "send") send(q.value);
@@ -256,9 +263,10 @@ export function AppProvider({ children }) {
     else if (q.action === "branch") setBranch(q.value);
     else if (q.action === "menu") go("/menu");
     else if (q.action === "checkout") go("/checkout");
+    else if (q.action === "points") usePoints(q.value === "yes", q.label);
     else if (q.action === "track") go(`/order/${q.value}`);
     else if (q.action === "dismiss") patch((old) => ({ suggestions: { ...old.suggestions, upsell: null, quick_replies: [] } }));
-  }, [send, add, setBranch, go, patch]);
+  }, [send, add, setBranch, usePoints, go, patch]);
 
   // ---------------------------------------------------------------- logging in and out
   const afterLogin = useCallback(async (result) => {

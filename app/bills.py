@@ -23,7 +23,7 @@ from . import config
 from .common import clean, iso
 from . import days as day_service
 from . import staff as staff_service
-from .money import ApprovalError, clean_reason, money, out, split_equal
+from .money import ApprovalError, bill_points, clean_reason, money, out, split_equal
 from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
@@ -46,7 +46,9 @@ def amounts(bill: dict) -> dict:
     """Recalculate every amount of a bill from its parts (never trust a stored total)."""
     subtotal = money(bill["subtotal"])
     discount = money((bill.get("discount") or {}).get("amount", 0))
-    taxable = subtotal - discount
+    # loyalty points (app/loyalty.py): used by the customers at checkout + by staff on this bill. 1 point = PKR 1
+    points = bill_points(bill)
+    taxable = subtotal - discount - points
     rate = bill.get("tax_percent")
     tax = money(taxable * money(rate) / 100) if rate is not None else money(0)
     fee = money(bill.get("delivery_fee") or 0)
@@ -54,14 +56,14 @@ def amounts(bill: dict) -> dict:
     paid = sum((money(p["amount"]) for p in bill.get("payments", [])), money(0)) \
         - sum((money(r["amount"]) for r in bill.get("refunds", [])), money(0))
     tips = sum((money(p.get("tip", 0)) for p in bill.get("payments", [])), money(0))
-    return {"subtotal": subtotal, "discount": discount, "tax": tax, "delivery_fee": fee, "total": total,
+    return {"subtotal": subtotal, "discount": discount, "points": points, "tax": tax, "delivery_fee": fee, "total": total,
             "paid": paid, "tips": tips, "balance": total - paid}
 
 
 def _with_amounts(bill: dict) -> dict:
     a = amounts(bill)
     view = {k: v for k, v in bill.items() if k != "_id"}
-    view.update({"subtotal": out(a["subtotal"]), "tax": out(a["tax"]), "total": out(a["total"]), "paid": out(a["paid"]),
+    view.update({"points": out(a["points"]), "subtotal": out(a["subtotal"]), "tax": out(a["tax"]), "total": out(a["total"]), "paid": out(a["paid"]),
                  "tips": out(a["tips"]), "balance": out(a["balance"])})
     return view
 
@@ -124,7 +126,8 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
            "delivery_fee": out(sum((money(f) for f in fees if f is not None), money(0))),
            "delivery_fee_note": ("Delivery charge not set up: agree it with the customer." if any(f is None for f in fees) else None),
            "tax_percent": config.TAX_PERCENT, "tax_label": config.TAX_LABEL if config.TAX_PERCENT is not None else None,
-           "discount": None, "payments": [], "refunds": [], "status": UNPAID, "version": 1,
+           "discount": None, "points_orders": sum(int((o.get("points") or {}).get("used") or 0) for o in orders),
+           "points_staff": None, "payments": [], "refunds": [], "status": UNPAID, "version": 1,
            "status_history": [{"status": UNPAID, "at": iso(now), "by": clean(by) or "staff"}],
            "business_date": now.date().isoformat(), "created_by": clean(by) or "staff",
            "created_at": iso(now), "updated_at": iso(now)}
@@ -139,7 +142,30 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
     result = _with_amounts(doc)
     activity.log(db, "bill.created", by=doc["created_by"], branch_id=doc["branch_id"], ref=doc["bill_no"], now=now,
                  detail=f"{', '.join(order_nos)}: PKR {result['total']:,}")
+    _settle_points(db, result, by, now_fn)
     return result
+
+
+def _settle_points(db, bill: dict, by, now_fn) -> None:
+    """What the bill's completed orders earn follows what is really paid (app/loyalty.py)."""
+    from . import loyalty                                # here, not at the top: loyalty uses orders and bills
+    loyalty.settle_quietly(db, bill["order_nos"], by=clean(by) or "staff", now_fn=now_fn)
+
+
+def set_staff_points(db, bill_no: str, points: dict | None, *, by: str = "staff", now_fn=now_pkt) -> dict:
+    """Called by app/loyalty.py, which has already taken the points: {"phone", "points"} on the bill, or None (off again).
+    Only before the first payment, and once per bill."""
+    bill = _load(db, bill_no)
+    if bill["status"] != UNPAID or bill.get("payments"):
+        raise BillError("Points can only be used before the first payment.", 409)
+    if points and bill.get("points_staff"):
+        raise BillError("Points were already used on this bill. Remove them first.", 409)
+    now, old = now_fn(), bill.get("points_staff") or {}
+    what = f"{points['points']} points used" if points else f"{old.get('points', 0)} points taken off again"
+    saved = _save(db, bill, {"points_staff": {**points, "by": clean(by) or "staff", "at": iso(now)} if points else None},
+                  {"status": UNPAID, "at": iso(now), "by": clean(by), "note": what}, now)
+    activity.log(db, "bill.points", by=by, branch_id=bill["branch_id"], ref=bill["_id"], detail=what, now=now)
+    return _with_amounts(saved)
 
 
 # ------------------------------------------------------------------ reading
@@ -196,6 +222,7 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
         saved = _save(db, bill, {"discount": None}, {"status": UNPAID, "at": iso(now), "by": clean(by),
                                                      "note": "discount removed"}, now)
         activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], detail="removed", now=now)
+        _settle_points(db, saved, by, now_fn)
         return _with_amounts(saved)
     if kind not in ("percent", "amount"):
         raise BillError("Discount type must be percent, amount or none.")
@@ -218,6 +245,9 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
         if v > subtotal * money(config.MAX_DISCOUNT_PERCENT) / 100:
             raise BillError(f"Discounts above {config.MAX_DISCOUNT_PERCENT:g}% of the food total are not allowed.")
         amount = v
+    points = amounts(bill)["points"]
+    if points and amount >= subtotal - points:
+        raise BillError(f"PKR {out(points):,} of this bill is already paid with points: the discount must be smaller.")
     discount = {"type": kind, "value": out(v), "amount": out(amount), "reason": why, "approved_by": approver,
                 "approved_by_user": getattr(approved_by, "username", None), "by": clean(by) or "staff", "at": iso(now)}
     saved = _save(db, bill, {"discount": discount},
@@ -225,6 +255,7 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
                   now)
     activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
                  detail=f"PKR {out(amount):,} ({why}), approved by {approver}")
+    _settle_points(db, saved, by, now_fn)
     return _with_amounts(saved)
 
 
@@ -238,7 +269,7 @@ def apply_credit_discount(db, bill_no: str, *, amount, reason: str, approved_by:
     if bill.get("discount"):
         raise BillError("This bill already has a discount. Remove it first to use the complaint credit.", 409)
     now = now_fn()
-    value = min(money(amount), money(bill["subtotal"]))
+    value = min(money(amount), money(bill["subtotal"]) - amounts(bill)["points"])
     why = clean(reason, 120)
     discount = {"type": "amount", "value": out(value), "amount": out(value), "reason": why, "approved_by": clean(approved_by),
                 "approved_by_user": None, "by": clean(by) or "staff", "at": iso(now), "credit": True}
@@ -246,6 +277,7 @@ def apply_credit_discount(db, bill_no: str, *, amount, reason: str, approved_by:
                   {"status": UNPAID, "at": iso(now), "by": clean(by), "note": f"discount {out(value)} ({why})"}, now)
     activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
                  detail=f"PKR {out(value):,} ({why}), approved by {clean(approved_by)}")
+    _settle_points(db, saved, by, now_fn)
     return _with_amounts(saved)
 
 
@@ -330,6 +362,12 @@ def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, 
                   {"status": VOID, "at": iso(now), "by": clean(by), "note": f"{why} (approved by {approver})"}, now)
     db[ORDERS].update_many({"bill_no": saved["_id"]}, {"$unset": {"bill_no": "", "payment.bill_no": "", "payment.paid_with": ""},
                                                        "$set": {"payment.status": "unpaid"}})
+    staff_points = saved.get("points_staff")
+    if staff_points:                                     # points a customer used at checkout stay on their order instead
+        from . import loyalty
+        loyalty.give_back(db, staff_points["phone"], staff_points["points"], now=now, by=clean(by) or "staff",
+                          bill_no=saved["_id"])
+    _settle_points(db, saved, by, now_fn)
     refunded_total = sum((money(r["amount"]) + money(r.get("tip", 0)) for r in refunds[len(bill.get("refunds", [])):]), money(0))
     activity.log(db, "bill.void", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
                  detail=f"{why}, approved by {approver}" + (f"; refunded PKR {out(refunded_total):,}" if refunded_total else ""))
@@ -364,6 +402,8 @@ def receipt_text(bill: dict, for_customer: bool = False, width: int = 40, header
         row("Discount", f"-{bill['discount']['amount']:,}")
         if not for_customer:
             rows.append(f"  ({bill['discount']['reason'][:w - 4]})")
+    if bill.get("points"):
+        row("Points used", f"-{out(money(bill['points'])):,}")
     if bill.get("tax_percent") is not None:
         row(f"{bill.get('tax_label') or 'Tax'} {bill['tax_percent']:g}%", f"{out(a['tax']):,}")
     if money(bill.get("delivery_fee") or 0):
@@ -445,7 +485,7 @@ def customer_receipt(bill: dict) -> dict:
             "created_at": bill["created_at"], "paid_at": bill.get("paid_at"), "lines": lines,
             "subtotal_pkr": bill["subtotal"],
             "discount_pkr": (bill.get("discount") or {}).get("amount") or 0,
-            "tax": tax, "delivery_fee_pkr": bill.get("delivery_fee") or 0,
+            "points_pkr": bill.get("points") or 0, "tax": tax, "delivery_fee_pkr": bill.get("delivery_fee") or 0,
             "total_pkr": bill["total"], "paid_pkr": bill["paid"], "tips_pkr": bill["tips"], "balance_pkr": bill["balance"],
             "payments": payments, "text": receipt_text(bill, for_customer=True)}
 

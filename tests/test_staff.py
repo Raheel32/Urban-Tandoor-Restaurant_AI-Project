@@ -249,7 +249,7 @@ def test_sales_report_matches_day_close(db, busy_day):
     r = rpt.sales(db, branch_id=PECHS, date_from="2026-11-17", date_to="2026-11-17", now_fn=now)
     day = r["rows"][0]
     assert day == {"date": "2026-11-17", "bills_paid": 2, "cash": 840, "card": 378, "online": 840, "refunds": 840,
-                   "net_sales": 1218, "tips": 60, "discounts": 42}
+                   "net_sales": 1218, "tips": 60, "discounts": 42, "points": 0}
     closed = db.day_sessions.find_one()
     assert closed["totals"]["net_sales"] == day["net_sales"] and closed["totals"]["tips"] == day["tips"]
     assert r["totals"]["average_bill"] == 609 and r["totals"]["best_day"] == "2026-11-17"
@@ -289,7 +289,7 @@ def test_report_dates_and_csv(db, busy_day):
         rpt.period("2024-01-01", "2026-01-01")
     text = rpt.to_csv(rpt.sales(db, date_from="2026-11-16", date_to="2026-11-17", now_fn=now)["rows"])
     lines = text.strip().splitlines()
-    assert lines[0] == "date,bills_paid,cash,card,online,refunds,net_sales,tips,discounts" and len(lines) == 3
+    assert lines[0] == "date,bills_paid,cash,card,online,refunds,net_sales,tips,discounts,points" and len(lines) == 3
     assert rpt.to_csv([]) == ""
 
 

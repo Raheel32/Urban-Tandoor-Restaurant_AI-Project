@@ -79,6 +79,7 @@ PERMISSIONS = {
     "printing.manage": "Change the printer settings: paper, copies, auto-print, bill text and logo, kitchen stations",
     "day.start": "Start Day: count the opening cash (without day.manage: the other screens open after that)",
     "riders.manage": "Add riders, change their PIN and branches, switch them off",      # docs/RIDERS.md
+    "loyalty.view": "See loyalty points: totals, members and their history (Loyalty screen)",   # docs/LOYALTY.md
     "ratings.view": "See customers' ratings and comments (Ratings screen)",          # docs/RATINGS.md
     # Marketing consent (docs/MARKETING.md)
     "leads.view": "See which customers agreed to receive offers (Leads; numbers are masked)",

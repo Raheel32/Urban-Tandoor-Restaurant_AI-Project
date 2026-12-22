@@ -20,6 +20,7 @@ from app import deals as deal_service
 from app import delivery
 from app import hours
 from app import livechat
+from app import loyalty
 from app import marketing
 from app import complaints
 from app import orders as order_service
@@ -179,7 +180,9 @@ ORDER_TOOL_SPECS = [
          "pickup_time": {"type": "string", "description": "Pickup: 'asap' or a time later today such as '19:30'"},
          "payment": {"type": "string", "enum": ["cash", "card", "online"],
                      "description": "How the customer will pay (pickup and delivery). Offer only the ways in the "
-                                    "ordering rules. Default: cash"}},
+                                    "ordering rules. Default: cash"},
+         "use_points": {"type": "boolean", "description": "true when the customer asked to pay part of this order with their "
+                                                          "loyalty points. Leave it out otherwise"}},
          "required": ["order_type", "customer_name"]}},
     {"name": "place_order",
      "description": "Step 2: send the order checked by review_order to the restaurant. Call it ONLY after the customer has "
@@ -188,6 +191,10 @@ ORDER_TOOL_SPECS = [
      "parameters": {"type": "object", "properties": {}}},
     {"name": "my_orders",
      "description": "Live status of the orders placed in this chat (e.g. 'where is my order?', 'is it ready?').",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "my_points",
+     "description": "The customer's loyalty points: balance, orders until the next bonus, and the rules ('mere kitne points "
+                    "hain?'). Only for a logged-in or WhatsApp customer.",
      "parameters": {"type": "object", "properties": {}}},
     {"name": "cancel_order",
      "description": "Cancel an order placed in this chat. Only possible while it is still waiting for the restaurant to "
@@ -634,7 +641,7 @@ class ToolBox:
     def tool_review_order(self, order_type: str, customer_name: str | None = None, phone: str | None = None, address: str | None = None,
                           table_no=None, note: str | None = None, landmark: str | None = None,
                           delivery_instructions: str | None = None, pickup_time: str | None = None,
-                          payment: str | None = None, area: str | None = None) -> dict:
+                          payment: str | None = None, area: str | None = None, use_points: bool = False) -> dict:
         if not self.cart.lines:
             return {"error": "The cart is empty. Add dishes before reviewing an order."}
         if self.account:                           # logged in to the app: their saved name and number unless they give others
@@ -644,9 +651,13 @@ class ToolBox:
                    "address": address, "table_no": table_no, "note": note, "landmark": landmark,
                    "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment,
                    "area": area}
+        member = self.account["_id"] if self.account else None
         draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn,
-                                            for_customer=True, **details)
+                                            for_customer=True, account=member, points=bool(use_points and member), **details)
         draft.pop("_needs", None)
+        used = (draft.get("points") or {}).get("used", 0)
+        if used:                                   # place_order uses exactly what this summary showed
+            details["points"] = used
         try:                                       # limits per phone and per chat: tell the customer now, not after "yes"
             abuse.check_new_order(self.db, phone=draft["customer"]["phone"], session_id=self.session_id, now_fn=self.now_fn)
         except abuse.LimitReached as exc:
@@ -665,6 +676,10 @@ class ToolBox:
         for key in ("delivery_fee_pkr", "table_no", "note", "estimated_minutes", "delivery_minutes"):
             if draft.get(key) is not None:
                 summary[key] = draft[key]
+        if member and loyalty.is_on(self.db):
+            summary["points"] = {"balance": loyalty.balance(self.db, member), "used": used,
+                                 "can_use": loyalty.usable(self.db, member, draft["subtotal_pkr"]),
+                                 "will_earn": loyalty.points_for(draft["subtotal_pkr"] - used)}
         if draft.get("delivery"):
             summary["delivery_address"] = draft["delivery"]["address"]
             if draft["delivery"].get("area"):
@@ -726,6 +741,14 @@ class ToolBox:
             return {"orders": [], "message": "No orders have been placed in this chat."}
         found = order_service.list_orders(self.db, order_nos=self.orders)
         return {"orders": [order_service.customer_view(o) for o in found]}
+
+    def tool_my_points(self) -> dict:
+        if not self.account:
+            return {"error": "Points belong to an account. The customer can log in (or make an account) in the app first."}
+        if not loyalty.is_on(self.db):
+            return {"error": "Loyalty points are not available right now."}
+        view = loyalty.customer_view(self.db, self.account["_id"])
+        return {k: v for k, v in view.items() if k != "history"}
 
     def tool_cancel_order(self, order_no: str) -> dict:
         order = order_service.cancel_by_customer(self.db, order_no, self.orders, now_fn=self.now_fn)

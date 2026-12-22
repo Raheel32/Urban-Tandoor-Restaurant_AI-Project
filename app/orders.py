@@ -258,9 +258,12 @@ def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_ti
 
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
                   note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
-                  area=None, for_customer: bool = False, now_fn=now_pkt) -> dict:
+                  area=None, account: str | None = None, points: int | bool | None = None, for_customer: bool = False,
+                  now_fn=now_pkt) -> dict:
     """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order.
     `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address.
+    account + points = loyalty points of this phone (app/loyalty.py): True = as many as can be used, a number = exactly that
+    many (what the customer saw in the summary; refused when it is no longer possible).
     for_customer = the chat or the app: the branch must be open and taking orders (app/hours.py). Staff are not stopped."""
     if order_type not in ORDER_TYPE_LABELS:
         raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
@@ -303,6 +306,7 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         else:
             notes.append("The delivery charge is not set up yet: the restaurant will confirm it when they call.")
 
+    used = _points(db, account, points, subtotal) if points else 0
     dishes = [p["menu_id"] for ln in cart.lines if ln.deal for p in ln.deal["parts"]]     # what is inside the deals
     prep = [(cart.catalog.get(m) or {}).get("prep_time_min") for m in [ln.menu_id for ln in cart.lines if not ln.deal] + dishes]
     prep = [p for p in prep if p]
@@ -321,11 +325,22 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         "branch_id": cart.branch_id, "branch_name": branch_doc["branch_name"], "order_type": order_type, **details,
         "lines": lines, "items_count": sum(ln.qty for ln in cart.lines),
         "subtotal_pkr": pkr(subtotal), "delivery_fee_pkr": pkr(fee) if fee is not None else None,
-        "total_pkr": pkr(subtotal + (fee or 0)), "charges_note": notes,
+        "total_pkr": pkr(subtotal + (fee or 0) - used), "charges_note": notes,
+        **({"points": {"phone": account, "used": used}} if used else {}),
         "estimated_minutes": max(prep) if prep else None, "delivery_minutes": delivery_minutes, "warnings": warnings,
         "pickup_at": extras.get("pickup_at"), "payment": extras["payment"],
         "_needs": cart.ingredient_totals(),
     }
+
+
+def _points(db, account: str | None, points, subtotal) -> int:
+    from . import loyalty                                # here, not at the top: loyalty uses orders
+    most = loyalty.usable(db, account, subtotal)
+    if points is True:
+        return most
+    if int(points) > most:
+        raise OrderError("Your points balance has changed. Please check the order again.", 409)
+    return int(points)
 
 
 def _check_pickup_open(db, branch_doc: dict, when: datetime, now_fn) -> None:
@@ -418,7 +433,7 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
         existing = db[ORDERS].find_one({"client_key": client_key})
         if existing:                                          # pressed twice: same order, nothing reserved twice
             return public(existing)
-    draft = prepare_order(db, now_fn=now_fn, for_customer=source in abuse.CUSTOMER_SOURCES, **details)
+    draft = prepare_order(db, now_fn=now_fn, account=account, for_customer=source in abuse.CUSTOMER_SOURCES, **details)
     call = []
     if source in abuse.CUSTOMER_SOURCES:                    # the public: limits per phone / chat, and the 📞 check
         try:
@@ -428,6 +443,19 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
         call = abuse.call_reasons(db, phone=draft["customer"]["phone"], total_pkr=draft["total_pkr"], now_fn=now_fn)
     needs = draft.pop("_needs")
     reserved = _reserve(db, draft["branch_id"], needs)
+    points = draft.get("points")
+    if points:                                            # off the balance now, in one step: they cannot be used twice
+        from . import loyalty
+        try:
+            loyalty.take(db, points["phone"], points["used"])
+        except loyalty.LoyaltyError as exc:
+            _release(db, draft["branch_id"], reserved)
+            raise OrderError(str(exc), exc.status) from exc
+
+    def undo() -> None:                                   # the order was not saved: stock and points go back
+        _release(db, draft["branch_id"], reserved)
+        if points:
+            loyalty.put_back(db, points["phone"], points["used"])
     now = now_fn()
     history = [{"status": PENDING, "at": iso(now), "by": by, "note": f"placed via {source}"}]
     status = PENDING
@@ -447,11 +475,13 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     try:
         _insert_with_number(db, doc, now.year)
     except DuplicateKeyError:
-        _release(db, draft["branch_id"], reserved)            # the other attempt won; give our reservation back
+        undo()                                                # the other attempt won; give our reservation back
         return public(db[ORDERS].find_one({"client_key": client_key}))
     except Exception:
-        _release(db, draft["branch_id"], reserved)
+        undo()
         raise
+    if points:
+        loyalty.used(db, points["phone"], points["used"], now=now, by=by, order_no=doc["order_no"])
     if doc["order_type"] == "dine_in":                      # attach it to the guests seated at that table, if any
         from .reservations import link_order
         try:
@@ -564,6 +594,7 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
             _release(db, order["branch_id"], order.get("reserved_stock", []))
         elif new_status == COMPLETED:
             _consume(db, order, now)
+    _points_follow(db, order, new_status, entry["by"], now_fn)
     activity.log(db, "order.status", by=entry["by"], branch_id=order["branch_id"], ref=order_no, now=now,
                  detail=f"{current} -> {new_status}" + (f": {reason}" if reason else "")
                  + (" (customer called to confirm)" if calling else ""))
@@ -575,6 +606,20 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
         except Exception:                             # a message that could not be sent never undoes the status
             log.exception("WhatsApp order update failed")
     return updated
+
+
+def _points_follow(db, order: dict, new_status: str, by: str, now_fn) -> None:
+    """Loyalty points follow the status (app/loyalty.py): completed = earned; cancelled or rejected = used points come back.
+    Runs once, for the caller whose status change won. A problem here never undoes the status."""
+    from . import loyalty
+    try:
+        used = order.get("points")
+        if new_status in (REJECTED, CANCELLED) and used:
+            loyalty.give_back(db, used["phone"], used["used"], now=now_fn(), by=by, order_no=order["_id"])
+        elif new_status == COMPLETED:
+            loyalty.settle(db, order["_id"], by=by, now_fn=now_fn)
+    except Exception:
+        log.exception("Points of order %s were not updated", order["_id"])
 
 
 def cancel_by_customer(db, order_no: str, own_order_nos, now_fn=now_pkt) -> dict:
@@ -632,6 +677,8 @@ def customer_view(order: dict) -> dict:
             "subtotal_pkr": order["subtotal_pkr"], "total_pkr": order["total_pkr"],
             "payment": order.get("payment", {}).get("method"), "placed_at": order.get("created_at"),
             "paid": order.get("payment", {}).get("status") == "paid"}
+    if order.get("points"):
+        view["points_used"] = order["points"]["used"]
     if order.get("delivery_fee_pkr") is not None:
         view["delivery_fee_pkr"] = order["delivery_fee_pkr"]
     if order.get("estimated_minutes") and order["status"] in (PENDING, CONFIRMED):

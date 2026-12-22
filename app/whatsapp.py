@@ -296,6 +296,10 @@ def order_update(db, order: dict, now_fn=now_pkt) -> bool:
     text = template.format(no=order["order_no"], branch=order.get("branch_name") or "branch",
                            eta=f" (andaazan {eta} min)" if eta and status == "CONFIRMED" else "",
                            why=f": {note}" if note else "", rider=rider)
+    if status == "COMPLETED" and order.get("points_earned"):
+        text += f"\n🎁 Aap ko {order['points_earned']:,} points mile."
+    elif status in ("REJECTED", "CANCELLED") and order.get("points"):
+        text += f"\n🎁 Aap ke {order['points']['used']:,} points wapas aa gaye."
     return _safe_send(db, number, text, now_fn)
 
 

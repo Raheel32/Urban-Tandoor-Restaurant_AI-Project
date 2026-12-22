@@ -8,6 +8,7 @@
     GET  /bills/{bill_no}/receipt            plain-text receipt
     GET  /bills/{bill_no}/split?parts=3      what each person pays so the balance is covered exactly
     POST /bills/{bill_no}/discount           {"kind": "percent"|"amount"|"none", "value", "reason", + approval (below)}
+    POST /bills/{bill_no}/points             {"phone", "use", "points"}  loyalty points; DELETE takes them off again
     POST /bills/{bill_no}/payments           {"method": "cash"|"card"|"online", "amount", "tip", "received", "reference"}
     POST /bills/{bill_no}/void               {"reason", + approval}
 
@@ -33,6 +34,7 @@ from pymongo.database import Database
 
 from .. import bills as bill_svc
 from .. import days as day_svc
+from .. import loyalty
 from ..db import get_db
 from .auth import actor, approval, branch_filter, branch_id_of, check_branch, current_staff, need, need_any
 
@@ -60,6 +62,14 @@ class DiscountIn(BaseModel):
     manager_code: str | None = Field(None, max_length=60, description="Only before staff logins exist")
     approver_username: str | None = Field(None, max_length=30, description="A manager's username (if you are not one)")
     approver_pin: str | None = Field(None, max_length=64)
+    by: str = Field("staff", max_length=60)
+
+
+class PointsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    phone: str = Field(..., max_length=20, description="The customer's number (an app account or a WhatsApp customer)")
+    use: bool = Field(True, description="false = only add the customer to the bill, so they earn points")
+    points: int | None = Field(None, ge=1, description="Leave out: as many as possible")
     by: str = Field("staff", max_length=60)
 
 
@@ -177,6 +187,28 @@ def discount(bill_no: str, body: DiscountIn, db: Database = Depends(get_db), use
         return bill_svc.apply_discount(db, bill_no, kind=body.kind, value=body.value, reason=body.reason, approved_by=approved,
                                        manager_code=body.manager_code, by=actor(user, body.by))
     except bill_svc.BillError as exc:
+        _fail(exc)
+
+
+@bills_router.post("/{bill_no}/points", summary="Add a loyalty customer to the bill and use their points (docs/LOYALTY.md)")
+def use_points(bill_no: str, body: PointsIn, db: Database = Depends(get_db), user: dict = Depends(need("bills.manage"))):
+    bill = _bill_for(db, bill_no, user)
+    by = actor(user, body.by)
+    try:
+        member = loyalty.find_member(db, body.phone)
+        if member["phone"] not in [m["phone"] for m in loyalty.bill_members(db, bill)]:
+            loyalty.link_bill(db, bill_no, member["phone"], by=by)
+        return loyalty.use_on_bill(db, bill_no, member["phone"], body.points, by=by) if body.use else bill_svc.get_bill(db, bill_no)
+    except (loyalty.LoyaltyError, bill_svc.BillError) as exc:
+        _fail(exc)
+
+
+@bills_router.delete("/{bill_no}/points", summary="Take the points staff used off the bill again (before the first payment)")
+def remove_points(bill_no: str, db: Database = Depends(get_db), user: dict = Depends(need("bills.manage"))):
+    _bill_for(db, bill_no, user)
+    try:
+        return loyalty.remove_from_bill(db, bill_no, by=actor(user, "staff"))
+    except (loyalty.LoyaltyError, bill_svc.BillError) as exc:
         _fail(exc)
 
 

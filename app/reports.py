@@ -30,7 +30,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from chatbot.clock import now_pkt
-from .money import money, out
+from .money import bill_points, money, out
 
 METHODS = ("cash", "card", "online")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -91,7 +91,7 @@ def sales(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -
     window = {"$gte": start, "$lt": f"{end}T99"}
     bills = db["bills"].find(_branch({"$or": [{"payments.at": window}, {"refunds.at": window}, {"paid_at": window}]}, branch_id))
     day = {d: {"date": d, "bills_paid": 0, **{m: money(0) for m in METHODS}, "refunds": money(0), "tips": money(0),
-               "discounts": money(0)} for d in _days(start, end)}
+               "discounts": money(0), "points": money(0)} for d in _days(start, end)}
     for b in bills:
         for p in b.get("payments", []):
             if _in(p["at"], start, end):
@@ -107,14 +107,15 @@ def sales(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -
             row = day[b["paid_at"][:10]]
             row["bills_paid"] += 1
             row["discounts"] += money((b.get("discount") or {}).get("amount", 0))
+            row["points"] += bill_points(b)
     rows = []
     for row in day.values():
         gross = sum((row[m] for m in METHODS), money(0))
         rows.append({"date": row["date"], "bills_paid": row["bills_paid"], **{m: out(row[m]) for m in METHODS},
                      "refunds": out(row["refunds"]), "net_sales": out(gross - row["refunds"]), "tips": out(row["tips"]),
-                     "discounts": out(row["discounts"])})
+                     "discounts": out(row["discounts"]), "points": out(row["points"])})
     totals = {"bills_paid": sum(r["bills_paid"] for r in rows),
-              **_total(rows, (*METHODS, "refunds", "net_sales", "tips", "discounts"))}
+              **_total(rows, (*METHODS, "refunds", "net_sales", "tips", "discounts", "points"))}
     paid_days = [r for r in rows if r["bills_paid"]]
     totals["average_bill"] = out(money(totals["net_sales"]) / totals["bills_paid"]) if totals["bills_paid"] else 0
     totals["best_day"] = max(paid_days, key=lambda r: r["net_sales"])["date"] if paid_days else None

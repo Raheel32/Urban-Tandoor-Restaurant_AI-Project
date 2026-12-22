@@ -52,6 +52,11 @@ def check_approval(approved_by, manager_code=None) -> str:
     return name
 
 
+def bill_points(bill: dict) -> Decimal:
+    """The part of a bill paid with loyalty points: used at checkout + used by staff on the bill (app/loyalty.py)."""
+    return money(bill.get("points_orders") or 0) + money((bill.get("points_staff") or {}).get("points", 0))
+
+
 def clean_reason(reason, what: str) -> str:
     text = " ".join(str(reason or "").split())[:200]
     if len(text) < 3:

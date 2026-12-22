@@ -372,3 +372,8 @@ a { color: var(--red); }
 .rider-due.paid { background: #e3f4ea; color: var(--green-text); }
 .rider-order summary { padding: 6px 0; cursor: pointer; font-weight: 700; }
 .rider-order ul { margin: 4px 0; padding-left: 20px; }
+
+/* loyalty points (docs/LOYALTY.md) */
+.points-n { font-size: 34px; font-weight: 800; line-height: 1.15; }
+.points-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.points-bar span { display: block; height: 100%; background: var(--red); border-radius: 4px; }

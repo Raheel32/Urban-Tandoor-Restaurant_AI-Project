@@ -7,6 +7,54 @@ import { Trash } from "../components/Icons.jsx";
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-PK", { day: "numeric", month: "short" }) : "");
 
+const KIND = { earn: "Order se mile", bonus: "Bonus", use: "Use kiye", back: "Wapas mile", correction: "Bill badalne par" };
+
+// Loyalty points (docs/LOYALTY.md): balance, the way to the next bonus, how it works, the last changes.
+function PointsCard({ p }) {
+  const [open, setOpen] = useState(false);
+  const bonusOn = p.orders_to_bonus != null && p.bonus_points > 0;
+  const done = bonusOn ? p.bonus_every - p.orders_to_bonus : 0;
+  return (
+    <section className="box warm stack points" aria-label="Points" style={{ gap: 10 }}>
+      <div>
+        <div className="label">🎁 Mere points</div>
+        <div className="points-n">{p.points.toLocaleString("en-PK")}</div>
+        <div className="muted">
+          {p.locked ? "Yeh points WhatsApp se mile thay. Kholne ke liye isi number se humein WhatsApp pe ek message bhejein."
+            : !p.enabled ? "Points abhi band hain. Aap ka balance mehfooz hai."
+            : p.points >= p.min_points ? `Agle order pe ${rs(p.points)} tak ki bachat, checkout pe use karein.`
+              : `${p.min_points} points se use kar sakte hain. 1 point = Rs 1.`}
+        </div>
+      </div>
+      {p.enabled && bonusOn && (
+        <div>
+          <div className="points-bar" role="img" aria-label={`${done} of ${p.bonus_every} orders`}><span style={{ width: `${(done / p.bonus_every) * 100}%` }} /></div>
+          <div className="muted" style={{ marginTop: 4 }}>
+            {p.orders_to_bonus} aur {p.orders_to_bonus === 1 ? "order" : "orders"}, phir <strong>{p.bonus_points} bonus points</strong>
+          </div>
+        </div>
+      )}
+      <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Band karein" : "Tafseel dekhein"}</button>
+      {open && (
+        <>
+          <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>
+            <li>Khane ke har Rs {p.pkr_per_point} pe 1 point. 1 point = Rs 1.</li>
+            <li>Points order mukammal hone ke baad milte hain (delivery charge pe nahi).</li>
+            <li>Ek order ke khane ka zyada se zyada {p.max_percent}% points se de sakte hain.</li>
+            {bonusOn && <li>Bonus ke liye Rs {p.bonus_min_order_pkr} ya zyada ka order gina jata hai.</li>}
+          </ul>
+          {p.history.map((h, i) => (
+            <div className="line-sum" key={i}>
+              <span>{KIND[h.kind] || h.kind} <span className="muted">{h.order_no || h.bill_no} · {day(h.at)}</span></span>
+              <strong>{h.points > 0 ? "+" : "−"}{Math.abs(h.points)}</strong>
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function Account() {
   const app = useApp();
   const me = app.me;
@@ -66,6 +114,8 @@ export default function Account() {
             <div className="muted" style={{ fontSize: 14 }}>{me.phone_masked} · {me.orders.length} {me.orders.length === 1 ? "order" : "orders"}</div>
           </div>
         </div>
+
+        {me.loyalty && (me.loyalty.enabled || me.loyalty.points > 0) && <PointsCard p={me.loyalty} />}
 
         <section>
           <div className="section-head" style={{ marginBottom: 8 }}>

@@ -117,6 +117,8 @@ def register(db, *, phone, name, pin, now_fn=now_pkt) -> dict:
         if "duplicate" in str(exc).lower():
             raise CustomerError("This number already has an account. Please log in.", 409)
         raise
+    from . import loyalty
+    loyalty.lock_for_new_account(db, phone)               # points earned on WhatsApp wait for a WhatsApp message
     activity.log(db, "customer.registered", by="customer (app)", ref=mask_phone(phone), now=now)
     return doc
 
@@ -239,8 +241,9 @@ def owns_order(db, phone: str, order_no: str) -> bool:
 
 # ---------------------------------------------------------------- forget me, and what staff can do
 def _delete(db, phone: str) -> None:
-    from . import marketing                               # deleting the account deletes the offers consent too
+    from . import loyalty, marketing                      # deleting the account deletes the offers consent and points too
     marketing.forget(db, phone)
+    loyalty.forget(db, phone)
     db[CUSTOMERS].delete_one({"_id": phone})
     db[SESSIONS].delete_many({"phone": phone})
     db[ORDERS].update_many({"customer_account": phone}, {"$unset": {"customer_account": ""}})
