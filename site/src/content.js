@@ -43,6 +43,8 @@ export const home = {
   ],
 };
 
+// ⚠️ DUMMY CONTENT: the About page below is sample text for now (Peter, 2026-12). Replace it with the restaurant's real
+//    story, people and dates before the site is used by real customers.
 export const about = {
   title: "Charcoal, clay ovens and a city that eats late.",
   paragraphs: [
@@ -55,6 +57,32 @@ export const about = {
     { title: "Honest prices", text: "The price you see is the price you pay. The total is shown before you confirm." },
     { title: "Your data stays yours", text: "We only use your number for your orders. Offers only if you ask for them." },
   ],
+  kitchen: {
+    title: "What comes out of our kitchen",
+    items: [
+      { title: "Off the coals", text: "Tikka, seekh kebab and malai boti, marinated overnight and grilled over charcoal." },
+      { title: "Slow and sealed", text: "Biryani cooked dum-style: rice and meat sealed in the pot so every grain takes the flavour." },
+      { title: "Straight from the tandoor", text: "Naan, roghni and garlic naan slapped onto the clay walls and served hot." },
+    ],
+  },
+  journey: {
+    title: "Our story so far",
+    steps: [
+      { title: "The first tandoor", text: "It started with one clay oven, a handful of family recipes and a small takeaway counter." },
+      { title: "PECHS opens", text: "Our first proper dining room, with tables for families and late-night regulars." },
+      { title: "Gulshan-e-Iqbal opens", text: "A second branch, so more of Karachi can get its food hot." },
+      { title: "Ordering goes AI", text: "Our assistant takes orders and bookings in English and Urdu, on the website and WhatsApp." },
+    ],
+  },
+  team: {
+    title: "The people behind the fire",
+    people: [
+      { role: "Head chef", text: "Looks after every recipe and every pot of biryani that leaves the kitchen." },
+      { role: "Pitmaster", text: "Runs the coals, the skewers and the timing of every BBQ order." },
+      { role: "Front of house", text: "Welcomes you in, books your table and makes sure nobody waits too long." },
+    ],
+    note: "Names and photos coming soon.",
+  },
 };
 
 export const contact = {

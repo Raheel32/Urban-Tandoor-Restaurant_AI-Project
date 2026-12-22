@@ -76,6 +76,7 @@ def menu_sections(catalog, db, branch_id: str | None) -> list:
     """[{"category", "description", "items": [{menu_id, name, description, price_pkr, veg, status, note, can_add}]}]
     in menu order. With a branch: that branch's prices and live stock. Without one: base prices, nothing can be added."""
     stock = branch_stock(db, branch_id) if branch_id else {}
+    hide_soon = not catalog.show_coming_soon()          # staff app -> Menu: hide the dishes that can't be ordered yet
     by_category: dict = {}
     for item in catalog.items():                        # drafts are listed too ("Coming soon"), as the assistant may describe them
         offer = next((b for b in item.get("branches", []) if b["branch_id"] == branch_id), None) if branch_id else None
@@ -87,6 +88,8 @@ def menu_sections(catalog, db, branch_id: str | None) -> list:
             status = "DISABLED"
         else:
             status = "AVAILABLE"
+        if hide_soon and status == "DISABLED":
+            continue
         price = (offer or {}).get("price_pkr") or item.get("base_price_pkr")
         by_category.setdefault(item.get("category_id"), []).append({
             "menu_id": item["menu_id"], "name": item["item_name"], "description": item.get("description") or "",

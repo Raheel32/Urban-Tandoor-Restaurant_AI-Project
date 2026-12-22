@@ -32,7 +32,7 @@ uvicorn app.main:app --reload
 ```powershell
 cd "D:\urban tandoor\urban_tandoor_mongo\web"
 npm install            # once, and again whenever package.json changes. Downloads React and Vite into node_modules\
-copy .env.example .env # once: tells the app where the API is (http://127.0.0.1:8000)
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # once: tells the app where the API is (http://127.0.0.1:8000); never replaces an existing .env
 npm run dev
 ```
 Open **http://localhost:5173**. Change a file in `src\` and the page updates by itself.

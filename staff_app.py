@@ -67,6 +67,7 @@ from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
 from app import pairings as prs                         # noqa: E402
 from app import print_settings as pst                   # noqa: E402
+from app import menu_settings as mnu                     # noqa: E402
 from app import whatsapp as wa                          # noqa: E402
 from app import tickets as tkt                          # noqa: E402
 from app import live                                    # noqa: E402
@@ -86,7 +87,7 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Stock count": "inventory.count", "Reports": "reports.view", "Pairings": "reports.view",
          "Ask AI": "assistant.use",
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
-         "Deals": "store.manage", "Printing": "printing.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
+         "Deals": "store.manage", "Menu": "store.manage", "Printing": "printing.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
          "Complaints": "complaints.manage", "Leads": "leads.view",
          "Activity": "activity.view",
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
@@ -97,7 +98,7 @@ SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & de
             ("Customers", ["Live chats", "Complaints", "Chat history", "Customers", "Leads"]),
             ("Stock", ["Stock", "Purchasing", "Stock count"]),
             ("Reports", ["Reports", "Pairings", "Ask AI", "Activity"]),
-            ("Store settings", ["Delivery areas", "Opening hours", "Deals", "Printing"]),
+            ("Store settings", ["Menu", "Delivery areas", "Opening hours", "Deals", "Printing"]),
             ("Admin", ["Staff"])]
 SECTION_ICONS = {"Orders": "🧾", "Front of house": "🍽️", "Money": "💰", "Customers": "💬", "Stock": "📦",
                  "Reports": "📊", "Store settings": "⚙️", "Admin": "👥"}
@@ -105,7 +106,7 @@ VIEW_ICONS = {"Home": "🏠", "New orders": "🔔", "Kitchen": "🍳", "Kitchen 
               "Today": "📋", "Floor": "🪑", "Reservations": "📅", "Bills": "🧾", "Day Close": "🔒", "Live chats": "💬",
               "Complaints": "⚠️", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
               "Purchasing": "🚚", "Stock count": "🔢", "Reports": "📊", "Pairings": "🔗", "Ask AI": "✨",
-              "Activity": "🕘", "Delivery areas": "🗺️", "Opening hours": "🕐", "Deals": "🏷️", "Printing": "🖨️",
+              "Activity": "🕘", "Delivery areas": "🗺️", "Opening hours": "🕐", "Deals": "🏷️", "Menu": "📋", "Printing": "🖨️",
               "Staff": "👥"}
 SECTION_OF = {v: name for name, views in SECTIONS for v in views}
 START_SCREEN = os.getenv("STAFF_START_SCREEN", "Home")              # "first" = the first screen the person may open
@@ -2422,6 +2423,44 @@ def view_printing(db, branch_id, now) -> None:
               help="Saves the first three tabs. The logo has its own button.")
 
 
+# ---------------------------------------------------------------- Menu: show or hide the "Coming soon" dishes
+def menu_soon_save() -> None:
+    ss = st.session_state
+    try:
+        guard("store.manage")
+        shown = mnu.set_show_coming_soon(ss.db, ss["menu_show_soon"], by=_staff())
+        flash("success", "Coming-soon dishes are now shown to customers." if shown else
+              "Coming-soon dishes are now hidden from customers. Nothing was deleted: switch it on to show them again.")
+    except stf.StaffError as exc:
+        flash("error", str(exc))
+
+
+def view_menu(db, branch_id, now):
+    """Store settings -> Menu (docs/MENU.md). For now: the "Coming soon" dishes, shown or hidden everywhere customers look."""
+    soon = [i for i in Catalog(db).items() if mnu.is_coming_soon(i)]
+    ss = st.session_state
+    ss["menu_show_soon"] = mnu.show_coming_soon(db)
+    with st.container(border=True):
+        st.markdown("#### 🕒 Coming soon dishes")
+        st.caption("Dishes that are on the menu list but can't be ordered yet (still being set up). Choose whether "
+                   "customers see them as *Coming soon* on the website, in the app, on WhatsApp and in the AI chat.")
+        a, b = st.columns([3, 1], vertical_alignment="center")
+        a.toggle("Show “Coming soon” dishes to customers", key="menu_show_soon", on_change=menu_soon_save,
+                 help="Off = customers don't see them anywhere, and the AI doesn't offer them. Nothing is deleted.")
+        b.metric("Coming soon", len(soon))
+        st.caption("Takes up to 30 seconds to reach the website and the chat. Every change is in the Activity log.")
+    if not soon:
+        st.info("No dishes are waiting to go on sale. Every dish on the menu can be ordered.")
+        return
+    st.subheader(f"Waiting to go on sale ({len(soon)})")
+    st.dataframe([{"Dish": i.get("item_name"), "Category": i.get("category") or i.get("category_id"),
+                   "Price (PKR)": i.get("base_price_pkr"), "Status": i.get("catalog_status") or "Draft"}
+                  for i in sorted(soon, key=lambda i: (str(i.get("category") or ""), str(i.get("item_name"))))],
+                 hide_index=True, height=420)
+    st.caption("To put a dish on sale, set its catalog status to Active (data API / ingest) and switch it on for the "
+               "branch.")
+
+
 # ---------------------------------------------------------------- Pairings: "goes well with" (docs/PAIRINGS.md)
 def pairings_count_again() -> None:
     ss = st.session_state
@@ -2859,7 +2898,7 @@ VIEW_FUNCTIONS.update({"Home": view_home, "New orders": view_new, "Kitchen": vie
                        "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Pairings": view_pairings, "Ask AI": view_ask_ai, "Customers": view_customers,
-                       "Delivery areas": view_delivery, "Opening hours": view_hours, "Deals": view_deals,
+                       "Delivery areas": view_delivery, "Menu": view_menu, "Opening hours": view_hours, "Deals": view_deals,
                        "Printing": view_printing,
                        "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints,
                        "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
