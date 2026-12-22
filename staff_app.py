@@ -219,6 +219,9 @@ def do_first_admin() -> None:
 
 def do_login() -> None:
     ss = st.session_state
+    if not str(ss.get("login_user") or "").strip() or not ss.get("login_pin"):
+        flash("error", "Enter your username and PIN.")
+        return
     try:
         user = stf.login(ss.db, ss.get("login_user"), ss.get("login_pin"))
         _signed_in(user["username"])
@@ -284,10 +287,11 @@ def sign_in(db) -> dict:
         return user
     st.title("🧑‍🍳 Urban Tandoor · Staff login")
     show_flashes()
-    a, b = st.columns(2)
-    a.text_input("Username", key="login_user")
-    b.text_input("PIN", type="password", key="login_pin")
-    st.button("Log in", key="login_go", on_click=do_login, type="primary")
+    with st.form("login_form", border=False):            # a form: pressing Enter in a box also logs in
+        a, b = st.columns(2)
+        a.text_input("Username", key="login_user")
+        b.text_input("PIN", type="password", key="login_pin")
+        st.form_submit_button("Log in", on_click=do_login, type="primary")
     st.caption("Forgot your PIN or locked out? A manager with the Staff screen can set a new one.")
     st.stop()
 
@@ -443,6 +447,18 @@ def accepted_minutes(order: dict, now) -> int | None:
     return svc.minutes_since(accepted, now)
 
 
+def how_long(minutes: int | None) -> str:
+    """Minutes as people say them: 45 -> '45 min', 200 -> '3 h 20 min', 13215 -> '9 d 4 h'."""
+    if minutes is None:
+        return "? min"
+    days, hours, mins = minutes // 1440, minutes % 1440 // 60, minutes % 60
+    if days:
+        return f"{days} d {hours} h" if hours else f"{days} d"
+    if hours:
+        return f"{hours} h {mins} min" if mins else f"{hours} h"
+    return f"{mins} min"
+
+
 def _esc(text) -> str:
     import html as _html
     return _html.escape(str(text or ""))
@@ -486,7 +502,7 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
         age = svc.minutes_since(order.get("created_at"), now)
         badge = STATUS_BADGE.get(order["status"], "gray")
         st.markdown(f"**{TYPE_ICON.get(kind, '')} {no}**  \n"
-                    f":{badge}-badge[{svc.status_label(order)}] :gray-badge[⏱ {age if age is not None else '?'} min]")
+                    f":{badge}-badge[{svc.status_label(order)}] :gray-badge[⏱ {how_long(age)}]")
         who = order["customer"]["name"] + (f" · {order['customer']['phone']}" if order["customer"].get("phone") else "")
         drop = order.get("delivery") or {}
         where = {"dine_in": f"🍽️ Table {order.get('table_no')}",
@@ -527,7 +543,7 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
         if order["status"] == svc.CONFIRMED and order.get("estimated_minutes"):
             cooking = accepted_minutes(order, now)
             if cooking is not None and cooking > order["estimated_minutes"]:
-                st.error(f"Late: cooking for {cooking} min (estimate {order['estimated_minutes']} min)")
+                st.error(f"Late: cooking for {how_long(cooking)} (estimate {order['estimated_minutes']} min)")
         fee = f" + delivery PKR {order['delivery_fee_pkr']:,}" if order.get("delivery_fee_pkr") else \
             " + free delivery" if order.get("delivery_fee_pkr") == 0 and kind == "delivery" else ""
         if order.get("points"):
@@ -818,7 +834,7 @@ def view_floor(db, branch_id, now) -> None:
             seated, nxt = t["seated"], t["next_booking"]
             if seated:
                 mins = svc.minutes_since(seated.get("seated_at"), now)
-                st.caption(f"{seated['guest']['name']} · {seated['party_size']} guests · {mins} min")
+                st.caption(f"{seated['guest']['name']} · {seated['party_size']} guests · {how_long(mins)}")
                 st.button("Clear table", key=f"clear_{seated['reservation_no']}_{t['table_no']}", on_click=res_act,
                           args=(seated["reservation_no"], rsv.COMPLETED))
             elif t["open_orders"]:
@@ -2406,7 +2422,7 @@ def live_chat_panel(db, branch_id) -> None:
                 "the chat appears here.")
         return
     labels = {c["sid"]: f"{'🔴 waiting' if c['state'] == lch.WAITING else '💬 with ' + (c.get('picked_by') or 'staff')} · "
-                        f"{(c.get('customer') or {}).get('name') or 'Customer'} · {c['waiting_minutes']} min"
+                        f"{(c.get('customer') or {}).get('name') or 'Customer'} · {how_long(c['waiting_minutes'])}"
               for c in chats}
     ss = st.session_state
     if ss.get("chat_pick") not in labels:
@@ -3025,7 +3041,7 @@ def kds_tile(order: dict, now, styles: list) -> None:
     edge, fill = KDS_COLOURS[level]
     styles.append(f".st-key-{key} {{ border-left: 12px solid {edge} !important; background: {fill}; }}")
     with st.container(border=True, key=key):
-        st.markdown(f"### {TYPE_ICON.get(kind, '')} #{no[-4:]} · {cooking} min")
+        st.markdown(f"### {TYPE_ICON.get(kind, '')} #{no[-4:]} · {how_long(cooking)}")
         where = {"dine_in": f"Table {order.get('table_no')}", "delivery": "Delivery",
                  "pickup": "Pickup" + (f" · ready by {order['pickup_at'][11:16]}" if order.get("pickup_at") else "")}[kind]
         st.caption(f"{no} · {where} · {order['customer']['name'].split(' ')[0]} · estimate {estimate} min")
@@ -3039,7 +3055,7 @@ def kds_tile(order: dict, now, styles: list) -> None:
         if order.get("note"):
             st.warning(f"Note: {order['note']}")
         if level == "late":
-            st.error(f"Late by {cooking - estimate} min")
+            st.error(f"Late by {how_long(cooking - estimate)}")
         st.button("✅ Ready", key=f"{key}_ready", on_click=act, args=(no, svc.READY), type="primary")
         st.button("🖨 Ticket" + (" again" if order.get("kitchen_printed_at") else ""), key=f"{key}_print",
                   on_click=print_ticket, args=(no,))
@@ -3185,9 +3201,19 @@ def page_header(db, branch_id, branch_name, view) -> None:
     chips.append(f'<span class="ut-chip {"good" if shop["accepting"] else "bad"}">'
                  f'{"🟢 Taking orders" if shop["accepting"] else "🔴 " + shop["text"]}</span>')
     day = dys.current_day(db, branch_id)
-    chips.append(f'<span class="ut-chip good">💰 Day open since {day["opened_at"][11:16]}</span>' if day else
+    opened = datetime.fromisoformat(day["opened_at"]) if day else None
+    now = now_pkt()
+    old = bool(opened) and now - opened > timedelta(hours=24)            # nobody closed it: today's sales land on that day
+    since = "" if not opened else f"{opened:%H:%M}" if opened.date() == now.date() else f"{opened.day} {opened:%b}, {opened:%H:%M}"
+    chips.append(f'<span class="ut-chip {"bad" if old else "good"}">💰 Day open since {since}</span>' if day else
                  '<span class="ut-chip bad">💰 Day not started</span>')
     right.markdown(f'<div class="ut-chips">{"".join(chips)}</div>', unsafe_allow_html=True)
+    if old and view in ("Home", "Bills", "Day Close", "Today"):
+        st.warning(f"⚠️ This day has been open for **{how_long(int((now - opened).total_seconds() // 60))}** (since {since}). "
+                   "New payments are still counted on that old day. "
+                   + ("Count the cash and close it below, then start a new day." if view == "Day Close" else
+                      "Close it on the Day Close screen, then start a new day." if allowed("day.manage") else
+                      "Ask a manager to close it and start a new day."))
 
 
 def nav_badges(db, branch_id) -> dict:
