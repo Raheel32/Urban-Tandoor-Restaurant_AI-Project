@@ -58,7 +58,7 @@ def reindex(force: bool = False, db: Database = Depends(get_db), _: dict = Depen
     return sync_documents(db, get_embedder(), force=force)
 
 
-@router.get("/health", tags=["Admin"], summary="Is the API up and the database reachable?")
+@router.api_route("/health", methods=["GET", "HEAD"], tags=["Admin"], summary="Is the API up and the database reachable?")
 def health(db: Database = Depends(get_db)):
     db.command("ping")
     return {"status": "ok", "database": db.name,

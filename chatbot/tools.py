@@ -25,6 +25,7 @@ from app import complaints
 from app import orders as order_service
 from app import reservations as booking_service
 from app.availability import branch_availability
+from app.menu_settings import is_coming_soon
 from app.search import search_documents
 from . import booking_guard, cards, suggest
 from .cart import Cart, CartError, pkr
@@ -297,9 +298,14 @@ class ToolBox:
 
     def _resolve_item(self, ref: str) -> dict:
         item = self.catalog.get(ref) or self.catalog.best_by_name(ref)
+        if item is not None and self._hidden(item):
+            item = None                                          # staff hid the coming-soon dishes: not on the menu
         if item is None:
             raise CartError(f"Dish '{ref}' was not found. Use search_menu to find the right dish.")
         return item
+
+    def _hidden(self, item: dict) -> bool:
+        return is_coming_soon(item) and not self.catalog.show_coming_soon()
 
     def _resolve_branch(self, ref: str | None) -> list:
         if not ref:
@@ -315,7 +321,7 @@ class ToolBox:
     def tool_search_menu(self, query: str | None = None, category: str | None = None, dietary: str | None = None,
                          max_price=None, only_orderable: bool = False, limit=6) -> dict:
         limit = max(1, min(int(limit or 6), 15))
-        items = self.catalog.items()
+        items = [i for i in self.catalog.items() if not self._hidden(i)]
         by_id = {i["menu_id"]: i for i in items}
         notes: list = []
         ranked: list = []                     # (menu_id, match description)

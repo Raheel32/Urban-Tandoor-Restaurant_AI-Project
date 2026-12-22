@@ -60,7 +60,7 @@ through **FastAPI**.
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-dev.txt
-copy .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # makes .env once; never replaces yours
 ```
 Edit `.env`:
 * `MONGODB_URI` → your string with the real password. Special characters must be URL-encoded (`@` → `%40`, `#` → `%23`).

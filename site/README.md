@@ -47,7 +47,7 @@ npm run dev
 ```powershell
 cd "D:\urban tandoor\urban_tandoor_mongo\site"
 npm install              # once, and again whenever package.json changes
-copy .env.example .env   # once: where the API and the app are (the defaults are right for your PC)
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # once; never replaces an existing .env
 npm run dev
 ```
 Open **http://localhost:5174**. Change a file in `src\` and the page updates by itself.

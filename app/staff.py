@@ -69,7 +69,8 @@ PERMISSIONS = {
     # Customer app accounts (docs/APP_API.md)
     "customers.manage": "See customer app accounts, reset a customer's PIN, delete an account",
     # Delivery areas, opening hours and deals (docs/DELIVERY.md)
-    "store.manage": "Change delivery areas and fees, opening hours, close a branch for now, and deals",
+    "store.manage": "Change delivery areas and fees, opening hours, close a branch for now, deals, and the menu "
+                    "(show or hide coming-soon dishes)",
     # Talk to staff in the chat (docs/LIVE_CHAT.md)
     "chats.reply": "Answer customers who asked to talk to staff (Live chats)",
     "chats.view": "Read past customer chats (Chat history)",

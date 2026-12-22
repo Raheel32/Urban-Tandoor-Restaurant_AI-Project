@@ -9,6 +9,8 @@ import re
 import time
 from difflib import SequenceMatcher
 
+from app import menu_settings
+
 STOPWORDS = {"the", "a", "an", "of", "for", "with", "and", "please", "price", "cost", "how", "much", "is", "what",
              "tell", "me", "about", "do", "you", "have", "i", "want", "like", "to", "in", "on", "kya", "hai", "ka",
              "ki", "ke", "mein", "aap", "batao", "chahiye", "kitne", "qeemat", "recipe", "ingredients", "menu"}
@@ -76,6 +78,10 @@ class Catalog:
 
     def get(self, menu_id: str) -> dict | None:
         return next((i for i in self.items() if i["_id"] == menu_id), None)
+
+    def show_coming_soon(self) -> bool:
+        """Staff app -> Menu: are "Coming soon" dishes shown to customers? (app/menu_settings.py)"""
+        return self._cached("menu_settings", lambda: menu_settings.show_coming_soon(self.db))
 
     def branches(self) -> list:
         return self._cached("branches", lambda: list(self.db["branches"].find({}).sort("_id")))
