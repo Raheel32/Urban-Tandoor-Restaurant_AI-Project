@@ -37,7 +37,7 @@ These are two different checks, and beginners often mix them up:
 In this project a **role** is just a named list of **permissions**:
 
 ```
-cashier = [orders.view, orders.handover, bills.manage, day.manage]
+cashier = [orders.view, orders.handover, bills.manage, day.start]
 ```
 
 The code never asks "is this person a cashier?". It asks "does this person have `bills.manage`?". That is why an admin
@@ -108,7 +108,8 @@ payment. Nothing in the app can edit or delete log lines.
 | `bills.manage`: make bills, take payments | ✓ | ✓ | ✓ | | ✓ | |
 | `discounts.approve` | ✓ | ✓ | | | | |
 | `voids.approve` | ✓ | ✓ | | | | |
-| `day.manage`: Start Day, cash in, Close Day | ✓ | ✓ | ✓ | | | |
+| `day.start`: Start Day | ✓ | ✓ | ✓ | | | |
+| `day.manage`: Day Close (totals, cash in, count, close) | ✓ | ✓ | | | | |
 | `cash_out.approve` | ✓ | ✓ | | | | |
 | `reports.view` | ✓ | ✓ | | | | |
 | `activity.view` | ✓ | ✓ | | | | |

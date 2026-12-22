@@ -50,7 +50,7 @@ PERMISSIONS = {
     "bills.manage": "Make bills and take payments",
     "discounts.approve": "Approve discounts",
     "voids.approve": "Approve voiding a bill (and its refunds)",
-    "day.manage": "Start Day, cash in, count the drawer and Close Day",
+    "day.manage": "Day Close: totals, cash in, count the drawer and Close Day (can also start the day)",
     "cash_out.approve": "Approve taking cash out of the drawer",
     "reports.view": "See reports",
     "activity.view": "See the activity log",
@@ -77,6 +77,7 @@ PERMISSIONS = {
     # Complaints (docs/COMPLAINTS.md). A credit on the next order also needs discounts.approve.
     "complaints.manage": "See customer complaints, add notes and resolve them",
     "printing.manage": "Change the printer settings: paper, copies, auto-print, bill text and logo, kitchen stations",
+    "day.start": "Start Day: count the opening cash (without day.manage: the other screens open after that)",
     "riders.manage": "Add riders, change their PIN and branches, switch them off",      # docs/RIDERS.md
     "ratings.view": "See customers' ratings and comments (Ratings screen)",          # docs/RATINGS.md
     # Marketing consent (docs/MARKETING.md)
@@ -91,7 +92,7 @@ PHASE4_PERMISSIONS = tuple(ALL[:ALL.index("staff.manage") + 1])
 ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
     "manager": ("Manager", tuple(p for p in ALL if p != "staff.manage")),
-    "cashier": ("Cashier", ("orders.view", "orders.handover", "bills.manage", "day.manage", "chats.reply",
+    "cashier": ("Cashier", ("orders.view", "orders.handover", "bills.manage", "day.start", "chats.reply",
                             "complaints.manage")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),
     "waiter": ("Waiter", ("orders.view", "orders.accept", "orders.handover", "floor.manage", "bills.manage")),
@@ -156,6 +157,8 @@ def ensure_roles(db) -> None:
         if new:
             given = [p for p in new if p in perms]
             db[ROLES].update_one({"_id": role}, {"$addToSet": {"permissions": {"$each": given}, "known": {"$each": new}}})
+            if role == "cashier" and "day.start" in new:      # once, at this upgrade: Day Close is for managers now
+                db[ROLES].update_one({"_id": role}, {"$pull": {"permissions": "day.manage"}})
 
 
 def list_roles(db) -> list:

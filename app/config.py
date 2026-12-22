@@ -80,6 +80,8 @@ LIVE_CHAT_IDLE_MINUTES = float(os.getenv("LIVE_CHAT_IDLE_MINUTES", "10"))   # no
 COMPLAINT_DAYS = int(os.getenv("COMPLAINT_DAYS", "7"))                       # how long after an order a complaint can be made
 COMPLAINT_CREDIT_DAYS = int(os.getenv("COMPLAINT_CREDIT_DAYS", "30"))        # a credit on the next order is valid this long
 COMPLAINT_MAX_CREDIT_PKR = float(os.getenv("COMPLAINT_MAX_CREDIT_PKR", "2000"))  # the largest credit a manager can give
+# start the day first (docs/BILLING.md): orders can only be accepted, and cashiers can only work, once the day is started
+REQUIRE_OPEN_DAY = os.getenv("REQUIRE_OPEN_DAY", "true").lower() in ("1", "true", "yes")
 # riders (docs/RIDERS.md)
 RIDER_SESSION_HOURS = int(os.getenv("RIDER_SESSION_HOURS", "16"))            # a rider's login lasts one long shift
 CUSTOMER_APP_URL = os.getenv("CUSTOMER_APP_URL", "https://urban-tandoor-app.vercel.app").strip().rstrip("/")   # rider link shown to staff

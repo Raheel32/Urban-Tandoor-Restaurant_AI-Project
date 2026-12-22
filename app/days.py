@@ -56,6 +56,11 @@ def current_day(db, branch_id: str) -> dict | None:
     return public(day) if day else None
 
 
+def ready_for_orders(db, branch_id: str) -> bool:
+    """May orders be accepted? Not before Start Day (REQUIRE_OPEN_DAY in .env)."""
+    return not config.REQUIRE_OPEN_DAY or current_day(db, branch_id) is not None
+
+
 def require_open_day(db, branch_id: str) -> dict:
     day = current_day(db, branch_id)
     if day is None:

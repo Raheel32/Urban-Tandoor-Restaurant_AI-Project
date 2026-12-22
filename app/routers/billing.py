@@ -203,7 +203,7 @@ def void(bill_no: str, body: VoidIn, db: Database = Depends(get_db), user: dict 
 
 # ------------------------------------------------------------------ days
 @days_router.post("/start", status_code=201, summary="Start Day: count the opening cash (one open day per branch)")
-def start(body: StartIn, db: Database = Depends(get_db), user: dict = Depends(need("day.manage"))):
+def start(body: StartIn, db: Database = Depends(get_db), user: dict = Depends(need_any("day.start", "day.manage"))):
     check_branch(user, branch_id_of(db, body.branch))
     try:
         return day_svc.start_day(db, branch=body.branch, opening_float=body.opening_float, by=actor(user, body.by))

@@ -117,6 +117,21 @@ to bank   = counted − cash left for the next day
 
 ---------------------------------------------------------------------------------------------------
 
+### Start the day first
+
+| Who | Before Start Day | After Start Day |
+|---|---|---|
+| **Cashier** | one screen: Start Day | all their screens, but **not** Day Close |
+| **Manager, admin** | every screen, but orders cannot be accepted | everything, including Day Close |
+| **Waiter** | their screens, but orders cannot be accepted | everything as usual |
+| **Customer** | can order; the order waits in New orders | as usual |
+
+- Each branch has its own day. When a manager closes the day, the cashier is back to Start Day.
+- Cash in, cash out, the drawer count and Close Day are for managers and admins (`day.manage`). Cashiers have `day.start`.
+  An admin can give a role `day.manage` again in Staff -> Roles and permissions; that role is then not held up either.
+- With `ORDER_AUTO_ACCEPT` on, orders also wait until the day is started.
+- `REQUIRE_OPEN_DAY=false` in `.env` lets orders be accepted, and cashiers work, without Start Day.
+
 ## 5. API
 
 | Method and path | What it does |
