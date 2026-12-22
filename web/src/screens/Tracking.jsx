@@ -92,6 +92,12 @@ export default function Tracking() {
               </ol>
             )}
 
+            {order.rider && (
+              <div className="box rider-line">
+                <div style={{ flex: 1 }}><span className="muted">Aap ka rider</span><br /><strong>{order.rider.name}</strong></div>
+                <a className="btn small" href={`tel:${order.rider.phone.replace(/[^\d+]/g, "")}`}><Phone />Call karein</a>
+              </div>
+            )}
             {order.rating && <RatingForm order={order} onSaved={setOrder} />}
 
             <section className="box" style={{ fontSize: 14 }}>

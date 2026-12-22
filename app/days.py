@@ -173,6 +173,12 @@ def open_bills(db, branch_id: str) -> dict:
             "partly_paid": [b["_id"] for b in found if b["status"] == "PARTIALLY_PAID"]}
 
 
+def _rider_cash(db, branch_id: str) -> list:
+    """Cash riders have collected but not handed in: it is NOT in the drawer (docs/RIDERS.md)."""
+    from . import riders
+    return [{"name": r["name"], "cash": r["cash"], "orders": len(r["orders"])} for r in riders.outstanding(db, branch_id) if r["cash"]]
+
+
 # ------------------------------------------------------------------ close
 def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, by: str = "staff", now_fn=now_pkt) -> dict:
     """Close with the cash that was COUNTED. The expected amount is worked out here, on the server."""
@@ -202,7 +208,7 @@ def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, b
     update = {"status": CLOSED, "closed_at": iso(now), "closed_by": " ".join(str(by).split())[:60] or "staff",
               "counted_cash": out(counted), "expected_cash": totals["expected_cash"], "over_short": out(over_short),
               "float_left": out(keep), "to_bank": out(counted - keep), "note": text, "totals": totals,
-              "unpaid_bills_at_close": waiting["unpaid"], "updated_at": iso(now)}
+              "unpaid_bills_at_close": waiting["unpaid"], "rider_cash_at_close": _rider_cash(db, branch_id), "updated_at": iso(now)}
     result = db[DAYS].update_one({"_id": day["day_no"], "status": OPEN}, {"$set": update})
     if result.modified_count != 1:
         raise DayError("The day was just closed by someone else. Refresh.", 409)

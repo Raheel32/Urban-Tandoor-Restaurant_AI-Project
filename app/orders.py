@@ -501,8 +501,9 @@ def needs_call(order: dict) -> bool:
 
 # ------------------------------------------------------------------ changing the status
 def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reason: str | None = None,
-                  phone_confirmed: bool = False, now_fn=now_pkt) -> dict:
-    """phone_confirmed: the person accepting a 📞 order says they called the customer (required to accept one)."""
+                  phone_confirmed: bool = False, rider_took: str | None = None, now_fn=now_pkt) -> dict:
+    """phone_confirmed: the person accepting a 📞 order says they called the customer (required to accept one).
+    rider_took: "cash" / "card" the rider was paid at the door (app/riders.py; empty = what the customer chose)."""
     order = db[ORDERS].find_one({"_id": order_no})
     if order is None:
         raise OrderError(f"Order {order_no} was not found.", 404)
@@ -537,6 +538,11 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
     if new_status == COMPLETED:
         to_set["stock_state"] = "consumed"
         to_set["completed_at"] = iso(now)                  # "how was your food?" is asked some time after this
+        if order.get("rider"):                             # the money the rider now holds, saved together with the status
+            from . import riders
+            held = riders.collected(db, order, rider_took, now)
+            if held:
+                to_set["rider_cash"] = held
     entry = {"status": new_status, "at": iso(now), "by": " ".join(str(by or "staff").split())[:60]}
     if reason:
         entry["note"] = reason
@@ -634,6 +640,9 @@ def customer_view(order: dict) -> dict:
         for key, label in (("landmark", "landmark"), ("instructions", "delivery_instructions")):
             if order["delivery"].get(key):
                 view[label] = order["delivery"][key]
+    if order.get("rider") and order["status"] == OUT_FOR_DELIVERY:      # only while the food is on its way
+        from .riders import local_phone
+        view["rider"] = {"name": order["rider"]["name"], "phone": local_phone(order["rider"]["phone"])}
     if order.get("pickup_at"):
         view["pickup_time"] = order["pickup_at"][11:16]
     if order["status"] not in (REJECTED, CANCELLED) and needs_transfer(order):

@@ -106,6 +106,11 @@ def ensure_service_setup(db) -> None:
     db["complaints"].create_index([("order_no", 1), ("created_at", -1)])      # app/complaints.py
     db["complaints"].create_index([("branch_id", 1), ("status", 1)])
     db["customer_credits"].create_index([("phone", 1), ("status", 1)])
+    db["rider_sessions"].create_index("expires_at", expireAfterSeconds=0)       # app/riders.py
+    db["riders"].create_index("name_key", unique=True)
+    db["orders"].create_index([("rider.phone", 1), ("status", 1)], sparse=True)
+    db["orders"].create_index([("rider_cash.status", 1)], sparse=True)
+    db["rider_handins"].create_index([("branch_id", 1), ("at", -1)])
     db["ratings"].create_index([("branch_id", 1), ("created_at", -1)])          # app/ratings.py
     db["ratings"].create_index([("created_at", -1)])
     db["orders"].create_index([("completed_at", 1)], sparse=True)

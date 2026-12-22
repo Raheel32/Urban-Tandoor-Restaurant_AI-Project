@@ -77,6 +77,7 @@ PERMISSIONS = {
     # Complaints (docs/COMPLAINTS.md). A credit on the next order also needs discounts.approve.
     "complaints.manage": "See customer complaints, add notes and resolve them",
     "printing.manage": "Change the printer settings: paper, copies, auto-print, bill text and logo, kitchen stations",
+    "riders.manage": "Add riders, change their PIN and branches, switch them off",      # docs/RIDERS.md
     "ratings.view": "See customers' ratings and comments (Ratings screen)",          # docs/RATINGS.md
     # Marketing consent (docs/MARKETING.md)
     "leads.view": "See which customers agreed to receive offers (Leads; numbers are masked)",
