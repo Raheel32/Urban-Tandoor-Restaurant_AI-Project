@@ -105,7 +105,7 @@ SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & de
 SECTION_ICONS = {"Orders": "🧾", "Front of house": "🍽️", "Money": "💰", "Customers": "💬", "Stock": "📦",
                  "Reports": "📊", "Store settings": "⚙️", "Admin": "👥"}
 VIEW_ICONS = {"Home": "🏠", "New orders": "🔔", "Kitchen": "🍳", "Kitchen display": "📺", "Pickup & delivery": "🛵", "Riders": "🏍️",
-              "Today": "📋", "Floor": "🪑", "Reservations": "📅", "Bills": "🧾", "Day Close": "🔒", "Live chats": "💬",
+              "Today": "📋", "Floor": "🪑", "Reservations": "📅", "Bills": "🧾", "Day Close": "🔒", "Start Day": "💰", "Live chats": "💬",
               "Complaints": "⚠️", "Ratings": "⭐", "Chat history": "🗂️", "Customers": "👤", "Leads": "📣", "Stock": "📦",
               "Purchasing": "🚚", "Stock count": "🔢", "Reports": "📊", "Pairings": "🔗", "Ask AI": "✨",
               "Activity": "🕘", "Delivery areas": "🗺️", "Opening hours": "🕐", "Deals": "🏷️", "Menu": "📋", "Printing": "🖨️",
@@ -298,9 +298,17 @@ def allowed(permission: str) -> bool:
     return permission in ss.get("my_perms", ()) and stf.can_use_branch(ss.get("me"), ss.get("branch_id"))
 
 
+def starts_day_first(db, me, branch_id) -> bool:
+    """A cashier before Start Day: they may start the day, and nothing else yet. (People with Day Close are not held up.)"""
+    return (stf.can(db, me, "day.start", branch_id) and not stf.can(db, me, "day.manage", branch_id)
+            and not dys.ready_for_orders(db, branch_id))
+
+
 def guard(permission: str) -> None:
     """Checked again inside every button callback: hiding a button is not security, this is."""
     ss = st.session_state
+    if permission != "day.start" and starts_day_first(ss.db, ss.get("me"), ss.get("branch_id")):
+        raise stf.StaffError("Start the day first.")
     stf.require(ss.db, ss.get("me"), permission, ss.get("branch_id"))
 
 
@@ -536,7 +544,9 @@ def order_card(order: dict, now, buttons: list, cancel: bool = False, reject: bo
             leaving = status == (svc.OUT_FOR_DELIVERY if kind == "delivery" else svc.COMPLETED) and order["status"] == svc.READY
             col.button(label, key=f"{no}_{status}", on_click=act, args=(no, status), type="primary",
                        use_container_width=True,
-                       disabled=(calling and status == svc.CONFIRMED and not st.session_state.get(f"{no}_called"))
+                       disabled=(order["status"] == svc.PENDING and status == svc.CONFIRMED
+                                 and not dys.ready_for_orders(st.session_state.db, order["branch_id"]))
+                       or (calling and status == svc.CONFIRMED and not st.session_state.get(f"{no}_called"))
                        or (paying_online and leaving))
         rest = cols[len(buttons):]
         for col, what in zip(rest, extra):
@@ -564,6 +574,12 @@ def card_grid(orders: list, per_row: int, draw) -> None:
 
 # ---------------------------------------------------------------- views
 def view_new(db, branch_id, now) -> None:
+    if not dys.ready_for_orders(db, branch_id):
+        st.warning("💰 **The day has not been started.** Orders wait here and can be accepted after Start Day.")
+        if allowed("day.manage"):
+            st.button("Go to Start Day", key="new_start_day", on_click=go_to, args=("Day Close",), type="primary")
+        else:
+            st.caption("Ask the cashier or a manager to start the day.")
     pending = svc.list_orders(db, branch_id=branch_id, statuses=[svc.PENDING], oldest_first=True)
     if not pending:
         st.info("No new orders. New orders from the chat, the app and WhatsApp appear here, oldest first.")
@@ -1100,7 +1116,7 @@ def view_bills(db, branch_id, now) -> None:
 def day_start(branch_id: str) -> None:
     ss = st.session_state
     try:
-        guard("day.manage")
+        guard("day.start" if stf.can(ss.db, ss.get("me"), "day.start", ss.get("branch_id")) else "day.manage")
         d = dys.start_day(ss.db, branch=branch_id, opening_float=ss.get("day_float", 0), by=_staff())
         flash("success", f"Day {d['day_no']} started with PKR {d['opening_float']:,} in the drawer.")
     except (dys.DayError, stf.StaffError) as exc:
@@ -1137,13 +1153,26 @@ def day_close(branch_id: str, day_no: str) -> None:
         flash("error", str(exc))
 
 
+def start_day_form(branch_id: str) -> None:
+    st.number_input("Opening cash in the drawer (PKR)", min_value=0.0, value=float(config.DEFAULT_FLOAT_PKR), step=500.0,
+                    key="day_float")
+    st.button("Start Day", key="day_start", on_click=day_start, args=(branch_id,), type="primary")
+
+
+def view_start_day(db, branch_id, now) -> None:
+    """The only screen a cashier has before the day is started."""
+    if dys.current_day(db, branch_id):                     # somebody else started it meanwhile
+        st.rerun()
+    st.info("Count the cash in the drawer and start the day. Your other screens open after that.")
+    start_day_form(branch_id)
+
+
 def view_day(db, branch_id, now) -> None:
     day = dys.current_day(db, branch_id)
     if day is None:
-        st.info("The day has not been started. Count the cash in the drawer and start the day; payments need an open day.")
-        st.number_input("Opening cash in the drawer (PKR)", min_value=0.0, value=float(config.DEFAULT_FLOAT_PKR), step=500.0,
-                        key="day_float")
-        st.button("Start Day", key="day_start", on_click=day_start, args=(branch_id,), type="primary")
+        st.info("The day has not been started. Count the cash in the drawer and start the day; accepting orders and taking "
+                "payments need an open day.")
+        start_day_form(branch_id)
     else:
         no = day["day_no"]
         st.markdown(f"**{no}** · opened {day['opened_at'][11:16]} on {day['business_date']} by {day['opened_by']} · "
@@ -3130,14 +3159,14 @@ def _perms(perm) -> tuple:
 
 VIEW_FUNCTIONS.update({"Home": view_home, "New orders": view_new, "Kitchen": view_kitchen, "Kitchen display": view_kds,
                        "Pickup & delivery": view_handover, "Riders": view_riders, "Floor": view_floor,
-                       "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Today": view_today,
+                       "Reservations": view_reservations, "Bills": view_bills, "Day Close": view_day, "Start Day": view_start_day, "Today": view_today,
                        "Stock": view_stock, "Purchasing": view_purchasing, "Stock count": view_count,
                        "Reports": view_reports, "Pairings": view_pairings, "Ask AI": view_ask_ai, "Customers": view_customers,
                        "Delivery areas": view_delivery, "Menu": view_menu, "Opening hours": view_hours, "Deals": view_deals,
                        "Printing": view_printing,
                        "Live chats": view_live_chats, "Chat history": view_chat_history, "Complaints": view_complaints, "Ratings": view_ratings,
                        "Leads": view_leads, "Activity": view_activity, "Staff": view_staff})
-LIVE_VIEWS = ("Home", "New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
+LIVE_VIEWS = ("Home", "Start Day", "New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Floor", "Reservations", "Bills", "Today")   # worth auto-refreshing
 
 
 # ---------------------------------------------------------------- page
@@ -3156,18 +3185,24 @@ with st.sidebar:
     if not my_views:
         st.warning("Your role has no screens yet. Ask an admin.")
         st.stop()
+    waiting = starts_day_first(db, me, names[branch_name])     # a cashier before Start Day: only that one screen
+    if waiting:
+        my_views = ["Start Day"]
     st.session_state["my_views"] = my_views
     if TABLET and not st.session_state.get("_tablet_view") and "Kitchen display" in my_views:
         st.session_state["view"] = "Kitchen display"            # ?screen=kitchen opens the tablet screen first
         st.session_state["_tablet_view"] = True
-    if st.session_state.get("view") not in my_views + ["Home"]:
-        st.session_state["view"] = "Home" if START_SCREEN == "Home" else (
+    if st.session_state.get("view") not in my_views + ([] if waiting else ["Home"]):
+        st.session_state["view"] = "Home" if START_SCREEN == "Home" and not waiting else (
             START_SCREEN if START_SCREEN in my_views else my_views[0])
     view = st.session_state["view"]
-    nav_menu(db, names[branch_name], my_views, view)
+    if waiting:
+        st.caption("💰 Start the day to open your screens.")
+    else:
+        nav_menu(db, names[branch_name], my_views, view)
     st.divider()
     auto = st.toggle("Refresh automatically", value=REFRESH_SECONDS > 0, disabled=REFRESH_SECONDS <= 0, key="auto")
-    if view != "Kitchen display":
+    if view != "Kitchen display" and not waiting:
         run_alerts(db, names[branch_name])
     st.caption("New chat orders wait in **New orders** for Accept." if not config.ORDER_AUTO_ACCEPT else
                "ORDER_AUTO_ACCEPT is on: chat orders go straight to the kitchen.")

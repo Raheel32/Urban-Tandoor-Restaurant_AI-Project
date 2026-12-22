@@ -431,7 +431,7 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     now = now_fn()
     history = [{"status": PENDING, "at": iso(now), "by": by, "note": f"placed via {source}"}]
     status = PENDING
-    if config.ORDER_AUTO_ACCEPT and not call:               # a 📞 order always waits for a person
+    if config.ORDER_AUTO_ACCEPT and not call and _day_ready(db, draft["branch_id"]):   # a 📞 order always waits for a person
         status = CONFIRMED
         history.append({"status": CONFIRMED, "at": iso(now), "by": "system", "note": "accepted automatically (ORDER_AUTO_ACCEPT)"})
     doc = {**draft, "status": status, "status_history": history, "reserved_stock": reserved, "stock_state": "reserved",
@@ -466,6 +466,11 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
                  detail=f"{ORDER_TYPE_LABELS.get(doc['order_type'], doc['order_type'])} via {source}, PKR {doc['total_pkr']:,}"
                  + (f"; call to confirm: {', '.join(call)}" if call else ""))
     return public(doc)
+
+
+def _day_ready(db, branch_id: str) -> bool:
+    from . import days                                   # here, not at the top: days uses modules that use orders
+    return days.ready_for_orders(db, branch_id)
 
 
 def needs_transfer(order: dict) -> bool:
@@ -523,6 +528,8 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
                                   or (kind != "delivery" and new_status == COMPLETED)):
         raise OrderError("This order is paid by online transfer: check that the money arrived and press 'Transfer "
                          "received' before the food leaves.", 409)
+    if current == PENDING and new_status == CONFIRMED and not _day_ready(db, order["branch_id"]):
+        raise OrderError("Start the day first: orders can be accepted once the opening cash is counted (Start Day).", 409)
     calling = new_status == CONFIRMED and needs_call(order)
     if calling and not phone_confirmed:
         raise OrderError(f"Call the customer first ({', '.join(order['call_to_confirm']['reasons'])}). When they confirm, "
