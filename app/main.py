@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from pymongo.errors import PyMongoError
 
-from . import config
+from . import config, whatsapp
 from .db import close_client, get_db
 from .indexes import ensure_indexes
 from .routers.crud import all_crud_routers
@@ -66,6 +66,15 @@ def _setup_database(get) -> None:
         log.warning("Could not ensure indexes at startup: %s", exc)
 
 
+def _every_minute(get, stop: threading.Event) -> None:
+    """While the API runs: "How was your food?" on WhatsApp, 30 minutes after an order is completed (docs/RATINGS.md)."""
+    while not stop.wait(60):
+        try:
+            whatsapp.ask_ratings(get())
+        except Exception as exc:              # e.g. the database is away for a moment: try again next minute
+            log.warning("Rating questions could not be sent: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """The database setup runs in the background. Hosts like Render give up when the port does not open quickly, and a
@@ -76,7 +85,11 @@ async def lifespan(app: FastAPI):
     setup.join(STARTUP_WAIT_SECONDS)          # usually done in a second or two; otherwise it carries on in the background
     if setup.is_alive():
         log.warning("Database setup is still running; the API starts now and the setup finishes in the background")
+    stop = threading.Event()
+    if whatsapp.enabled() and config.RATINGS_ENABLED:
+        threading.Thread(target=_every_minute, args=(get, stop), name="rating-questions", daemon=True).start()
     yield
+    stop.set()
     close_client()
 
 

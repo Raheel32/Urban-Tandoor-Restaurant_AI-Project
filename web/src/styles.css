@@ -335,3 +335,22 @@ a { color: var(--red); }
 [data-urdu] { font-family: "Noto Nastaliq Urdu", var(--ui); line-height: 2.1; text-align: right; }
 [data-urdu] .who { font-family: var(--ui); line-height: 1.4; }
 #msg:dir(rtl) { font-family: "Noto Nastaliq Urdu", var(--ui); }
+
+/* ---------------------------------------------------------------- ratings (components/Rating.jsx) */
+.rating-form { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; background: var(--bg); display: grid; gap: 10px; width: 100%; }
+.rating-title { font-size: 17px; }
+.stars { border: 0; margin: 0; padding: 0; min-width: 0; }
+.stars legend { padding: 0; font-weight: 700; font-size: 14px; }
+.stars-row { display: flex; align-items: center; gap: 2px; }
+.stars label { position: relative; width: 44px; height: 44px; display: grid; place-items: center; font-size: 32px; line-height: 1; color: #d9cfc6; cursor: pointer; }
+.stars label.on { color: var(--saffron); }
+.stars input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.stars label:focus-within { outline: 3px solid var(--red); outline-offset: -3px; border-radius: 10px; }
+.stars-word { margin-left: 8px; color: var(--muted); font-size: 14px; }
+.stars.small { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stars.small legend { float: left; flex: 1; font-weight: 500; }
+.stars.small label { width: 34px; height: 40px; font-size: 24px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.link-btn { justify-self: start; background: none; border: 0; padding: 8px 0; color: var(--red); font-weight: 700; text-align: left; }
+.dish-stars { color: #8a5a00; font-size: 13px; font-weight: 700; }
+.dish-stars span { color: var(--muted); font-weight: 500; }

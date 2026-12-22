@@ -1,5 +1,6 @@
 // The picture menu: search, category pills, a 2-column grid with Add / - n +. Prices and stock are the branch's own.
 import { useEffect, useMemo, useState } from "react";
+import { DishStars } from "../components/Rating.jsx";
 import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { AddOrStep, CartBar, Thumb, TitleBar } from "../components/ui.jsx";
@@ -86,6 +87,7 @@ export default function Menu() {
               <Thumb src={item.image} alt={item.name} className="photo" />
               <div className="body">
                 <div className="dish-name">{item.name}</div>
+                <DishStars rating={item.rating} />
                 {item.note && <div className="muted" style={{ fontSize: 12 }}>{item.note}</div>}
                 <div className="price-row">
                   <span className="price">{rs(item.price_pkr)}</span>

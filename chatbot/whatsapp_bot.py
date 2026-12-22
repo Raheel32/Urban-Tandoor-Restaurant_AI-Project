@@ -18,7 +18,8 @@ Who is the customer? WhatsApp has already checked the phone number, so the numbe
 Every WhatsApp number has its own saved chat (whatsapp_chats -> chat_sessions), started again when it expires.
 
 Ids of buttons and list rows say what to do: "branch|UTG-KHI-001", "add|MENU028", "dish|MENU001", "cat|Biryani|0",
-"menu|0", "send|Haan, place karo", "checkout", "track|ORD-2026-00012", "deal|DEAL03", "dismiss", "voice|yes".
+"menu|0", "send|Haan, place karo", "checkout", "track|ORD-2026-00012", "deal|DEAL03", "dismiss", "voice|yes",
+"rate|ORD-2026-00012|food|5", "ratedish|ORD-2026-00012", "ratedone|ORD-2026-00012" (docs/RATINGS.md).
 They only ever do what the customer could also type, so a made-up id can do no harm.
 """
 import logging
@@ -27,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 
 from pymongo.errors import DuplicateKeyError
 
-from app import config, customers
+from app import config, customers, ratings
 from app import orders as order_service
 from app import whatsapp as wa
 from app.common import iso
@@ -39,6 +40,8 @@ from .webchat import ChatError, ChatService
 log = logging.getLogger(__name__)
 
 VOICE_KEEP_MINUTES = 15
+RATING_KEEP_MINUTES = 30            # a typed "5", or what went wrong, belongs to the rating question for this long
+RATING_DISHES_MAX = 8
 WA_VOICE_KB_PER_SECOND = 4          # WhatsApp voice notes are about 2-3 KB a second; 4 gives room
 HELP_TEXT = ("Main abhi text aur voice notes samajh sakta hoon 🙂 Apna sawal ya order likh dein, ya mic dabaa kar bol dein.")
 
@@ -71,7 +74,8 @@ class WhatsAppBot:
             sid = self.chat_for(number, account)
             if msg["type"] == "text":
                 self.db[wa.CHATS].update_one({"_id": number}, {"$unset": {"pending_voice": ""}})
-                self.say(number, sid, account, msg["text"])
+                if not self.rating_text(number, account, msg["text"]):
+                    self.say(number, sid, account, msg["text"])
             elif msg["type"] == "choice":
                 self.choice(number, sid, account, msg["choice"] or "", msg.get("text") or "")
             elif msg["type"] == "audio":
@@ -141,6 +145,10 @@ class WhatsAppBot:
     # ------------------------------------------------------------------ a button or list row was tapped
     def choice(self, number: str, sid: str, account, cid: str, title: str) -> None:
         action, _, value = cid.partition("|")
+        if action in ("rate", "ratedish", "ratedone"):
+            return self.rating_tap(number, account, action, value)
+        if action != "voice":
+            self._rating_wait(number, None)                # they moved on: the next typed words are not about the rating
         if action == "send":
             return self.say(number, sid, account, value or title)
         if action == "branch":
@@ -223,6 +231,97 @@ class WhatsAppBot:
                           for s in view["steps"])
         self.send_text(number, f"🧾 *{view['order_no']}*\n{view.get('status_text') or ''}\n\n{steps}".strip())
 
+    # ------------------------------------------------------------------ "how was your food?" (docs/RATINGS.md)
+    # food -> service -> (1-2 stars: what went wrong?) or (would you like to rate each dish?) -> thanks
+    # Every step is saved at once, so a customer who stops half way has still told us something.
+    def _rating_wait(self, number: str, order_no: str | None, step: str = "") -> None:
+        """Remember what the next typed words answer ("food", "service", "comment"), or forget it (order_no None)."""
+        change = {"$set": {"rating_wait": {"order_no": order_no, "step": step, "at": iso(self.now_fn())}}} if order_no \
+            else {"$unset": {"rating_wait": ""}}
+        self.db[wa.CHATS].update_one({"_id": number}, change)
+
+    def _rating_order(self, number: str, account, order_no: str) -> dict:
+        """Only an order that was placed from this WhatsApp number (or its account)."""
+        order = self.db[order_service.ORDERS].find_one({"_id": str(order_no or "").upper()})
+        if order is None or not (order.get("whatsapp_to") == number
+                                 or (account and order.get("customer_account") == account["_id"])):
+            raise ChatError("Yeh order is number se nahi hua tha.", 404)
+        return order_service.public(order)
+
+    def rating_tap(self, number: str, account, action: str, value: str) -> None:
+        parts = value.split("|")
+        order = self._rating_order(number, account, parts[0])
+        if action == "ratedone":
+            self._rating_wait(number, None)
+            return self.send_text(number, "Shukriya! 🙏 Phir milte hain.")
+        if action == "ratedish":
+            return self.rate_next_dish(number, order)
+        if len(parts) != 3 or not parts[2].isdigit():
+            raise ChatError("Yeh rating samajh nahi aayi. Dobara tap karein.")
+        self.save_stars(number, order, parts[1], int(parts[2]))
+
+    def rating_text(self, number: str, account, text: str) -> bool:
+        """True when the typed words answered a rating question: a number of stars, or what went wrong."""
+        wait = (wa.chat_doc(self.db, number) or {}).get("rating_wait")
+        if not wait or not (text or "").strip():
+            return False
+        self._rating_wait(number, None)
+        if self.now_fn() - datetime.fromisoformat(wait["at"]) > timedelta(minutes=RATING_KEEP_MINUTES):
+            return False
+        order = self._rating_order(number, account, wait["order_no"])
+        if wait["step"] == "comment":
+            self._save_rating(order, comment=text)
+            self.send_text(number, "Shukriya, aap ki baat team tak pohanch gayi hai. Hum isay dekh kar aap ko jawab denge 🙏")
+            return True
+        typed = text.strip().replace("\ufe0f", "")
+        found = re.fullmatch(r"([1-5])\s*(?:/\s*5|stars?|⭐)?", typed, re.I)
+        stars = len(typed) if re.fullmatch("⭐{1,5}", typed) else int(found[1]) if found else None
+        if stars is None:
+            return False                                  # something else ("ek biryani aur"): the normal chat answers
+        self.save_stars(number, order, wait["step"], stars)
+        return True
+
+    def _save_rating(self, order: dict, **what) -> dict:
+        try:
+            return ratings.save(self.db, order=order, source="whatsapp", now_fn=self.now_fn, **what)
+        except ratings.RatingError as exc:
+            raise ChatError("Is order ki rating ka waqt guzar gaya hai." if exc.status == 409 else str(exc), exc.status)
+
+    def save_stars(self, number: str, order: dict, what: str, stars: int) -> None:
+        no = order["order_no"]
+        if what not in ("food", "service"):
+            self._save_rating(order, dishes={what: stars})
+            return self.rate_next_dish(number, order)
+        r = self._save_rating(order, **{what: stars})
+        if what == "food" and not r.get("service"):
+            self._rating_wait(number, no, "service")
+            word = "Delivery" if order["order_type"] == "delivery" else "Service"
+            return wa.send_list(number, f"Khana: {'⭐' * stars}\nAur {word.lower()} kaisi rahi?", "⭐ Rate karein",
+                                wa.star_rows(no, "service"), word, self.c)
+        if r["low"] and not r.get("comment"):
+            return self.ask_what_went_wrong(number, no)
+        wa.send_buttons(number, "Shukriya! 🙏 Har dish ko alag rate karna chahenge?",
+                        [{"id": f"ratedish|{no}", "title": "🍛 Dishes rate karein"},
+                         {"id": f"ratedone|{no}", "title": "Bas, shukriya"}], self.c)
+
+    def ask_what_went_wrong(self, number: str, no: str) -> None:
+        self._rating_wait(number, no, "comment")
+        wa.send_buttons(number, "Maazrat ke aap ka tajurba achha nahi raha 😔 Team ko bata diya hai. Kya masla hua? "
+                                "Yahin likh dein.", [{"id": f"ratedone|{no}", "title": "Rehne dein"}], self.c)
+
+    def rate_next_dish(self, number: str, order: dict) -> None:
+        no = order["order_no"]
+        r = ratings.get(self.db, no) or {}
+        done = {d["menu_id"] for d in r.get("dishes") or []}
+        left = [d for d in ratings.rateable(order)[:RATING_DISHES_MAX] if d["menu_id"] not in done]
+        if left:
+            return wa.send_list(number, f"*{left[0]['name']}* kaisa laga?", "⭐ Rate karein",
+                                wa.star_rows(no, left[0]["menu_id"]), left[0]["name"], self.c)
+        if r.get("low") and not r.get("comment"):
+            return self.ask_what_went_wrong(number, no)
+        self._rating_wait(number, None)
+        self.send_text(number, "Shukriya! ⭐ Aap ki rating se hum behtar hote hain.")
+
     # ------------------------------------------------------------------ voice notes: understand, then confirm
     def voice_note(self, number: str, sid: str, account, msg: dict) -> None:
         if not config.VOICE_ENABLED or self.svc.llm is None or not hasattr(self.svc.llm, "transcribe"):
@@ -256,7 +355,8 @@ class WhatsAppBot:
             return self.send_text(number, "Theek hai, sahi baat type kar dein ✍️")
         if not pending.get("text") or not fresh:
             return self.send_text(number, "Yeh voice note purana ho gaya. Dobara bol dein ya type kar dein.")
-        self.say(number, sid, account, pending["text"])
+        if not self.rating_text(number, account, pending["text"]):
+            self.say(number, sid, account, pending["text"])
 
     # ------------------------------------------------------------------ chat -> WhatsApp
     def send_text(self, number: str, text: str) -> None:

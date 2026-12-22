@@ -186,6 +186,8 @@ export function DishCard({ dish, category }) {
       </div>
       <div className="dish-body">
         <h3>{dish.name}{dish.veg && <span className="veg" title="Vegetarian"><Icon.leaf /> Veg</span>}</h3>
+        {dish.rating && <p className="dish-stars" title={`${dish.rating.average} of 5 from ${dish.rating.count} ratings`}>
+          ★ {dish.rating.average} <span>({dish.rating.count})</span></p>}
         {dish.description && <p className="muted small">{dish.description}</p>}
         {dish.note && !soldOut && <p className="small note">{dish.note}</p>}
         <div className="dish-foot">

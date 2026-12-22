@@ -24,7 +24,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from app import abuse, complaints, config, customers, delivery, hours, livechat
+from app import abuse, complaints, config, customers, delivery, hours, livechat, ratings
 from app import bills as bill_service
 from app import marketing as marketing_consent
 from app import deals as deal_service
@@ -534,6 +534,31 @@ class ChatService:
             raise ChatError(str(exc), exc.status)
         return self.order_view(order_service.get_order(self.db, number))
 
+    def rate(self, sid, order_no: str, food: int, service: int, dishes: dict | None = None, comment=None,
+             account: dict | None = None) -> dict:
+        """The customer rates one of THEIR completed orders (app/ratings.py). 1-2 stars also open a complaint."""
+        ctx = self.open(sid, account)
+        number = str(order_no or "").strip().upper()
+        if number not in self._own_orders(ctx, number):
+            raise ChatError("That order was not placed from this chat or your account.", 404)
+        order = order_service.get_order(self.db, number)
+        try:
+            ratings.save(self.db, order=order, food=food, service=service, dishes=dishes, comment=comment,
+                         source="app", now_fn=self.now_fn)
+        except ratings.RatingError as exc:
+            raise ChatError(str(exc), exc.status)
+        return self.order_view(order)
+
+    def rating_question(self, sid, account: dict | None = None) -> dict:
+        """The order the app should ask about now ("Khana kaisa laga?"), or {"order": None}."""
+        ctx = self.open(sid, account)
+        numbers = set(ctx.agent.toolbox.orders)
+        acc = ctx.agent.toolbox.account
+        if acc:
+            numbers |= {o["_id"] for o in customers.past_orders(self.db, acc["_id"])}
+        found = ratings.waiting(self.db, numbers, self.now_fn)
+        return {"order": self.order_view(order_service.public(found)) if found else None}
+
     def cancel(self, sid, order_no: str, account: dict | None = None) -> dict:
         ctx = self.open(sid, account)
         try:
@@ -562,7 +587,7 @@ class ChatService:
         return {**view, "lines": lines, "steps": steps, "ended": ended, "bill": bill,
                 "can_cancel": order["status"] == order_service.PENDING, "poll_seconds": 15,
                 "complaint": complaints.customer_view(complaints.for_order(self.db, order["order_no"])),
-                "complaint_kinds": complaints.KINDS}
+                "complaint_kinds": complaints.KINDS, "rating": ratings.customer_view(self.db, order, self.now_fn)}
 
     # ------------------------------------------------------------------ 4b. the bill / receipt
     def receipt(self, sid, order_no: str, account: dict | None = None) -> dict:
@@ -596,9 +621,11 @@ class ChatService:
     def menu(self, branch=None) -> dict:
         bid = self.branch_id(branch)
         sections = cards.menu_sections(self.catalog, self.db, bid)
+        stars = ratings.public_stars(self.db, self.now_fn)          # only dishes with enough ratings (docs/RATINGS.md)
         for s in sections:
             for item in s["items"]:
                 item["image"] = self.image_url(item["menu_id"])
+                item["rating"] = stars.get(item["menu_id"])
         return {"branch": bid, "sections": sections,
                 "popular": suggest.popular(self.db, sections, bid, now_fn=self.now_fn)}
 

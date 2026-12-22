@@ -536,6 +536,7 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
         to_set["stock_state"] = "released"
     if new_status == COMPLETED:
         to_set["stock_state"] = "consumed"
+        to_set["completed_at"] = iso(now)                  # "how was your food?" is asked some time after this
     entry = {"status": new_status, "at": iso(now), "by": " ".join(str(by or "staff").split())[:60]}
     if reason:
         entry["note"] = reason

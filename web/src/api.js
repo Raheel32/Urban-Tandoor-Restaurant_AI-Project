@@ -78,6 +78,8 @@ export const api = {
     request("POST", `/chat/${sid}/cart/deal`, { deal_id: dealId, quantity, choices }),
   reportProblem: (sid, orderNo, kind, text) =>
     request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/complaint`, { kind, text }),
+  rate: (sid, orderNo, rating) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/rating`, rating),
+  ratingQuestion: (sid) => request("GET", `/chat/${sid}/rating-question`),
   talkToStaff: (sid, reason) => request("POST", `/chat/${sid}/staff`, { reason: reason || null }),
   live: (sid) => request("GET", `/chat/${sid}/live`),
   switchDeal: (sid, dealId) => request("POST", `/chat/${sid}/cart/deal/switch`, { deal_id: dealId }),

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { Header } from "../components/ui.jsx";
+import { RatingForm } from "../components/Rating.jsx";
 import { Check, Phone } from "../components/Icons.jsx";
 
 const FINISHED = ["COMPLETED", "CANCELLED", "REJECTED"];
@@ -90,6 +91,8 @@ export default function Tracking() {
                 ))}
               </ol>
             )}
+
+            {order.rating && <RatingForm order={order} onSaved={setOrder} />}
 
             <section className="box" style={{ fontSize: 14 }}>
               {order.delivery_address && <div style={{ fontWeight: 800 }}>{order.delivery_address}</div>}
