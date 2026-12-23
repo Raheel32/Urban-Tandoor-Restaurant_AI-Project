@@ -31,7 +31,6 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 96px; }
 body { margin: 0; background: var(--linen); color: var(--ink); font: 400 16px/1.5 var(--ui); -webkit-font-smoothing: antialiased; }
-body.no-scroll { overflow: hidden; }
 img { max-width: 100%; display: block; }
 a { color: inherit; }
 h1, h2, h3 { margin: 0; text-wrap: balance; }
@@ -77,13 +76,19 @@ p { margin: 0 0 1em; text-wrap: pretty; }
 .logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 .logo-mark { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: #fff; flex: none; }
 .logo-text { font: 600 1.25rem/1.4 var(--serif); white-space: nowrap; }
-.logo-urdu { font: 400 .75rem/2 var(--urdu); color: var(--copper); }
+.logo-urdu { font: 400 .75rem/2 var(--urdu); color: var(--copper); white-space: nowrap; }
 .main-nav { display: flex; align-items: center; gap: 24px; }
 .main-nav a:not(.btn) { color: var(--muted); text-decoration: none; font-weight: 600; font-size: .875rem; padding: 12px 0; white-space: nowrap; }
 .main-nav a:not(.btn):hover { color: var(--ink); }
 .main-nav a[aria-current="page"] { color: var(--primary); }
-.main-nav .nav-order { display: none; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .nav-toggle { display: none; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 50%; width: 44px; height: 44px; place-items: center; cursor: pointer; padding: 0; }
+.nav-toggle:hover { background: var(--soft-2); }
+.phone-nav { border-top: 1px solid var(--line); background: var(--soft); padding: 8px 0; }
+.phone-nav a { display: flex; align-items: center; min-height: 44px; color: var(--muted); font-weight: 600; font-size: .875rem; text-decoration: none; }
+.phone-nav a[aria-current="page"] { color: var(--primary); }
+@media (min-width: 768px) { .phone-nav { display: none; } }
+[hidden] { display: none !important; }
 
 /* ---------------------------------------------------------------- sections */
 .section { padding: 64px 0; }
@@ -238,6 +243,7 @@ p { margin: 0 0 1em; text-wrap: pretty; }
 .branch-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .branch-body p { margin: 0; }
 .status { font-size: .75rem; font-weight: 500; padding: 4px 12px; border-radius: 999px; white-space: nowrap; }
+.branch-hours { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .branch-foot { display: flex; justify-content: space-between; align-items: center; gap: 0 16px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; }
 .text-link { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; font: 600 .8125rem var(--ui); color: var(--primary); text-decoration: none; cursor: pointer; }
 .text-link:hover { text-decoration: underline; }
@@ -276,6 +282,7 @@ p { margin: 0 0 1em; text-wrap: pretty; }
 .track-steps strong { font-weight: 600; line-height: 1.35; }
 .track-grid { display: grid; grid-template-columns: 7fr 5fr; gap: 24px; margin-top: 32px; align-items: start; }
 .bill { list-style: none; margin: 16px 0 0; padding: 16px 0; border-block: 1px solid var(--line); display: grid; gap: 8px; font-size: .875rem; }
+.bill .mono { white-space: nowrap; }
 .bill li, .bill-total { display: flex; justify-content: space-between; gap: 16px; }
 .bill-total { padding-top: 16px; align-items: baseline; font-size: 1.25rem; font-weight: 600; }
 .bill-total span:last-child { font: 600 1.625rem/1.25 var(--serif); color: var(--primary); white-space: nowrap; }
@@ -323,39 +330,59 @@ p { margin: 0 0 1em; text-wrap: pretty; }
 .footer-links a:hover { text-decoration: underline; }
 .footer-links span { color: #cfcdc7; }
 
-/* ---------------------------------------------------------------- tablets and phones */
+/* ---------------------------------------------------------------- tablets and phones (Peter's phone design)
+   under 960px  two columns become one
+   under 768px  the menu folds away behind the round button; smaller header and spacing
+   under 640px  everything in one column: big dish cards, order steps under each other */
 @media (max-width: 960px) {
-  .nav-toggle { display: grid; }
-  .header-order { display: none; }
-  .main-nav { display: none; position: fixed; inset: 73px 0 0 0; background: var(--linen); flex-direction: column; align-items: stretch; padding: 16px; gap: 0; overflow-y: auto; }
-  .main-nav.open { display: flex; }
-  .main-nav a:not(.btn) { font-size: 1.125rem; padding: 14px 8px; border-bottom: 1px solid var(--line); }
-  .main-nav .nav-order { display: inline-flex; margin-top: 24px; }
   .hero-grid, .how, .split, .about, .contact-grid, .feature-deal, .track-grid { grid-template-columns: 1fr; }
   .dish-grid.four, .journey { grid-template-columns: 1fr 1fr; }
   .features.three, .team { grid-template-columns: 1fr; }
-  .feature-deal .deal-pic { min-height: 0; aspect-ratio: 16 / 9; height: auto; }
+  .site-header .logo-urdu { display: none; }
+  .main-nav { gap: 18px; }
+  .feature-deal .deal-pic { min-height: 0; aspect-ratio: 16 / 10; height: auto; }
 }
-@media (max-width: 600px) {
+@media (max-width: 767px) {
+  html { scroll-padding-top: 72px; }
   .wrap { width: calc(100% - 32px); }
-  .section, .hero { padding: 40px 0; }
-  .page-hero { padding: 40px 0 24px; }
-  .hero-actions .btn { flex: 1; }
-  .features, .journey, .track-find, .deal-grid { grid-template-columns: 1fr; }
-  .panel, .band, .message-box, .about-card, .feature-deal .deal-body { padding: 24px 16px; }
-  .chat-body, .chat-head { padding: 16px; }
-  .chat-head .small { display: none; }
-  .search { flex: 1 1 100%; }
-  .cat-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; max-width: 100vw; scrollbar-width: none; }
+  .main-nav { display: none; }
+  .nav-toggle { display: grid; }
+  .header-row { min-height: 56px; gap: 8px; }
+  .header-order { min-height: 40px; padding: 8px 16px; font-size: .75rem; font-weight: 500; gap: 4px; }
+  .logo { min-width: 0; }
+  .site-header .logo-mark { width: 32px; height: 32px; }
+  .site-header .logo-text { font-size: 1rem; }
+  .section, .hero { padding: 32px 0; }
+  .page-hero { padding: 32px 0 24px; }
+  .page-hero-text { margin-top: 12px; }
+  .section-head { margin-bottom: 24px; }
+  .lead { margin: 16px 0 24px; }
+  .try { margin-top: 24px; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.75rem; }
+  .h-md { font-size: 1.625rem; }
+  .cat-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; width: 100vw; scrollbar-width: none; }
+  .cat-chips::-webkit-scrollbar { display: none; }
   .cat-chips .chip { flex: none; }
-  .dish-grid, .dish-grid.four { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .dish { padding: 8px; }
-  .dish-body { padding: 8px 4px 4px; gap: 4px; }
-  .dish-title { flex-direction: column; gap: 0; }
-  .dish-title h3 { font-size: 1rem; line-height: 1.3; }
-  .dish-body > .small { display: none; }
-  .dish .btn { padding: 8px; }
+  .search { flex: 1 1 100%; }
+  .menu-list { padding: 16px 0 32px; }
+}
+@media (max-width: 640px) {
+  .dish-pic.art { aspect-ratio: 16 / 6; }         /* no photo: a small drawing, not a big empty box */
+  .hero-actions .btn { flex: 1; padding-inline: 16px; }
+  .panel-head .btn { flex: none; }
+  .features, .journey, .track-find, .track-steps, .deal-grid, .dish-grid, .dish-grid.four, .skeleton-grid { grid-template-columns: 1fr; }
+  .steps li, .features li, .deal, .branch-body, .way { padding: 16px; }
+  .panel, .band, .message-box, .about-card, .feature-deal .deal-body { padding: 24px; }
+  .track-page .panel:has(.track-steps) { padding: 16px; }
+  .chat-body, .chat-head { padding: 16px; }
+  .chat-form { padding: 8px; }
+  .footer-row { gap: 8px; }
   .site-footer { padding-bottom: 96px; }          /* room for the chat bubble */
+}
+@media (max-width: 350px) {
+  .header-order svg { display: none; }
+  .form-2 { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

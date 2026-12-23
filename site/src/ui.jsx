@@ -92,26 +92,32 @@ const Logo = () => (
 
 export function Page({ current, children }) {
   useWidget();
-  const [open, setOpen] = useState(false);
-  useEffect(() => { document.body.classList.toggle("no-scroll", open); }, [open]);
+  const [open, setOpen] = useState(false);               // the phone's menu, a list that folds out under the header
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  const links = nav.map((n) => <a key={n.href} href={n.href} aria-current={current === n.href ? "page" : undefined}>{n.label}</a>);
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
       <header className="site-header">
         <div className="wrap header-row">
           <Logo />
-          <nav id="site-nav" className={`main-nav${open ? " open" : ""}`} aria-label="Main">
-            {nav.map((n) => (
-              <a key={n.href} href={n.href} aria-current={current === n.href ? "page" : undefined}>{n.label}</a>
-            ))}
-            <span onClick={() => setOpen(false)}><OrderButton className="btn btn-red btn-wide nav-order" /></span>
-          </nav>
-          <OrderButton className="btn btn-red header-order" />
-          <button className="nav-toggle" aria-expanded={open} aria-controls="site-nav" aria-label={open ? "Close menu" : "Open menu"}
-                  onClick={() => setOpen(!open)}>
-            {open ? <Icon.close /> : <Icon.menu />}
-          </button>
+          <nav className="main-nav" aria-label="Main">{links}</nav>
+          <div className="header-actions">
+            <OrderButton className="btn btn-red header-order" />
+            <button className="nav-toggle" aria-expanded={open} aria-controls="phone-nav" aria-label={open ? "Close menu" : "Open menu"}
+                    onClick={() => setOpen(!open)}>
+              {open ? <Icon.close /> : <Icon.menu />}
+            </button>
+          </div>
         </div>
+        <nav id="phone-nav" className="phone-nav" hidden={!open} aria-label="Main, phone">
+          <div className="wrap" onClick={(e) => { if (e.target.closest("a")) setOpen(false); }}>{links}</div>
+        </nav>
       </header>
       <main id="main">{children}</main>
       <Footer />
@@ -194,7 +200,7 @@ export function DishCard({ dish, category, branch }) {
   const tags = dish.veg || dish.rating || (dish.note && !soldOut);
   return (
     <article className={`dish${soldOut ? " sold-out" : ""}`}>
-      <div className="dish-pic">
+      <div className={`dish-pic${img ? "" : " art"}`}>
         {img ? <img src={img} alt="" loading="lazy" /> : <CategoryArt category={category} />}
         {soldOut && <span className="pill">{dish.note || "Sold out"}</span>}
       </div>
@@ -258,10 +264,10 @@ export function BranchCard({ branch, phone, onPick, picked = false }) {
           <span className={`status ${branch.open ? "open" : "closed"}`}>{branch.open ? "Open now" : "Closed now"}</span>
         </div>
         <p className="muted small">{cleanAddress(branch.address)}</p>
-        <p className="muted small">{branch.hours_text || branch.hours}{!branch.open && branch.status_text ? ` · ${branch.status_text}` : ""}</p>
+        <p className="muted small branch-hours"><span>{branch.hours_text || branch.hours}{!branch.open && branch.status_text ? ` · ${branch.status_text}` : ""}</span>
+          <a className="text-link" href={mapsLink(branch.address)} target="_blank" rel="noopener">Directions</a></p>
         <div className="branch-foot">
           {phone && <a className="text-link mono" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>}
-          <a className="text-link" href={mapsLink(branch.address)} target="_blank" rel="noopener">Directions</a>
           {onPick ? <button type="button" className="text-link" aria-pressed={picked} onClick={onPick}>{picked ? "Selected for booking" : "Select for booking"}</button>
             : <a className="text-link" href={`/locations/?branch=${encodeURIComponent(branch.id)}#book`}>Book a table</a>}
         </div>

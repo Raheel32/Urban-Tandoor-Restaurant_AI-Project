@@ -101,7 +101,7 @@ function Track() {
       <PageHero eyebrow="Live from the kitchen" title="Track your order">
         <p>Your order number is in the chat or the WhatsApp message you got when you ordered.</p>
       </PageHero>
-      <div className="wrap" style={{ paddingBottom: 64 }}>
+      <div className="wrap track-page" style={{ paddingBottom: 64 }}>
         <form className="panel track-find" onSubmit={find}>
           <label className="field">Order number
             <input value={form.no} onChange={(e) => setForm({ ...form, no: e.target.value })} maxLength={30} autoComplete="off" placeholder="ORD-2026-000012 or 12" required />
