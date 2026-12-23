@@ -108,4 +108,4 @@ export const api = {
 };
 
 // Rs 1,380 - prices are whole rupees in Pakistan.
-export const rs = (amount) => `Rs ${Math.round(Number(amount) || 0).toLocaleString("en-PK")}`;
+export const rs = (amount) => `Rs. ${Math.round(Number(amount) || 0).toLocaleString("en-PK")}`;

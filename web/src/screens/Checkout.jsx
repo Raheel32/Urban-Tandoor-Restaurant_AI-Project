@@ -145,12 +145,12 @@ export default function Checkout() {
         <main className="scroll">
           <section className="box warm stack" aria-label="Order summary" style={{ gap: 4 }}>
             <div className="label">{r.order_type} · {r.branch}</div>
-            {r.items.map((line) => <div className="line-sum" key={line}><span>{line.split(" = ")[0]}</span><span>{line.split(" = ")[1]?.replace("PKR", "Rs")}</span></div>)}
+            {r.items.map((line) => <div className="line-sum" key={line}><span>{line.split(" = ")[0]}</span><span>{rs(line.split(" = ")[1]?.replace(/[^0-9.]/g, ""))}</span></div>)}
             {r.delivery_fee_pkr ? <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>{rs(r.delivery_fee_pkr)}</span></div> : null}
             {r.delivery_fee_pkr === 0 && <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>Free</span></div>}
             {points?.used > 0 && <div className="line-sum" style={{ color: "var(--red)" }}><span>🎁 Points</span><span>−{rs(points.used)}</span></div>}
             <div className="divider" />
-            <div className="line-sum" style={{ fontWeight: 800, fontSize: 16 }}><span>Total</span><span>{rs(r.total_pkr)}</span></div>
+            <div className="line-sum" style={{ fontWeight: 600, fontSize: 16 }}><span>Total</span><span>{rs(r.total_pkr)}</span></div>
             <div className="muted">{r.name} · {r.phone}{r.payment ? ` · ${r.payment}` : ""}</div>
             {r.delivery_address && <div className="muted">📍 {r.delivery_address}{r.landmark && r.landmark !== "none" ? ` (near ${r.landmark.replace(/^near\s+/i, "")})` : ""}</div>}
             {r.rider_instructions && r.rider_instructions !== "none" && <div className="muted">🛵 {r.rider_instructions}</div>}
@@ -342,7 +342,7 @@ export default function Checkout() {
             <div className="line-sum" key={ln.line_id}><span>{ln.qty} × {ln.item}{ln.includes ? ` (${ln.includes.join(" + ")})` : ""}</span><span>{rs(ln.line_total_pkr)}</span></div>
           ))}
           <div className="divider" />
-          <div className="line-sum" style={{ fontWeight: 800 }}><span>Subtotal</span><span>{rs(app.cart.subtotal_pkr)}</span></div>
+          <div className="line-sum" style={{ fontWeight: 600 }}><span>Subtotal</span><span>{rs(app.cart.subtotal_pkr)}</span></div>
         </section>
 
         {closed && (

@@ -23,7 +23,7 @@ function PointsCard({ p }) {
           {p.locked ? "Yeh points WhatsApp se mile thay. Kholne ke liye isi number se humein WhatsApp pe ek message bhejein."
             : !p.enabled ? "Points abhi band hain. Aap ka balance mehfooz hai."
             : p.points >= p.min_points ? `Agle order pe ${rs(p.points)} tak ki bachat, checkout pe use karein.`
-              : `${p.min_points} points se use kar sakte hain. 1 point = Rs 1.`}
+              : `${p.min_points} points se use kar sakte hain. 1 point = Rs. 1.`}
         </div>
       </div>
       {p.enabled && bonusOn && (
@@ -38,10 +38,10 @@ function PointsCard({ p }) {
       {open && (
         <>
           <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>
-            <li>Khane ke har Rs {p.pkr_per_point} pe 1 point. 1 point = Rs 1.</li>
+            <li>Khane ke har Rs. {p.pkr_per_point} pe 1 point. 1 point = Rs. 1.</li>
             <li>Points order mukammal hone ke baad milte hain (delivery charge pe nahi).</li>
             <li>Ek order ke khane ka zyada se zyada {p.max_percent}% points se de sakte hain.</li>
-            {bonusOn && <li>Bonus ke liye Rs {p.bonus_min_order_pkr} ya zyada ka order gina jata hai.</li>}
+            {bonusOn && <li>Bonus ke liye Rs. {p.bonus_min_order_pkr} ya zyada ka order gina jata hai.</li>}
           </ul>
           {p.history.map((h, i) => (
             <div className="line-sum" key={i}>
@@ -110,7 +110,7 @@ export default function Account() {
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <div className="avatar" style={{ width: 56, height: 56, borderRadius: 28, fontSize: 22 }}>{me.name.trim()[0].toUpperCase()}</div>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 20 }}>Welcome back, {me.name.split(" ")[0]}</div>
+            <div style={{ fontWeight: 600, fontSize: 20 }}>Welcome back, {me.name.split(" ")[0]}</div>
             <div className="muted" style={{ fontSize: 14 }}>{me.phone_masked} · {me.orders.length} {me.orders.length === 1 ? "order" : "orders"}</div>
           </div>
         </div>
@@ -141,7 +141,7 @@ export default function Account() {
         </section>
 
         <section className="stack" style={{ gap: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Pichle orders</h2>
+          <h2 style={{ margin: 0, font: "600 21px/1.25 var(--serif)" }}>Pichle orders</h2>
           {me.orders.length === 0 && <p className="muted" style={{ margin: 0 }}>Login karke order karein, woh yahan dikhenge.</p>}
           {me.orders.map((o) => (
             <div className="box" key={o.order_no} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 10px 10px 14px" }}>

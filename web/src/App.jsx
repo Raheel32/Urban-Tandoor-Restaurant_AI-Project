@@ -43,7 +43,7 @@ function Frame() {
   if (app.fatal) {
     body = (
       <div className="center">
-        <div className="logo" style={{ width: 56, height: 56, borderRadius: 16, color: "#FDF3E2" }}><Flame size={30} /></div>
+        <div className="logo" style={{ width: 56, height: 56, color: "#fff" }}><Flame size={30} /></div>
         <h1 style={{ margin: 0, fontSize: 22 }}>App shuru nahi ho saki</h1>
         <p className="muted" style={{ margin: 0 }}>{app.fatal}</p>
         <button className="btn" style={{ maxWidth: 260 }} onClick={app.init}>Dobara koshish karein</button>

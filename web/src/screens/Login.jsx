@@ -36,10 +36,10 @@ export default function Login() {
         <button className="icon-btn round" onClick={() => app.go("/")} aria-label="Close"><Close /></button>
       </header>
       <main className="scroll" style={{ padding: "8px 24px 24px" }}>
-        <div className="logo" style={{ width: 56, height: 56, borderRadius: 16, color: "#FDF3E2" }}><Flame size={30} /></div>
+        <div className="logo" style={{ width: 56, height: 56, color: "#fff" }}><Flame size={30} /></div>
         <div className="brand-name" style={{ color: "var(--red)", fontSize: 20 }}>Urban Tandoor</div>
         <div>
-          <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, fontWeight: 800 }}>
+          <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.2, fontWeight: 600 }}>
             {mode === "login" ? "Wapas aaye? Login karein" : "Apna account banayein"}
           </h1>
           <p className="muted" style={{ fontSize: 15, margin: "8px 0 0" }}>

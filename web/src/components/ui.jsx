@@ -1,4 +1,5 @@
 // Pieces used on several screens: the header, the - / + stepper, dish pictures, quick replies, the cart bar, the toast.
+import { photoOf } from "../photos.js";
 import { useState } from "react";
 import { imageUrl, rs } from "../api.js";
 import { embedded, useApp } from "../state.jsx";
@@ -18,7 +19,7 @@ export function Header() {
   const open = branches.find((b) => b.id === branch?.id)?.open !== false;
   return (
     <header className="header">
-      <button className="logo" onClick={() => app.go("/")} aria-label="Urban Tandoor home" style={{ color: "#FDF3E2" }}>
+      <button className="logo" onClick={() => app.go("/")} aria-label="Urban Tandoor home" style={{ color: "#fff" }}>
         <Flame />
       </button>
       <div className="brand">
@@ -64,7 +65,7 @@ export function TitleBar({ title, back = "/", right }) {
 
 export function Thumb({ src, alt = "", small, className = "thumb" }) {
   const [failed, setFailed] = useState(false);
-  const url = imageUrl(src);
+  const url = photoOf(alt) || imageUrl(src);       // our own photo of the dish first (photos.js)
   if (!url || failed) return <div className={`${className}${small ? " sm" : ""}`} aria-hidden="true"><Plate /></div>;
   return <img className={`${className}${small ? " sm" : ""}`} src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} />;
 }
