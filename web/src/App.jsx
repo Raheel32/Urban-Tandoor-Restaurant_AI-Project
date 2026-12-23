@@ -1,5 +1,5 @@
 // The frame around every screen: picks the screen from the address (#/menu ...), shows the cart drawer and messages.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppProvider, embedded, useApp } from "./state.jsx";
 import { Toast } from "./components/ui.jsx";
 import { Flame, Wifi } from "./components/Icons.jsx";
@@ -13,7 +13,20 @@ import Account from "./screens/Account.jsx";
 import Receipt from "./screens/Receipt.jsx";
 
 const SCREENS = { home: Home, menu: Menu, checkout: Checkout, order: Tracking, receipt: Receipt, login: Login,
-                  account: Account };
+                  account: Account, add: AddFromSite };
+
+// "+ Add to order" on the website opens the app here: add the dish once, then show the menu with the cart bar.
+// Without a branch the menu asks for one first. replace(): the back button must not add the dish again.
+function AddFromSite() {
+  const app = useApp();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    app.addFromSite(app.route.param, app.route.extra).finally(() => window.location.replace("#/menu"));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="center"><div className="spinner" aria-label="Loading" /></div>;
+}
 
 function Frame() {
   const app = useApp();

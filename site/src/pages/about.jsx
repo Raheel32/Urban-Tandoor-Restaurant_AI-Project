@@ -2,7 +2,7 @@
 // (DUMMY content for now: replace it with the real story before real customers use the site).
 import { mount } from "../start.jsx";
 import { about, brand } from "../content.js";
-import { BookButton, Eyebrow, Icon, OrderButton, Page, PageHero } from "../ui.jsx";
+import { Band, BookButton, Eyebrow, Icon, OrderButton, Page, PageHero } from "../ui.jsx";
 
 function About() {
   const icons = [Icon.flame, Icon.clock, Icon.flame];
@@ -25,11 +25,11 @@ function About() {
 
       <section className="section steps-section">
         <div className="wrap">
-          <div className="section-head center"><div><Eyebrow>Our kitchen</Eyebrow><h2>{about.kitchen.title}</h2></div></div>
+          <div className="section-head"><div><Eyebrow>Our kitchen</Eyebrow><h2>{about.kitchen.title}</h2></div></div>
           <ul className="features three">
             {about.kitchen.items.map((k, i) => {
               const I = icons[i % icons.length];
-              return <li key={k.title}><span className="feature-icon"><I /></span><div><h3>{k.title}</h3><p className="muted">{k.text}</p></div></li>;
+              return <li key={k.title}><I /><h3>{k.title}</h3><p className="muted small">{k.text}</p></li>;
             })}
           </ul>
         </div>
@@ -61,12 +61,9 @@ function About() {
         </div>
       </section>
 
-      <section className="cta">
-        <div className="wrap cta-row">
-          <div><h2>Come and taste it.</h2><p className="muted-light">Order now, or save a table at your nearest branch.</p></div>
-          <div className="hero-actions"><OrderButton className="btn btn-saffron btn-lg" label="Order now" /><BookButton className="btn btn-ghost btn-lg" /></div>
-        </div>
-      </section>
+      <Band title="Come and taste it." text="Order now, or save a table at your nearest branch.">
+        <OrderButton className="btn btn-saffron" label="Order now" /><BookButton />
+      </Band>
     </Page>
   );
 }

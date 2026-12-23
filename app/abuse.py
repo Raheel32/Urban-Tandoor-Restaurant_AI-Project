@@ -106,6 +106,23 @@ def take_message(db, *, chat_id: str | None, ip: str | None = None, now_fn=now_p
                                    f"Please try again {when}, or call the restaurant.")
 
 
+IP_TRY_WORDS = {"login": "login tries", "signup": "sign-up tries", "track": "order searches", "booking": "bookings"}
+
+
+def check_ip_tries(db, *, ip: str | None, kind: str, per_hour: int, now_fn=now_pkt) -> None:
+    """Raise LimitReached when this address has used up its tries of this hour; counts nothing. For things where only the
+    WRONG tries are counted (with take_ip_try), so a right answer is not given either once the limit is reached."""
+    hashed = ip_key(ip)
+    if not hashed or per_hour <= 0:
+        return
+    window, period, ends = _windows(now_fn())[0]
+    used = db[LIMITS].find_one({"_id": f"{kind}|{hashed}|{window}|{period}"}, {"count": 1})
+    if used and used["count"] >= per_hour:
+        minutes = max(1, -int(-(ends - now_fn()).total_seconds() // 60))
+        raise LimitReached(f"Too many {IP_TRY_WORDS.get(kind, 'tries')} from this connection. Please try again in about "
+                           f"{minutes} minutes, or call the restaurant.")
+
+
 def take_ip_try(db, *, ip: str | None, kind: str, per_hour: int = 0, per_day: int = 0, now_fn=now_pkt) -> None:
     """Count one customer-app login or sign-up try from this internet address (kind = "login" / "signup"), or raise
     LimitReached. Same counters and clean-up as the message limits. Unknown and private addresses are not limited."""
@@ -122,11 +139,11 @@ def take_ip_try(db, *, ip: str | None, kind: str, per_hour: int = 0, per_day: in
             db[LIMITS].update_one({"_id": doc_id, "count": {"$lt": limit}},
                                   {"$inc": {"count": 1}, "$setOnInsert": {"expires_at": expires}}, upsert=True)
         except DuplicateKeyError:
-            _log_once(db, doc_id, f"one internet connection reached {limit} {kind} tries "
+            _log_once(db, doc_id, f"one internet connection reached {limit} {IP_TRY_WORDS.get(kind, kind)} "
                                   f"{'this hour' if window == 'h' else 'today'}", now, action="customer.limited")
             minutes = max(1, -int(-(ends - now).total_seconds() // 60))
             when = f"in about {minutes} minutes" if window == "h" else "tomorrow"
-            raise LimitReached(f"Too many {'login' if kind == 'login' else 'sign-up'} tries from this connection. "
+            raise LimitReached(f"Too many {IP_TRY_WORDS.get(kind, 'tries')} from this connection. "
                                f"Please try again {when}, or call the restaurant.")
 
 

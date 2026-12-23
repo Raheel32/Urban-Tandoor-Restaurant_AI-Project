@@ -92,6 +92,10 @@ RATING_ASK_HOURS = int(os.getenv("RATING_ASK_HOURS", "6"))                   # W
 RATING_DAYS = int(os.getenv("RATING_DAYS", "7"))                             # how long an order can be rated
 RATING_LOW_STARS = int(os.getenv("RATING_LOW_STARS", "2"))                   # this many stars or fewer opens a complaint
 RATING_PUBLIC_MIN = int(os.getenv("RATING_PUBLIC_MIN", "5"))                 # customers see a dish's stars from this many ratings
+# the public website (site/, app/routers/site.py): limits per internet address
+SITE_BOOKINGS_PER_IP_DAY = int(os.getenv("SITE_BOOKINGS_PER_IP_DAY", "10"))   # tables booked with the website's form; 0 = no limit
+SITE_TRACK_TRIES_PER_IP_HOUR = int(os.getenv("SITE_TRACK_TRIES_PER_IP_HOUR", "20"))   # WRONG order number + phone pairs; 0 = no limit
+SITE_TRACK_DAYS = int(os.getenv("SITE_TRACK_DAYS", "2"))                      # an order can be found this many days after it was placed
 # loyalty points (docs/LOYALTY.md). 1 point = PKR 1 off the food
 LOYALTY_ENABLED = os.getenv("LOYALTY_ENABLED", "true").lower() in ("1", "true", "yes")   # until staff change it (Loyalty screen)
 LOYALTY_PKR_PER_POINT = max(1.0, float(os.getenv("LOYALTY_PKR_PER_POINT", "10")))        # 1 point per this much food (10 = 10% back)

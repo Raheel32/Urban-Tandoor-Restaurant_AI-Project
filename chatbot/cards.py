@@ -69,7 +69,10 @@ def clean_card(card) -> dict | None:
 
 # ---------------------------------------------------------------- the menu
 def _veg(item: dict) -> bool:
-    return str(item.get("dietary_hint") or "").lower().startswith("veg")
+    """Only a CONFIRMED vegetarian dish. "Vegetarian candidate — verify recipe" is a guess (it is on the Zinger Burger too),
+    and somebody who eats no meat relies on this label. Confirm a dish by changing its dietary_hint to "Vegetarian"."""
+    hint = str(item.get("dietary_hint") or "").lower()
+    return hint.startswith("veg") and "candidate" not in hint and "verify" not in hint
 
 
 def menu_sections(catalog, db, branch_id: str | None) -> list:
