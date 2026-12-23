@@ -53,7 +53,7 @@ function Login({ onIn }) {
   return (
     <div className="screen">
       <main className="scroll" style={{ padding: "40px 24px" }}>
-        <div className="logo" style={{ width: 56, height: 56, borderRadius: 16, color: "#FDF3E2" }}><Flame size={30} /></div>
+        <div className="logo" style={{ width: 56, height: 56, color: "#fff" }}><Flame size={30} /></div>
         <h1 style={{ margin: 0, fontSize: 28 }}>Rider login</h1>
         <form className="stack" onSubmit={submit}>
           <label className="field">Phone number ya naam

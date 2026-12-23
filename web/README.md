@@ -1,6 +1,7 @@
 # Urban Tandoor customer app (`web/`)
 
-The customer app, built from the approved design (B's clean layout with A's tandoor red, saffron and serif name).
+The customer app, with the same design as the website (`site/`): mahogany and copper on warm linen, Playfair headings, Bricolage
+Grotesque text. All colours, fonts and corners are named at the top of `src/styles.css`. Our own dish photos: `src/photos.js`.
 It runs in three ways, all from the **same code**:
 
 | How | Where |

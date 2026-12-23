@@ -25,14 +25,14 @@
   var script = document.currentScript || document.querySelector('script[src*="widget.js"]');
   var app = ((script && script.getAttribute("data-app")) || (script ? new URL(script.src).origin : "")).replace(/\/$/, "");
   var label = (script && script.getAttribute("data-label")) || "Chat with Urban Tandoor";
-  var RED = "#8E2A1B";
+  var RED = "#5E1700";
 
   var style = document.createElement("style");
   style.textContent =
     ".ut-bubble{position:fixed;right:24px;bottom:24px;width:60px;height:60px;border-radius:30px;border:none;background:" + RED + ";" +
-    "box-shadow:0 8px 24px rgba(142,42,27,.35);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2147483000;padding:0}" +
-    ".ut-bubble:focus-visible{outline:3px solid #E8A33D;outline-offset:3px}" +
-    ".ut-panel{position:fixed;right:24px;bottom:100px;width:384px;height:min(640px,calc(100vh - 124px));border:none;border-radius:22px;" +
+    "box-shadow:0 8px 24px rgba(94,23,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2147483000;padding:0}" +
+    ".ut-bubble:focus-visible{outline:3px solid #9B4500;outline-offset:3px}" +
+    ".ut-panel{position:fixed;right:24px;bottom:100px;width:384px;height:min(640px,calc(100vh - 124px));border:none;border-radius:16px;" +
     "box-shadow:0 18px 50px rgba(31,26,23,.25);background:#fff;z-index:2147483000;display:none}" +
     ".ut-panel.open{display:block}" +
     "@media (max-width:600px){.ut-panel{right:0;bottom:0;width:100%;height:100%;border-radius:0}.ut-panel.open+.ut-bubble{display:none}}";

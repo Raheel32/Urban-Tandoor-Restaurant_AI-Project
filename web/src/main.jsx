@@ -2,13 +2,13 @@
 import React, { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
-// The two fonts of the design travel WITH the app (no Google Fonts call), so the installed app looks right offline too.
-import "@fontsource/manrope/latin-400.css";
-import "@fontsource/manrope/latin-500.css";
-import "@fontsource/manrope/latin-600.css";
-import "@fontsource/manrope/latin-700.css";
-import "@fontsource/manrope/latin-800.css";
-import "@fontsource/fraunces/latin-700.css";
+// The fonts of the design (the same as the website's) travel WITH the app (no Google Fonts call), so the installed app looks right offline too.
+import "@fontsource/bricolage-grotesque/latin-400.css";
+import "@fontsource/bricolage-grotesque/latin-500.css";
+import "@fontsource/bricolage-grotesque/latin-600.css";
+import "@fontsource/playfair/latin-600.css";
+import "@fontsource/playfair/latin-700.css";
+import "@fontsource/source-code-pro/latin-500.css";
 import "@fontsource/noto-nastaliq-urdu/arabic-400.css";  // Urdu script; loaded only when Urdu text is on the screen
 import "./styles.css";
 

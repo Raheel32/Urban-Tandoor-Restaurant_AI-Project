@@ -101,9 +101,9 @@ export default function Tracking() {
             {order.rating && <RatingForm order={order} onSaved={setOrder} />}
 
             <section className="box" style={{ fontSize: 14 }}>
-              {order.delivery_address && <div style={{ fontWeight: 800 }}>{order.delivery_address}</div>}
+              {order.delivery_address && <div style={{ fontWeight: 600 }}>{order.delivery_address}</div>}
               {order.delivery_area && <div className="muted">{order.delivery_area}{order.delivery_minutes ? ` · delivery takreeban ${order.delivery_minutes} minute` : ""}</div>}
-              {order.table_no && <div style={{ fontWeight: 800 }}>Table {order.table_no}</div>}
+              {order.table_no && <div style={{ fontWeight: 600 }}>Table {order.table_no}</div>}
               <div className="muted">
                 {order.landmark ? `📍 ${order.landmark} · ` : ""}{order.items.length} {order.items.length === 1 ? "item" : "items"} · {rs(order.total_pkr)}
                 {order.payment ? ` · ${order.payment}` : ""}

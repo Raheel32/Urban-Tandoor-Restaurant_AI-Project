@@ -61,7 +61,7 @@ export default function Receipt() {
           <>
             <article className="receipt" aria-label={`Receipt ${bill.bill_no}`}>
               <div className="top">
-                <div className="logo" style={{ color: "#FDF3E2" }}><Flame /></div>
+                <div className="logo" style={{ color: "#fff" }}><Flame /></div>
                 <div className="brand-name" style={{ fontSize: 20 }}>{bill.restaurant}</div>
                 <div className="muted">{bill.branch} branch</div>
                 <div className={`paid-stamp ${stamp}`}>{bill.status === "PAID" ? "Paid" : bill.status_label}</div>
@@ -107,7 +107,7 @@ export default function Receipt() {
                   <span>{rs(p.amount_pkr)}</span>
                 </div>
               ))}
-              {bill.balance_pkr > 0 && <div className="item big" style={{ color: "#a2690f" }}><span>Baqi (due)</span><span>{rs(bill.balance_pkr)}</span></div>}
+              {bill.balance_pkr > 0 && <div className="item big" style={{ color: "var(--warn)" }}><span>Baqi (due)</span><span>{rs(bill.balance_pkr)}</span></div>}
               {bill.paid_at && <div className="muted" style={{ textAlign: "right", marginTop: 4 }}>Paid {when(bill.paid_at)}</div>}
               <div className="thanks">Shukriya! Phir tashreef layein.</div>
             </article>

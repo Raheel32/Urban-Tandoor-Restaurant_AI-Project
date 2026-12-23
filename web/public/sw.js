@@ -1,7 +1,7 @@
 // SERVICE WORKER: a small helper the browser runs in the background for the installed phone app.
 // It keeps a copy of the app's own files (not the API's answers), so the app opens instantly and still shows its
 // screens when the connection drops. Prices, stock and orders always come fresh from the API.
-const CACHE = "urban-tandoor-v2";
+const CACHE = "urban-tandoor-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 // On install: save the page, the icons and the built JavaScript/CSS the page names (their names change every build).
