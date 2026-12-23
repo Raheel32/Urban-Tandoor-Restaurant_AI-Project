@@ -128,6 +128,10 @@ AUTOPRINT = st.query_params.get("autoprint", "").lower() in ("1", "true", "yes")
 STATION = st.query_params.get("station", "")                       # &station=BBQ: this screen prints only that station
 st.set_page_config(page_title="Urban Tandoor · Staff", page_icon="🧑‍🍳", layout="wide",
                    initial_sidebar_state="collapsed" if TABLET else "auto")
+# Two kinds of column the phone rules below need: one with only buttons in it, and one with only text in it.
+_INPUTS = 'input, textarea, [data-baseweb="select"], [data-testid="stMetric"], [data-testid="stDataFrame"]'
+BUTTON_COLUMN = f'[data-testid="stColumn"]:has(button):not(:has({_INPUTS}, [data-testid="stMarkdown"], .ut-title))'
+TEXT_COLUMN = f'[data-testid="stColumn"]:has([data-testid="stMarkdown"]):not(:has({_INPUTS}, [data-testid="stLayoutWrapper"], button))'
 # The look (docs/STAFF_DESIGN.md): white cards on a warm page, a compact grouped menu, big kitchen tiles for fingers.
 # The alert sound plays from a hidden audio player.
 st.markdown("""<style>
@@ -139,34 +143,34 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 /* cards: every bordered box is a white card */
 [data-testid="stVerticalBlockBorderWrapper"], .stVerticalBlock[class*="st-key-"] > div:has(> .stVerticalBlock) {
   background: #FFFFFF; }
-[data-testid="stMetric"] { background: #FFFFFF; border: 1px solid #E9E1DA; border-radius: 0.6rem; padding: 0.7rem 0.9rem; }
-[data-testid="stMetricLabel"] p { color: #6B5E55; font-size: 0.85rem; }
+[data-testid="stMetric"] { background: #FFFFFF; border: 1px solid #E3D2CB; border-radius: 0.6rem; padding: 0.7rem 0.9rem; }
+[data-testid="stMetricLabel"] p { color: #55423D; font-size: 0.85rem; }
 /* the page header */
-.ut-crumb { color: #6B5E55; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; }
+.ut-crumb { color: #55423D; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; }
 .ut-title { font-size: 1.85rem; font-weight: 750; margin: 0 0 0.6rem 0; line-height: 1.2; }
 .ut-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; margin: 0.4rem 0 0.7rem 0; }
-.ut-chip { background: #FFFFFF; border: 1px solid #E9E1DA; border-radius: 999px; padding: 0.15rem 0.65rem;
-  font-size: 0.82rem; color: #1F1A17; white-space: nowrap; }
-.ut-chip.bad { background: #FBEAE7; border-color: #F3C9C2; color: #8E2A1B; }
+.ut-chip { background: #FFFFFF; border: 1px solid #E3D2CB; border-radius: 999px; padding: 0.15rem 0.65rem;
+  font-size: 0.82rem; color: #1B1C19; white-space: nowrap; }
+.ut-chip.bad { background: #FFDAD6; border-color: #F0BDB6; color: #5E1700; }
 .ut-chip.good { background: #E9F6EE; border-color: #C6E7D2; color: #1A7F37; }
 /* the grouped menu on the left */
 [data-testid="stSidebar"] .ut-brand { font-weight: 800; font-size: 1.15rem; margin: 0; }
-[data-testid="stSidebar"] .ut-brand span { color: #8E2A1B; }
-[data-testid="stSidebar"] .ut-section { color: #6B5E55; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+[data-testid="stSidebar"] .ut-brand span { color: #5E1700; }
+[data-testid="stSidebar"] .ut-section { color: #55423D; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.08em; margin: 0.9rem 0 0.15rem 0.2rem; }
 [data-testid="stSidebar"] [class*="st-key-nav_"] button { justify-content: flex-start; border: none; min-height: 2.1rem;
   padding: 0.15rem 0.6rem; background: transparent; box-shadow: none; }
-[data-testid="stSidebar"] [class*="st-key-nav_"] button:hover { background: #F3EEE9; color: #1F1A17; }
+[data-testid="stSidebar"] [class*="st-key-nav_"] button:hover { background: #F0EEE9; color: #1B1C19; }
 [data-testid="stSidebar"] [class*="st-key-nav_"] button[kind="primary"],
 [data-testid="stSidebar"] [class*="st-key-nav_"] button[data-testid="stBaseButton-primary"] {
-  background: #F7E9E6; color: #8E2A1B; font-weight: 700; }
+  background: #FFDBD0; color: #5E1700; font-weight: 700; }
 [data-testid="stSidebar"] [class*="st-key-nav_"] { margin-bottom: -0.65rem; }
 [data-testid="stSidebar"] [class*="st-key-nav_"] button p { font-size: 0.95rem; text-align: left; }
 [data-testid="stSidebar"] [class*="st-key-nav_"] button > div { width: 100%; justify-content: flex-start; text-align: left; }
 /* order cards */
 .ut-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
 .ut-card-head b { font-size: 1.05rem; }
-.ut-muted { color: #6B5E55; font-size: 0.88rem; }
+.ut-muted { color: #55423D; font-size: 0.88rem; }
 .ut-items { margin: 0.3rem 0 0.2rem 0; padding-left: 1.1rem; }
 .ut-items li { margin: 0.1rem 0; }
 .ut-total { font-weight: 700; }
@@ -182,7 +186,76 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 [class*="st-key-kds_"] button { width: 100% !important; }
 [class*="st-key-kds_"] button { min-height: 3.6rem; font-size: 1.25rem; font-weight: 700; }
 .st-key-kds_bar p { font-size: 1.3rem; font-weight: 700; }
-</style>""", unsafe_allow_html=True)
+/* ---- tablets (up to 1100px): the menu is a drawer, and columns that get too narrow move to the next line ---- */
+@media (max-width: 1100px) {
+  .block-container { padding: 4rem 1.4rem 4rem; }
+  [data-testid="stHeader"] { background: #FBF9F4; }
+  [data-testid="stExpandSidebarButton"] { width: auto !important; min-height: 44px; padding: 0 1rem !important;
+    border: 1px solid #DCC1B9 !important; border-radius: 999px !important; background: #FFFFFF !important; }
+  [data-testid="stExpandSidebarButton"] > span { display: none !important; }
+  [data-testid="stExpandSidebarButton"]::after { content: "☰  Menu"; color: #5E1700; font-weight: 700; font-size: 1rem; white-space: pre; }
+  [data-testid="stSidebar"] [class*="st-key-nav_"] button { min-height: 44px; }
+  .stMain button, .stMain input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+  [data-testid="stColumn"] { min-width: 150px; }
+  [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]) { min-width: 165px; }
+  [data-testid="stMetricValue"] { font-size: 1.6rem; }
+  [class*="st-key-home_card_"] [data-testid="stMetricValue"] { font-size: 1.7rem; }
+  .stMain label button, .stMain [data-testid="stTooltipIcon"] button, [data-testid="stElementToolbar"] button { min-height: 0; }
+  BTN { min-width: max-content; }          /* a button is never cut to "A...": it moves to the next line instead */
+  BTN button { padding-left: 0.5rem; padding-right: 0.5rem; }
+}
+/* ---- phones (up to 640px): one column, but numbers stay two in a row and buttons stay side by side ---- */
+@media (max-width: 640px) {
+  .block-container { padding: 4rem 0.9rem 5rem; }
+  .ut-title { font-size: 1.5rem; margin-bottom: 0.1rem; }
+  .ut-crumb { font-size: 0.72rem; }
+  .ut-chips { justify-content: flex-start; margin-top: 0; gap: 0.3rem; }
+  .ut-chip { font-size: 0.74rem; padding: 0.15rem 0.5rem; }
+  .stMain h1 { font-size: 1.75rem; }
+  [data-testid="stHorizontalBlock"] { gap: 0.7rem; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .ut-title) { gap: 1.1rem; }
+  [data-testid="stColumn"] { min-width: 100%; }
+  [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]) { min-width: 100%; }
+  [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] > [data-testid="stMetric"]),
+  [data-testid="stColumn"]:has([class*="st-key-home_card_"]), [data-testid="stColumn"]:has([class*="st-key-table_card_"]) {
+    min-width: calc(50% - 0.35rem) !important; flex: 1 1 calc(50% - 0.35rem); }
+  [data-testid="stMetric"] { padding: 0.55rem 0.7rem; }
+  [data-testid="stMetricValue"], [class*="st-key-home_card_"] [data-testid="stMetricValue"] { font-size: 1.35rem; }
+  [class*="st-key-home_card_"] { gap: 0.4rem; padding: 0.7rem; }
+  [class*="st-key-home_card_"] button { padding: 0.2rem 0.4rem; }
+  [class*="st-key-home_card_"] button p { font-size: 0.85rem; line-height: 1.2; }
+  BTN { min-width: max-content; flex: 1 1 88px; width: auto; }
+  /* a line of text with one button after it: the button stays on the right (two buttons go below the text) */
+  TXT:has(+ [data-testid="stColumn"]:last-child button):not(:has(+ [data-testid="stColumn"] input)) { min-width: 0; flex: 1 1 55%; width: auto; }
+  TXT + BTN:last-child { flex: 0 0 auto; }
+  .stMain pre, .stMain pre code { font-size: 0.72rem !important; }          /* the receipt fits */
+  .stMain .stFormSubmitButton button { width: 100%; }
+  [data-testid="stTabs"] [role="tablist"] { overflow-x: auto; }
+}
+</style>""".replace("BTN", BUTTON_COLUMN).replace("TXT", TEXT_COLUMN), unsafe_allow_html=True)
+
+
+MENU_DRAWER_JS = """<script>
+// On tablets and phones the menu is a drawer: closed at first, and it closes again after you choose a screen.
+// A new screen also starts at its top. (Streamlit has no setting for this; without this script the app still works.)
+(function () {
+  try {
+    const w = window.parent, d = w.document;
+    const close = () => { const s = d.querySelector('[data-testid="stSidebar"]');
+      const b = d.querySelector('[data-testid="stSidebarCollapseButton"] button');
+      if (s && b && s.getAttribute("aria-expanded") !== "false" && s.getBoundingClientRect().right > 60) b.click(); };
+    if (w.utMenuClick) d.removeEventListener("click", w.utMenuClick, true);
+    w.utMenuClick = (e) => {
+      const t = e.target.closest('[class*="st-key-nav_"] button, [class*="st-key-home_go_"] button, [class*="st-key-home_open_"] button');
+      if (!t) return;
+      if (w.innerWidth <= 1100) [150, 900].forEach((ms) => w.setTimeout(close, ms));   // again, if the page was busy
+      [300, 1200].forEach((ms) => w.setTimeout(() => { const m = d.querySelector(".stMain"); if (m) m.scrollTo(0, 0); }, ms));
+    };
+    d.addEventListener("click", w.utMenuClick, true);
+    if (w.innerWidth <= 1100 && !w.utMenuStarted) { w.utMenuStarted = true; w.setTimeout(close, 300); }
+  } catch (err) { console.log("menu drawer:", err); }
+})();
+</script>"""
 
 
 # ---------------------------------------------------------------- access
@@ -434,8 +507,9 @@ def table_picker(branch_id: str, party: int, prefix: str, verb: str, callback, d
     else:
         st.warning(f"No table for {party} guests is free {when}.")
         return
-    cols = st.columns(4)
     for i, (nos, title, detail) in enumerate(choices):
+        if i % 4 == 0:                                  # a new row: on a phone the cards then keep their order
+            cols = st.columns(4)
         with cols[i % 4].container(border=True):
             st.markdown(f"**{title}**  \n🟢 {detail}")
             st.button(f"{verb} here", key=f"{prefix}_{'_'.join(str(n) for n in nos)}", on_click=callback, args=(branch_id, nos))
@@ -827,9 +901,10 @@ def view_floor(db, branch_id, now) -> None:
         b.text_input("Name (optional)", key="wi_name")
         table_picker(branch_id, int(party), "wi_pick", "Seat", do_walk_in)
         st.button("Seat now (system picks the table)", key="wi_go", on_click=do_walk_in, args=(branch_id,))
-    cols = st.columns(4)
     for i, t in enumerate(tables):
-        with cols[i % 4].container(border=True):
+        if i % 4 == 0:                                  # a new row: on a phone the cards then keep their order
+            cols = st.columns(4)
+        with cols[i % 4].container(border=True, key=f"table_card_{t['table_no']}"):
             st.markdown(f"**{t['label']}** · {t['seats']} seats  \n{STATE_BADGE[t['state']]}")
             seated, nxt = t["seated"], t["next_booking"]
             if seated:
@@ -1856,8 +1931,9 @@ def view_ask_ai(db, branch_id, now) -> None:
     b.button("New chat", key="ai_new", on_click=ai_new_chat, disabled=not chat)
     if not chat:
         st.markdown("**Try one of these:**")
-        cols = st.columns(4)
         for i, text in enumerate(AI_EXAMPLES):
+            if i % 4 == 0:                                  # a new row: on a phone the cards then keep their order
+                cols = st.columns(4)
             cols[i % 4].button(text, key=f"ai_ex_{i}", on_click=_ai_example, args=(text,))
     question = st.chat_input("Ask a question about your restaurant...", key="ai_input") or ss.pop("ai_question", None)
     if question:
@@ -3029,7 +3105,7 @@ def run_alerts(db, branch_id) -> None:
 
 
 # ---------------------------------------------------------------- kitchen display (tablet)
-KDS_COLOURS = {"ok": ("#2DA44E", "#F3FBF5"), "soon": ("#E8A33D", "#FDF3E2"), "late": ("#B42318", "#FBEAE7")}
+KDS_COLOURS = {"ok": ("#2DA44E", "#F3FBF5"), "soon": ("#E8A33D", "#FDF3E2"), "late": ("#B42318", "#FFDAD6")}
 
 
 def kds_tile(order: dict, now, styles: list) -> None:
@@ -3367,6 +3443,7 @@ with st.sidebar:
         st.text_input("New PIN again", type="password", key="my_new2")
         st.button("Change PIN", key="my_pin_go", on_click=change_my_pin)
     st.button("Log out", key="logout", on_click=do_logout, use_container_width=True)
+    components.html(MENU_DRAWER_JS, height=1)
 
 if view == "Kitchen display":                               # the tablet: orders first; a small heading + sound controls
     head, sound_box = st.columns([3, 2], vertical_alignment="center")

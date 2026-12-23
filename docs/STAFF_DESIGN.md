@@ -9,11 +9,11 @@ without extra code:
 
 | What | Colour |
 |---|---|
-| Main colour (buttons, the open menu item, links, charts) | tandoor red `#8E2A1B` |
-| Page background | warm off-white `#FAF7F4` |
-| Cards, inputs | `#F3EEE9` with a soft border `#E9E1DA` |
+| Main colour (buttons, the open menu item, links, charts) | charred mahogany `#5E1700` (the same as the website) |
+| Page background | warm linen `#FBF9F4` |
+| Cards, inputs | `#F0EEE9` with a soft border `#E3D2CB` |
 | Sidebar | white |
-| Text | near-black `#1F1A17` |
+| Text | near-black `#1B1C19` |
 
 A small `<style>` block at the top of `staff_app.py` adds what the theme can't: the page header, the menu headings,
 the order-card list and the Home cards. Class names start with `ut-` (Urban Tandoor).
@@ -37,7 +37,7 @@ the order-card list and the Home cards. Class names start with `ut-` (Urban Tand
 ```
 
 - **Menu (`nav_menu`)**: Home, then the screens in groups (`SECTIONS`). A person only sees the screens their role
-  may open. The open screen is red. A number after a name means something is waiting (`nav_badges`: new orders,
+  may open. The open screen is highlighted. A number after a name means something is waiting (`nav_badges`: new orders,
   waiting chats, open complaints).
 - **Page header (`page_header`)**: the group name, the screen's icon and title, and three chips: the branch,
   "Taking orders" (or why not), and whether the day is open.
@@ -47,6 +47,23 @@ the order-card list and the Home cards. Class names start with `ut-` (Urban Tand
 The screen that opens after login is set by `STAFF_START_SCREEN` in `.env`: `Home` (the default), the name of a
 screen (for example `New orders`), or `first` (the first screen in the person's menu). A kitchen tablet opened with
 `?screen=kitchen` always starts on **Kitchen display**.
+
+## Phones and tablets
+
+The same app works on every size. The rules are at the end of the `<style>` block in `staff_app.py`:
+
+| Screen width | What changes |
+|---|---|
+| over 1100 px (computer) | nothing: the menu stays open on the left |
+| up to 1100 px (tablet) | the menu is a drawer behind the **☰ Menu** button and closes after you choose a screen; buttons are at least 44 px high for fingers; columns that get too narrow move to the next line |
+| up to 640 px (phone) | one column; numbers, Home cards and tables stay two in a row; buttons stay side by side; a line with one button keeps it on the right |
+
+- `BUTTON_COLUMN` and `TEXT_COLUMN` name the two kinds of `st.columns` column these rules look for, so a new screen
+  normally needs no extra work.
+- `MENU_DRAWER_JS` closes the drawer and starts a new screen at its top (Streamlit has no setting for this).
+- For cards in a grid, make a **new `st.columns` for every row** (`if i % 4 == 0: cols = st.columns(4)`). With one
+  `st.columns` for all rows, a phone shows card 1, 5, 9 ... first.
+- Try it: in Chrome press F12, then Ctrl+Shift+M, and choose a phone.
 
 ## Adding a screen
 
