@@ -4,20 +4,20 @@ gatherUsageStats = false
 [client]
 toolbarMode = "minimal"
 
-# The staff page's look (docs/STAFF_DESIGN.md): light and calm, with the customer app's tandoor red for main buttons.
+# The staff page's look (docs/STAFF_DESIGN.md): light and calm, with the website's mahogany for main buttons.
 [theme]
 base = "light"
-primaryColor = "#8E2A1B"            # tandoor red (the same as the customer app)
-backgroundColor = "#FAF7F4"         # warm off-white page
-secondaryBackgroundColor = "#F3EEE9"
-textColor = "#1F1A17"
-linkColor = "#8E2A1B"
-borderColor = "#E9E1DA"
+primaryColor = "#5E1700"            # charred mahogany (the same as the website and the ordering app)
+backgroundColor = "#FBF9F4"         # warm linen page
+secondaryBackgroundColor = "#F0EEE9"
+textColor = "#1B1C19"
+linkColor = "#7C2D12"
+borderColor = "#E3D2CB"
 showWidgetBorder = true
 baseRadius = "0.6rem"
 showSidebarBorder = true
-chartCategoricalColors = ["#8E2A1B", "#E8A33D", "#2E7D6B", "#5B6C8F", "#B5651D", "#7A5C99"]
+chartCategoricalColors = ["#7C2D12", "#D98A3D", "#2E7D6B", "#5B6C8F", "#B5651D", "#7A5C99"]
 
 [theme.sidebar]
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#FAF7F4"
+secondaryBackgroundColor = "#F5F3EE"
