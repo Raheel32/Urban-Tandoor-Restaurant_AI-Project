@@ -21,7 +21,7 @@ function MessageBox() {
   };
   return (
     <form className="message-box" onSubmit={send}>
-      <h2>Send us a message</h2>
+      <h2 className="h-md">Send us a message</h2>
       <label className="field"><span>Your name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="name" /></label>
       <label className="field"><span>Message</span>
         <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} maxLength={wa ? 1000 : 180} required
@@ -49,8 +49,8 @@ function Contact() {
             <strong>Call {phone}</strong><span className="muted small">For anything urgent about an order.</span></a>}
           {wa && <a className="way" href={wa} target="_blank" rel="noopener"><span className="feature-icon"><Icon.whatsapp /></span>
             <strong>WhatsApp</strong><span className="muted small">Order or ask on WhatsApp, same assistant.</span></a>}
-          <ChatLink path="/account" className="way"><span className="feature-icon"><Icon.bag /></span><strong>Track an order</strong>
-            <span className="muted small">See where your food is, or report a problem with it.</span></ChatLink>
+          <a href="/track/" className="way"><span className="feature-icon"><Icon.bag /></span><strong>Track an order</strong>
+            <span className="muted small">See where your food is with your order number.</span></a>
         </div>
         <div className="contact-grid">
           <MessageBox />

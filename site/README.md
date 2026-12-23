@@ -1,22 +1,24 @@
 # Urban Tandoor website (`site/`)
 
-The restaurant's public website: **Home, Menu, Deals, Branches, About, Contact**, with the AI chat bubble on every
+The restaurant's public website: **Home, Menu, Deals, Branches, Track order, About, Contact**, with the AI chat bubble on every
 page. It is the shop window; the customer app (`web/`) is the counter.
 
 ```
  the website (site/)                     the customer app (web/)                the API (FastAPI)
  ───────────────────                     ──────────────────────                 ─────────────────
  reads menu, deals, branches  ────────────────────────────────────────────────▶ GET /chat/menu ...
- "Order online", "Book a table",
+ books a table, tracks an order ──────────────────────────────────────────────▶ /site/tables, bookings, track
+ "Order online", "+ Add to order",
  the red bubble  ──── opens ───▶  the chat in a panel (widget.js)  ─────────────▶ POST /chat/...
                                   menu, cart, checkout, tracking                  (prices, stock, orders)
 ```
 
-- **The website only reads** public data (no login, no secrets). The prices, deals, opening hours and "sold out"
-  come live from your database, so you never update them in two places.
-- **Ordering and booking happen in the customer app**, inside the panel that opens from the bubble or from any
-  button. "Book a table" opens the chat with *I'd like to book a table* already typed; the customer presses send.
-  (The website can never send a message by itself: it only fills the box.)
+- Prices, deals, opening hours and "sold out" come live from your database, so you never update them in two places.
+- **Ordering happens in the customer app**, inside the panel. **+ Add to order** opens it with the dish already in the cart.
+- **Booking a table** (Branches page) is a real form: it offers only times with a free table, and the booking appears on
+  the staff app's **Reservations** screen.
+- **Track order** asks for the order number **and** the phone number it was placed with. It shows the steps, dishes and
+  total for 2 days, never a name or address. Wrong tries are limited, so nobody can guess orders.
 
 ---
 
@@ -69,6 +71,10 @@ don't publish facts that aren't true (a year, an award) unless they are.
 The menu, prices, deals, branches and opening hours are **not** in this file: change them in the staff app
 (Deals, Opening hours) or the database, and the website shows them by itself.
 
+**Photos.** `site/public/dishes/` holds our own dish photos and the `photos` list in `src/content.js` says which dish uses
+which file. To add one: save it as `.webp` or `.jpg` (about 1000 px wide), put it in that folder and add a line with the
+dish's exact name in small letters. A dish without one shows its picture from the database, or a drawing.
+
 Optional settings in `site\.env`:
 
 | Setting | What it does |
@@ -90,7 +96,7 @@ The phone number on Branches and Contact comes from `RESTAURANT_PHONE` in the ma
 site/
   index.html              the Home page            ┐ each page is a real HTML file, so Google can find it
   menu/index.html         /menu/                   │ and each has its own title and description
-  deals/ locations/ about/ contact/                │
+  deals/ locations/ track/ about/ contact/         │
   404.html                "page not found"         ┘
   src/pages/*.jsx         what each page draws (index.jsx = Home)
   src/ui.jsx              shared pieces: header, footer, chat buttons, dish / deal / branch cards
@@ -98,7 +104,7 @@ site/
   src/api.js              the ONLY file that calls the API (and keeps answers for 5 minutes)
   src/config.js           reads site/.env
   src/styles.css          the design: colours in :root at the top
-  public/                 copied as-is: favicon, robots.txt
+  public/                 copied as-is: favicon, robots.txt, dishes/ (the photos)
   vercel.json, netlify.toml   hosting settings
 ```
 

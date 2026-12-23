@@ -1,94 +1,90 @@
-// MENU: every dish with its price, by category, live from the API. Pick a branch to see its prices and what's
-// sold out right now. "Order" opens the chat at that category, where the + buttons add to the cart.
+// MENU: every dish with its price, live from the API, for ONE branch (prices and stock belong to a branch).
+// "+ Add to order" opens the chat with the dish already in the cart.
 import { useEffect, useMemo, useState } from "react";
 import { mount } from "../start.jsx";
 import { api, useData } from "../api.js";
-import { DishCard, LoadError, Loading, ORDERABLE, Page, PageHero } from "../ui.jsx";
+import { Band, ChatLink, DishCard, Eyebrow, Icon, LoadError, Loading, ORDERABLE, Page } from "../ui.jsx";
 
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const saved = () => { try { return localStorage.getItem("ut_branch") || ""; } catch { return ""; } };
 
 function Menu() {
   const branches = useData(() => api.branches());
-  const [branch, setBranch] = useState("");
-  const { data, error, slow, retry } = useData(() => api.menu(branch), [branch]);
+  const [branch, setBranch] = useState(saved);        // the branch you looked at last time
+  useEffect(() => {                                   // first visit: the first open branch
+    const list = branches.data;
+    if (list?.length && !list.some((b) => b.id === branch)) setBranch((list.find((b) => b.open) || list[0]).id);
+  }, [branches.data, branch]);
+  const pick = (id) => { setBranch(id); try { localStorage.setItem("ut_branch", id); } catch { /* private mode */ } };
+
+  const { data, error, slow, retry } = useData(() => (branch ? api.menu(branch) : new Promise(() => {})), [branch]);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");       // "" = all dishes
   const [veg, setVeg] = useState(false);
   const [later, setLater] = useState(false);          // show the "Coming soon" dishes too
-  const [active, setActive] = useState("");
 
-  const sections = useMemo(() => {
-    if (!data) return [];
-    const q = query.trim().toLowerCase();
-    return data.sections
-      .map((s) => ({ ...s, items: s.items
-        .filter((d) => (!veg || d.veg) && (later || d.status !== "DISABLED") &&
-          (!q || d.name.toLowerCase().includes(q) || (d.description || "").toLowerCase().includes(q)))
-        .sort((a, b) => ORDERABLE.has(b.status) - ORDERABLE.has(a.status)) }))     // what you can order first
-      .filter((s) => s.items.length);
-  }, [data, query, veg, later]);
-  const comingSoon = data ? data.sections.reduce((n, s) => n + s.items.filter((d) => d.status === "DISABLED").length, 0) : 0;
+  const all = useMemo(() => (data ? data.sections.flatMap((s) => s.items.map((dish) => ({ dish, category: s.category }))) : []), [data]);
+  const onSale = all.filter((p) => later || p.dish.status !== "DISABLED");
+  const comingSoon = all.length - all.filter((p) => p.dish.status !== "DISABLED").length;
+  const categories = [...new Set(onSale.map((p) => p.category))];
+  const words = query.trim().toLowerCase();
+  const shown = onSale.filter(({ dish, category: c }) => (words ? `${dish.name} ${dish.description || ""}`.toLowerCase().includes(words)
+    : !category || c === category) && (!veg || dish.veg))                          // searching looks through every category
+    .sort((a, b) => ORDERABLE.has(b.dish.status) - ORDERABLE.has(a.dish.status));   // what you can order first
+  const here = (branches.data || []).find((b) => b.id === branch);
 
-  // Highlight the category you're looking at in the sticky bar.
-  useEffect(() => {
-    if (!sections.length) return undefined;
-    const seen = new IntersectionObserver((entries) => {
-      entries.forEach((e) => { if (e.isIntersecting) setActive(e.target.id); });
-    }, { rootMargin: "-140px 0px -60% 0px" });
-    sections.forEach((s) => { const el = document.getElementById(slug(s.category)); if (el) seen.observe(el); });
-    return () => seen.disconnect();
-  }, [sections]);
-
-  const count = sections.reduce((n, s) => n + s.items.length, 0);
   return (
     <Page current="/menu/">
-      <PageHero eyebrow="Menu" title="Everything we cook">
-        <p>Prices in rupees. Pick your branch to see its prices and what's available right now.</p>
-      </PageHero>
-      <div className="menu-bar">
-        <div className="wrap">
-          <div className="menu-tools">
-            <label className="field">
-              <span className="sr-only">Branch</span>
-              <select value={branch} onChange={(e) => setBranch(e.target.value)}>
-                <option value="">All branches</option>
-                {(branches.data || []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-            </label>
-            <label className="field grow">
-              <span className="sr-only">Search the menu</span>
-              <input type="search" placeholder="Search: biryani, tikka, shake…" value={query} onChange={(e) => setQuery(e.target.value)} />
-            </label>
-            <label className="check"><input type="checkbox" checked={veg} onChange={(e) => setVeg(e.target.checked)} /> Veg only</label>
-            {comingSoon > 0 && (
-              <label className="check"><input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} />
-                Coming soon ({comingSoon})</label>
-            )}
+      <section className="page-hero" style={{ paddingBottom: 0 }}>
+        <div className="wrap menu-hero">
+          <div>
+            <Eyebrow>Live kitchen stock</Eyebrow>
+            <h1>Menu &amp; dishes</h1>
+            <p className="muted">Biryani, karahi, BBQ, fast food and more. Tap any dish to add it to your order.</p>
           </div>
-          {sections.length > 0 && (
-            <nav className="cat-chips" aria-label="Menu categories">
-              {sections.map((s) => (
-                <a key={s.category} href={`#${slug(s.category)}`} className={active === slug(s.category) ? "on" : ""}>
-                  {s.category} <span>{s.items.length}</span>
-                </a>
-              ))}
-            </nav>
+          {branches.data && (
+            <div>
+              <p className="seg-label" id="seg">Prices and stock for</p>
+              <div className="segment" role="group" aria-labelledby="seg">
+                {branches.data.map((b) => <button key={b.id} type="button" aria-pressed={b.id === branch} onClick={() => pick(b.id)}>{b.name}</button>)}
+              </div>
+            </div>
           )}
         </div>
+      </section>
+      <div className="menu-bar">
+        <div className="wrap menu-tools">
+          <div className="cat-chips" role="group" aria-label="Categories">
+            {data && ["", ...categories].map((c) => (
+              <button key={c || "all"} type="button" className="chip" aria-pressed={!words && category === c}
+                      onClick={() => { setCategory(c); setQuery(""); }}>{c || "All dishes"}</button>
+            ))}
+          </div>
+          <label className="search">
+            <span className="sr-only">Search the menu</span><Icon.search />
+            <input type="search" placeholder="Search biryani, karahi, shake…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        </div>
       </div>
-      <div className="wrap section-tight">
-        {error && <LoadError retry={retry} what="the menu" />}
-        {!error && !data && <Loading slow={slow} rows={6} />}
-        {data && !count && <p className="empty">No dishes match “{query}”{veg ? " (veg only)" : ""}. Try another word.</p>}
-        {sections.map((s) => (
-          <section key={s.category} id={slug(s.category)} className="menu-section">
-            <div className="menu-section-head">
-              <h2>{s.category}</h2>
-              {s.description && <p className="muted">{s.description}</p>}
+      <div className="menu-list">
+        <div className="wrap">
+          {(error || branches.error) && <LoadError retry={() => { branches.retry(); retry(); }} what="the menu" />}
+          {!error && !branches.error && !data && <Loading slow={slow || branches.slow} rows={8} />}
+          {data && (comingSoon > 0 || all.some((p) => p.dish.veg)) && (
+            <div className="checks">
+              {all.some((p) => p.dish.veg) && <label className="check"><input type="checkbox" checked={veg} onChange={(e) => setVeg(e.target.checked)} /> Veg only</label>}
+              {comingSoon > 0 && (
+                <label className="check"><input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} /> Coming soon ({comingSoon})</label>
+              )}
             </div>
-            <div className="dish-grid">{s.items.map((d) => <DishCard key={d.menu_id} dish={d} category={s.category} />)}</div>
-          </section>
-        ))}
+          )}
+          {data && !shown.length && <p className="empty">No dishes match{words ? ` “${query.trim()}”` : ""}{veg ? " (veg only)" : ""}. Try another word or category.</p>}
+          <div className="dish-grid">{shown.map((p) => <DishCard key={p.dish.menu_id} {...p} branch={branch} />)}</div>
+        </div>
       </div>
+      <Band eyebrow={here ? `${here.name} branch · ${here.open ? "taking orders now" : here.status_text || "closed now"}` : null} title="Your order waits in the chat"
+            text="Dishes you add stay in your cart. Review them there, or type what you want in English or Roman Urdu.">
+        <ChatLink path="/menu" className="btn btn-saffron">Review in chat</ChatLink>
+      </Band>
     </Page>
   );
 }

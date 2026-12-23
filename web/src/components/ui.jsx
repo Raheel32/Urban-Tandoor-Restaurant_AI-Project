@@ -82,9 +82,12 @@ export function Stepper({ qty, name, onLess, onMore, small }) {
 }
 
 // "+" when the dish is not in the cart yet, the stepper when it is.
-export function AddOrStep({ item, small, pill }) {
+// pending = the menu of the chosen branch is still loading (the dishes shown are from the menu without a branch): dots, not
+// "Abhi nahi", which would look as if the restaurant had stopped serving.
+export function AddOrStep({ item, small, pill, pending }) {
   const app = useApp();
   const qty = app.qtyOf(item.menu_id);
+  if (pending) return <span className="wait-dots" role="status" aria-label="Load ho raha hai"><i /><i /><i /></span>;
   if (!item.can_add) return <span className="muted">{app.cart.branch ? "Abhi nahi" : ""}</span>;
   if (qty > 0) {
     return <Stepper qty={qty} name={item.name} small={small} onLess={() => app.less(item.menu_id)} onMore={() => app.add(item.menu_id)} />;

@@ -8,18 +8,19 @@ const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
 // ---------------------------------------------------------------- screens = the part of the address after "#"
+// #/add/MENU001/UTG-KHI-001 = the website's "+ Add to order" (App.jsx AddFromSite)
 // #/  #/menu  #/menu/BBQ  #/checkout  #/order/ORD-2026-000001  #/login  #/account
 // Using the address means the phone's BACK button works and a screen can be shared or reloaded.
 function readRoute() {
   const parts = decodeURIComponent(window.location.hash.replace(/^#\/?/, "")).split("/").filter(Boolean);
-  return { name: parts[0] || "home", param: parts[1] || null };
+  return { name: parts[0] || "home", param: parts[1] || null, extra: parts[2] || null };
 }
 
 export const embedded = new URLSearchParams(window.location.search).has("embed");   // inside the website widget
 
 // The website around the widget may open the chat at a screen with words ready in the message box ("Book a table"
 // button). The words only FILL the box: the customer still presses send. Screens are limited to the app's own.
-const SCREENS = new Set(["home", "menu", "checkout", "order", "login", "account"]);
+const SCREENS = new Set(["home", "menu", "checkout", "order", "login", "account", "add"]);
 const DRAFT_MAX = 200;
 const cleanDraft = (text) => (typeof text === "string" ? text.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, DRAFT_MAX) : "");
 const safePath = (path) => {
@@ -222,6 +223,11 @@ export function AppProvider({ children }) {
   // A plain "Added 1 × ..." needs no message (the - n + shows it); a warning about stock or size does.
   const add = useCallback((menuId, qty = 1) => cartStep((sid) => api.add(sid, menuId, qty),
                                                         { quiet: (m) => /^Added [^.]*\.$/.test(m) }), [cartStep]);
+  // From the website: the dish goes in the cart. A cart that has no branch yet gets the branch chosen on the website.
+  const addFromSite = useCallback((menuId, branch) => cartStep(async (sid) => {
+    if (!ref.current.cart.branch && branch) await api.setBranch(sid, branch);
+    return api.add(sid, menuId, 1);
+  }), [cartStep]);
   const addDeal = useCallback((dealId, choices) => cartStep((sid) => api.addDeal(sid, dealId, choices)), [cartStep]);
   const switchDeal = useCallback((dealId) => cartStep((sid) => api.switchDeal(sid, dealId)), [cartStep]);
   const setQty = useCallback((lineId, qty) => cartStep((sid) => api.setQty(sid, lineId, qty), { quiet: true }), [cartStep]);
@@ -298,9 +304,9 @@ export function AppProvider({ children }) {
   const value = useMemo(() => ({
     // app.toast("...") shows a message; app.toastMessage is the one showing now.
     ...s, toastMessage: s.toast, route, go, patch, toast, applyView, init, startChat, loadMe, recover,
-    send, talkToStaff, setBranch, add, addDeal, switchDeal, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
+    send, talkToStaff, setBranch, add, addFromSite, addDeal, switchDeal, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
     login, register, logout, forgetMe, newChat,
-  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, talkToStaff, setBranch, add, addDeal, switchDeal,
+  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, talkToStaff, setBranch, add, addFromSite, addDeal, switchDeal,
       setQty, less, qtyOf,
        clearCart, reorder, menuFor, refreshMenu, quick, login, register, logout, forgetMe, newChat]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

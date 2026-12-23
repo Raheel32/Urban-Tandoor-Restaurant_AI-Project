@@ -145,6 +145,8 @@ The next booking on that table can start at 21:30.
 | `GET /tables/options` | `branch`, `party_size` (+ `date`, `time`; empty = right now) → the free tables of the best-fitting size, or joinable groups |
 | `PATCH /tables/{table_id}` | `seats`, `label`, `area`, `active` |
 | `GET /reservations/availability` | `branch`, `date`, `time`, `party_size` → available, or `alternatives` |
+| `GET /site/tables` | public, for the website: `branch`, `date`, `guests` → every start time with a free table |
+| `POST /site/bookings` | public, for the website: book (the customer rules apply; at most `SITE_BOOKINGS_PER_IP_DAY` per internet address) |
 | `POST /reservations` | book (409 with `alternatives` when full); header `Idempotency-Key` makes a retry safe |
 | `POST /reservations/walk-in` | seat guests now |
 | `GET /reservations?branch_id=&date=&status=` | list by start time |

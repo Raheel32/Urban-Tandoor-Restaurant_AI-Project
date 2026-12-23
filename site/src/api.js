@@ -1,10 +1,13 @@
-// The ONLY file that talks to the API. The website only READS public data (no login, no secrets):
+// The ONLY file that talks to the API. The website reads public data (no login, no secrets):
 //   GET /chat/settings   phone number, whether orders and bookings are on
 //   GET /chat/branches   branches, addresses, hours, open now?
 //   GET /chat/menu       the menu (with ?branch=: that branch's prices and live stock)
 //   GET /chat/deals      the deals on offer
 //   GET /chat/delivery/areas   delivery areas, fee, minimum order, minutes
-// Ordering and booking happen in the customer app (the chat bubble), never here.
+// ... and does two things itself (app/routers/site.py):
+//   GET /site/tables + POST /site/bookings   the "Book a table" form
+//   POST /site/track                         "Track order": order number + phone number
+// Ordering happens in the customer app (the chat bubble), never here.
 import { useEffect, useState } from "react";
 import { API_URL } from "./config.js";
 
@@ -31,7 +34,29 @@ async function getJson(path) {
   }
 }
 
+// A request that must be fresh (free tables, a booking, an order's status): never cached. A problem the visitor can fix
+// ("that time has passed") arrives as the API's own sentence in error.message.
+async function ask(method, path, body) {
+  let res;
+  try {
+    res = await fetch(API_URL + path, { method, headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new Error("We couldn't reach the restaurant's server. Please check your internet and try again.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = new Error(typeof data?.detail === "string" ? data.detail : "Something is not right. Please check the form and try again.");
+    error.status = res.status;
+    throw error;
+  }
+  return data;
+}
+
 export const api = {
+  tables: (branch, date, guests) => ask("GET", `/site/tables?${new URLSearchParams({ branch, date, guests })}`),
+  book: (booking) => ask("POST", "/site/bookings", booking),
+  track: (order_no, phone) => ask("POST", "/site/track", { order_no, phone }),
   settings: () => getJson("/chat/settings"),
   branches: () => getJson("/chat/branches"),
   menu: (branch) => getJson(`/chat/menu${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),

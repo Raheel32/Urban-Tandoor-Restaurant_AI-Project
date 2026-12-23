@@ -377,3 +377,11 @@ a { color: var(--red); }
 .points-n { font-size: 34px; font-weight: 800; line-height: 1.15; }
 .points-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .points-bar span { display: block; height: 100%; background: var(--red); border-radius: 4px; }
+
+/* three dots while a branch's menu loads (components/ui.jsx AddOrStep) */
+.wait-dots { display: inline-flex; gap: 4px; align-items: center; min-height: 32px; padding: 0 8px; }
+.wait-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--red); opacity: 0.25; animation: wait-dot 1s infinite; }
+.wait-dots i:nth-child(2) { animation-delay: 0.15s; }
+.wait-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes wait-dot { 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wait-dots i { animation: none; opacity: 0.6; } }

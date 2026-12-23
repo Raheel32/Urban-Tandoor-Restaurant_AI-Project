@@ -12,35 +12,50 @@ export const brand = {
   tagline: "Straight from the tandoor to your table.",
 };
 
-export const nav = [
+export const nav = [                           // the menu at the top
   { href: "/", label: "Home" },
   { href: "/menu/", label: "Menu" },
   { href: "/deals/", label: "Deals" },
   { href: "/locations/", label: "Branches" },
-  { href: "/about/", label: "About" },
-  { href: "/contact/", label: "Contact" },
+  { href: "/track/", label: "Track order" },
 ];
+export const footerNav = [...nav.slice(1), { href: "/about/", label: "About" }, { href: "/contact/", label: "Contact" }];
 
 export const home = {
-  eyebrow: "BBQ · Biryani · Karahi",
-  title: ["Fire, smoke and", "proper Karachi flavour."],
-  intro: "Order from our full menu or book a table in a simple chat. Type in English or Roman Urdu, or send a voice note. Our assistant does the rest.",
-  chat: [                                      // the little example conversation in the hero
+  eyebrow: "Karachi · PECHS · Gulshan-e-Iqbal",
+  title: { before: "Fire, smoke and ", em: "proper Karachi", after: " flavour." },
+  intro: "Order from our full menu or book a table in one simple chat. Type in English or Roman Urdu, or send a voice note.",
+  prompts: ["2 chicken biryani aur ek mint margarita", "Mutton Karahi available hai?"],   // tap one: the chat opens with these words
+  chat: [                                      // the little EXAMPLE conversation at the top
     { who: "you", text: "2 chicken biryani aur ek mint margarita" },
     { who: "bot", text: "Done! 2 × Chicken Biryani and 1 × Mint Margarita are in your cart. Delivery or pickup?" },
-    { who: "you", text: "Delivery, PECHS" },
+    { who: "you", text: "Delivery, PECHS Block 6" },
   ],
+  preview: { label: "Order preview · PECHS delivery", text: "3 items, total shown before you confirm" },
   steps: [
-    { title: "Chat or tap", text: "Tell the assistant what you'd like, or tap + on the menu. It knows every dish, price and deal." },
-    { title: "Check and confirm", text: "You see the full order with the total before anything is sent. Nothing is ordered until you confirm." },
-    { title: "Track it live", text: "Follow your order from the kitchen to your door, and talk to a real person if you need one." },
+    { step: "Chat or tap", title: "Tell the assistant what you'd like", text: "Write in English or Roman Urdu, or tap any dish on the menu. It knows every price, deal and what each branch has in stock." },
+    { step: "Check and confirm", title: "Review your total", text: "See every dish, the delivery fee and the total in rupees. Nothing is sent to the kitchen until you confirm." },
+    { step: "Track it live", title: "Kitchen to door, or talk to staff", text: "Follow your order here or in the chat, and ask for a real person at your branch any time." },
   ],
   features: [
     { title: "English or Urdu", text: "Write the way you text: English, Roman Urdu or اردو." },
     { title: "Voice notes", text: "Signed in? Just say your order. You check the words before they're sent." },
-    { title: "Book a table", text: "Pick the branch, day, time and number of guests, all in the chat." },
+    { title: "Book a table", text: "Pick the branch, day, time and number of guests, in the chat or on this website." },
     { title: "Real people too", text: "Ask for staff any time and someone from the branch takes over the chat." },
   ],
+};
+
+// Our own photos, by the dish's exact name on the menu (small letters). A dish that is not here shows the picture from the
+// database, or a drawing. To add one: put the file in site/public/dishes/ and add a line.
+export const photos = {
+  "chicken biryani": "/dishes/chicken-biryani.webp",
+  "beef seekh kabab": "/dishes/beef-seekh-kabab.webp",
+  "mutton karahi": "/dishes/mutton-karahi.webp",
+  "chicken malai boti": "/dishes/chicken-malai-boti.webp",
+  "beef nihari": "/dishes/beef-nihari.webp",
+  "garlic naan": "/dishes/garlic-naan.webp",
+  "mint margarita": "/dishes/mint-margarita.webp",
+  "gulab jamun": "/dishes/gulab-jamun.webp",
 };
 
 // ⚠️ DUMMY CONTENT: the About page below is sample text for now (Peter, 2026-12). Replace it with the restaurant's real

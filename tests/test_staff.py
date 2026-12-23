@@ -416,13 +416,15 @@ def test_first_run_creates_the_admin_and_logs_in(monkeypatch, db):
 def test_login_form_wrong_then_right_pin_and_logout(monkeypatch, db, team):
     at = open_staff_app(monkeypatch, db, login=False)
     assert at.title[0].value.endswith("Staff login")
+    at.button(key="FormSubmitter:login_form-Log in").click().run()
+    assert [e.value for e in at.error] == ["Enter your username and PIN."]
     at.text_input(key="login_user").set_value("sana")
-    at.text_input(key="login_pin").set_value("0000").run()
-    at.button(key="login_go").click().run()
+    at.text_input(key="login_pin").set_value("0000")
+    at.button(key="FormSubmitter:login_form-Log in").click().run()
     assert any("Wrong username or PIN" in e.value for e in at.error)
     at.text_input(key="login_user").set_value("sana")
-    at.text_input(key="login_pin").set_value(PIN).run()
-    at.button(key="login_go").click().run()
+    at.text_input(key="login_pin").set_value(PIN)
+    at.button(key="FormSubmitter:login_form-Log in").click().run()
     assert not at.exception and screens(at) == ["Pickup & delivery", "Bills", "Today",
                                                                                 "Live chats", "Complaints", "Riders"]
     assert any("Sana Khan" in e.label for e in at.sidebar.expander)

@@ -1,26 +1,34 @@
-// DEALS: the deals the restaurant has approved (staff app → Deals), with what's inside and the saving.
+// DEALS: the deals the restaurant has approved (staff app → Deals). The one that saves the most is shown big.
 import { mount } from "../start.jsx";
 import { api, useData } from "../api.js";
-import { ChatLink, DealCard, LoadError, Loading, Page, PageHero } from "../ui.jsx";
+import { Band, ChatLink, DealCard, LoadError, Loading, Page, PageHero } from "../ui.jsx";
 
 function Deals() {
   const { data, error, slow, retry } = useData(() => api.deals());
+  const [best, ...rest] = [...(data || [])].sort((a, b) => (b.saving_pkr || 0) - (a.saving_pkr || 0));
   return (
     <Page current="/deals/">
-      <PageHero eyebrow="Deals" title="Combos that save you money">
-        <p>Tap <strong>Get this deal</strong> and the assistant asks for your choices, like which drink, then adds it to your cart.</p>
+      <PageHero eyebrow="Dine-in, pickup and delivery" title="Feast deals & combos">
+        <p>For family dinners, office lunches and late-night cravings. Tap a deal, choose your drink or side, and it goes in your cart.</p>
       </PageHero>
-      <div className="wrap section-tight">
+      <div className="wrap" style={{ paddingBottom: 32 }}>
         {error && <LoadError retry={retry} what="the deals" />}
         {!error && !data && <Loading slow={slow} what="the deals" />}
-        {data && !data.length && (
+        {data && !best && (
           <div className="empty">
             <p><strong>No deals running right now.</strong> New ones appear here as soon as the restaurant adds them.</p>
-            <ChatLink path="/menu" className="btn btn-red">See the menu</ChatLink>
+            <a href="/menu/" className="btn btn-red">See the menu</a>
           </div>
         )}
-        {data && data.length > 0 && <div className="deal-grid on-light">{data.map((d) => <DealCard key={d.deal_id} deal={d} />)}</div>}
+        {best && <DealCard deal={best} big />}
       </div>
+      {rest.length > 0 && (
+        <section className="section soft"><div className="wrap"><div className="deal-grid">{rest.map((d) => <DealCard key={d.deal_id} deal={d} />)}</div></div></section>
+      )}
+      <Band eyebrow="Order in Roman Urdu or English" title="Not sure which one?"
+            text="Tell the assistant how many people are eating and it suggests a deal.">
+        <ChatLink path="/" say="Hum 4 log hain, konsi deal achi rahegi?" className="btn btn-saffron">Ask in the chat</ChatLink>
+      </Band>
     </Page>
   );
 }
