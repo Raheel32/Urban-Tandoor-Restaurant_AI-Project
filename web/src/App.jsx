@@ -15,7 +15,8 @@ import Receipt from "./screens/Receipt.jsx";
 const SCREENS = { home: Home, menu: Menu, checkout: Checkout, order: Tracking, receipt: Receipt, login: Login,
                   account: Account, add: AddFromSite };
 
-// "+ Add to order" on the website opens the app here: add the dish once, then show the menu with the cart bar.
+// "+ Add to order" on the website opens the app here: add the dish once, then show the dish's category
+// with the cart bar.
 // Without a branch the menu asks for one first. replace(): the back button must not add the dish again.
 function AddFromSite() {
   const app = useApp();
@@ -23,7 +24,12 @@ function AddFromSite() {
   useEffect(() => {
     if (done.current) return;
     done.current = true;
-    app.addFromSite(app.route.param, app.route.extra).finally(() => window.location.replace("#/menu"));
+    const { param: dish, extra: branch } = app.route;
+    app.addFromSite(dish, branch)
+      .then(() => app.menuFor(app.cart.branch?.id || branch))
+      .then((menu) => menu.sections.find((s) => s.items.some((i) => i.menu_id === dish))?.category)
+      .catch(() => null)
+      .then((category) => window.location.replace(`#/menu${category ? `/${encodeURIComponent(category)}` : ""}`));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="center"><div className="spinner" aria-label="Loading" /></div>;
 }

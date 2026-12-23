@@ -103,7 +103,7 @@ site/
   src/content.js          ✏️ the words
   src/api.js              the ONLY file that calls the API (and keeps answers for 5 minutes)
   src/config.js           reads site/.env
-  src/styles.css          the design: colours in :root at the top
+  src/styles.css          the design: colours in :root at the top, the phone and tablet layout at the bottom
   public/                 copied as-is: favicon, robots.txt, dishes/ (the photos)
   vercel.json, netlify.toml   hosting settings
 ```
