@@ -15,4 +15,4 @@ export const cleanAddress = (address) => (address || "").replace(/\s*\(demo addr
 export const mapsLink = (address) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanAddress(address))}`;
 export const mapsEmbed = (address) => `https://www.google.com/maps?q=${encodeURIComponent(cleanAddress(address))}&output=embed`;
 
-export const pkr = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString("en-PK")}`;
+export const pkr = (n) => `Rs. ${Math.round(Number(n) || 0).toLocaleString("en-PK")}`;

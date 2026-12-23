@@ -20,7 +20,7 @@ def _html(page: str) -> Path:
 
 def test_every_page_has_its_html_and_script():
     pages = _pages()
-    assert {"index", "menu", "deals", "locations", "about", "contact", "404"} == set(pages)
+    assert {"index", "menu", "deals", "locations", "track", "about", "contact", "404"} == set(pages)
     for page in pages:
         html = _html(page).read_text(encoding="utf-8")
         assert re.search(r"<title>[^<]*Urban Tandoor[^<]*</title>", html), page

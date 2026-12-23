@@ -349,6 +349,37 @@ def availability(db, *, branch, date, time, party_size, stay_minutes_wanted=None
     return result
 
 
+def free_times(db, *, branch, date, party_size, now_fn=now_pkt) -> dict:
+    """Every start time on this day with a free table for the party, for the website's booking form. The same rules as a
+    booking (hours, notice, group size, cleaning time), but with the day's hours and bookings read ONCE instead of per time."""
+    from .hours import _parse, get_hours, shifts
+    b = _branch(db, branch)
+    now = now_fn()
+    day = parse_when(date, "00:00", now)
+    party = _check_party(party_size, False, b)
+    stay = timedelta(minutes=stay_minutes(party))
+    hold = stay + timedelta(minutes=config.RES_GAP_MINUTES)
+    tables = list_tables(db, b["_id"], active_only=True)
+    h = get_hours(db, b["_id"])
+    periods, closed_until = shifts(h, day, 2), _parse((h.get("closed_now") or {}).get("until"))
+    taken: dict = {}                                       # 15-minute slot -> the tables taken then
+    query = {"branch_id": b["_id"], "slot": {"$gte": day.strftime(SLOT_FMT), "$lt": (day + timedelta(days=1) + hold).strftime(SLOT_FMT)}}
+    for s in db[SLOTS].find(query, {"table_id": 1, "slot": 1}):
+        taken.setdefault(s["slot"], set()).add(s["table_id"])
+    times, start = [], day
+    while start.date() == day.date():
+        open_then = any(s <= start and start + stay <= e for s, e in periods) and not (closed_until and start < closed_until)
+        try:
+            _check_time(start, now, False)
+        except ReservationError:
+            open_then = False
+        if open_then and _choose(tables, set().union(*(taken.get(x, set()) for x in _slots(start, start + hold))), party):
+            times.append(start.strftime("%H:%M"))
+        start += timedelta(minutes=config.RES_SLOT_MINUTES)
+    return {"branch": b["branch_name"], "date": day.date().isoformat(), "party_size": party, "times": times,
+            "max_party": config.RES_MAX_PARTY, "last_date": (now + timedelta(days=config.RES_MAX_DAYS_AHEAD)).date().isoformat()}
+
+
 def _joined_options(tables: list, busy: set, party: int, limit: int = 8) -> list:
     """Every way to seat the party on 2 to 6 NEIGHBOURING free tables: fewest tables first, then fewest spare seats."""
     free = [t for t in tables if t.get("active", True) and t["table_id"] not in busy]

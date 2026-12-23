@@ -23,13 +23,14 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from app import abuse, complaints, config, customers, delivery, hours, livechat, loyalty, ratings
 from app import bills as bill_service
 from app import marketing as marketing_consent
 from app import deals as deal_service
 from app import orders as order_service
-from app.common import find_branch
+from app.common import find_branch, iso
 from app.embeddings import get_embedder
 from . import cards, persona, suggest, voice
 from .agent import ChatAgent
@@ -613,6 +614,25 @@ class ChatService:
                 "complaint": complaints.customer_view(complaints.for_order(self.db, order["order_no"])),
                 "complaint_kinds": complaints.KINDS, "rating": ratings.customer_view(self.db, order, self.now_fn),
                 "points": loyalty.order_view(self.db, order)}
+
+    def track(self, order_no, phone) -> dict:
+        """The website's "Track order" page: order number AND the phone number it was placed with, for a few days. Shows the
+        steps, dishes and total; never the name, address or phone, so a guessed pair gives nothing personal away."""
+        wanted, number = order_service.normalize_phone(phone), re.findall(r"\d+", str(order_no or ""))
+        order = None
+        if wanted and number and len(number[-1]) <= 9:
+            since = iso(self.now_fn() - timedelta(days=config.SITE_TRACK_DAYS))
+            order = self.db[order_service.ORDERS].find_one(
+                {"customer.phone": wanted, "_id": {"$regex": f"-{int(number[-1]):06d}$"}, "created_at": {"$gte": since}},
+                sort=[("created_at", -1)])
+        if order is None:
+            raise ChatError("We can't find an order with this number and phone. Check both, or ask us in the chat.", 404)
+        view = self.order_view(order_service.public(order))
+        keep = ("order_no", "type", "branch", "status", "status_text", "placed_at", "steps", "ended", "reason", "subtotal_pkr",
+                "delivery_fee_pkr", "points_used", "total_pkr", "payment", "paid", "delivery_minutes", "pickup_time",
+                "poll_seconds")
+        return {**{k: view[k] for k in keep if k in view},
+                "lines": [{k: ln.get(k) for k in ("item", "qty", "size", "add_ons", "includes", "line_total_pkr") if ln.get(k)} for ln in view["lines"]]}
 
     # ------------------------------------------------------------------ 4b. the bill / receipt
     def receipt(self, sid, order_no: str, account: dict | None = None) -> dict:
