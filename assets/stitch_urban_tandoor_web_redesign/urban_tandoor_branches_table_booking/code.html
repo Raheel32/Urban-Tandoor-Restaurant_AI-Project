@@ -159,14 +159,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Top Navigation -->
     <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
-      <div class="max-w-7xl mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
-        <a href="../customer-home/CustomerHome.html" class="flex items-center gap-gutter-sm">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-sm md:py-gutter-md flex items-center justify-between gap-gutter-sm md:gap-gutter-lg">
+        <a href="../customer-home/CustomerHome.html" class="flex items-center gap-gutter-sm min-w-0">
+          <span class="inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-full bg-light-primary text-light-on-primary shrink-0">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">local_fire_department</span>
           </span>
-          <div class="flex items-baseline gap-gutter-sm">
-            <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Urban Tandoor</span>
-            <span class="font-body text-label-sm text-light-secondary" dir="rtl" data-design-text-token="label-sm">اربن تندور</span>
+          <div class="flex items-center gap-gutter-xs md:gap-gutter-sm">
+            <span class="font-headline text-title-md md:text-title-lg text-light-on-surface">Urban Tandoor</span>
+            <span class="hidden sm:inline font-body text-label-sm text-light-secondary" dir="rtl">اربن تندور</span>
           </div>
         </a>
 
@@ -178,23 +178,33 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <a href="../track-order/TrackOrder.html" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Track order</a>
         </nav>
 
-        <div class="flex items-center gap-gutter-sm">
-          <a href="../customer-home/CustomerHome.html#chat-box" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <div class="flex items-center gap-gutter-xs md:gap-gutter-sm shrink-0">
+          <a href="../customer-home/CustomerHome.html#chat-box" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-xs md:gap-gutter-sm px-gutter-md md:px-gutter-lg py-2 md:py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm md:text-label-lg shrink-0 transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_bag</span>
-            <span data-design-text-token="label-lg">Order online</span>
+            <span>Order online</span>
           </a>
+          <button type="button" aria-label="Toggle navigation menu" aria-expanded="false" onclick="var m=document.getElementById(&#39;mobile-nav&#39;);m.hidden=!m.hidden;this.setAttribute(&#39;aria-expanded&#39;,String(!m.hidden))" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+          </button>
         </div>
       </div>
+      <nav id="mobile-nav" hidden aria-label="Mobile navigation" class="md:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+        <a href="../customer-home/CustomerHome.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Home</a>
+        <a href="../menu-dishes/MenuDishes.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Menu</a>
+        <a href="../deals-combos/DealsCombos.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Deals</a>
+        <a href="#branches-top" class="py-2 font-label text-label-lg text-light-primary">Branches</a>
+        <a href="../track-order/TrackOrder.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Track order</a>
+      </nav>
     </header>
 
     <main id="branches-top" class="flex-1">
 
       <!-- Page Header -->
-      <section class="max-w-7xl mx-auto px-gutter-xl pt-section pb-gutter-xl flex flex-col gap-gutter-md">
+      <section class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl pt-gutter-xl md:pt-section pb-gutter-lg md:pb-gutter-xl flex flex-col gap-gutter-md">
         <p class="font-label text-label-sm text-light-secondary tracking-wide" data-design-text-token="label-sm">
           Three Karachi Kitchens · Open 12:00 PM – 1:00 AM
         </p>
-        <h1 class="font-display text-display-lg text-light-on-surface text-balance" data-design-text-token="display-lg">
+        <h1 class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance" data-design-text-token="display-lg">
           Branches &amp; Table Booking
         </h1>
         <p class="font-body text-body-lg text-light-on-surface-variant max-w-prose" data-design-text-token="body-lg">
@@ -203,7 +213,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </section>
 
       <!-- 2-Column Split: Karachi Branches + Interactive Table Booking -->
-      <section class="max-w-7xl mx-auto px-gutter-xl pb-section">
+      <section class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl pb-gutter-xl md:pb-section">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
 
           <!-- Left (6 cols): 3 Branch Cards -->
@@ -211,51 +221,51 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Our Karachi locations</h2>
 
             <!-- Branch 1 -->
-            <article class="p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
+            <article class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
               <div class="flex items-center justify-between gap-gutter-sm">
                 <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">PECHS Block 6</h3>
-                <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Open · 10m wait</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0" data-design-text-token="label-sm">Open · 10m wait</span>
               </div>
               <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
                 Plot 42-C, Shahrah-e-Faisal Service Rd, PECHS Block 6, Karachi
               </p>
-              <div class="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
                 <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums" data-design-text-token="mono-md">021-3452-8810</span>
-                <button type="button" onclick="pickBranch(&#39;PECHS Block 6&#39;)" class="font-label text-label-sm text-light-primary hover:underline">
+                <button type="button" onclick="pickBranch(&#39;PECHS Block 6&#39;)" class="font-label text-label-sm text-light-primary shrink-0 hover:underline">
                   <span data-design-text-token="label-sm">Select for booking</span>
                 </button>
               </div>
             </article>
 
             <!-- Branch 2 -->
-            <article class="p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
+            <article class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
               <div class="flex items-center justify-between gap-gutter-sm">
                 <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Clifton Block 4</h3>
-                <span class="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm" data-design-text-token="label-sm">Busy · 20m wait</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm shrink-0" data-design-text-token="label-sm">Busy · 20m wait</span>
               </div>
               <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
                 Boat Basin Food Street, Block 4 Clifton, Karachi
               </p>
-              <div class="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
                 <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums" data-design-text-token="mono-md">021-3586-4412</span>
-                <button type="button" onclick="pickBranch(&#39;Clifton Block 4&#39;)" class="font-label text-label-sm text-light-primary hover:underline">
+                <button type="button" onclick="pickBranch(&#39;Clifton Block 4&#39;)" class="font-label text-label-sm text-light-primary shrink-0 hover:underline">
                   <span data-design-text-token="label-sm">Select for booking</span>
                 </button>
               </div>
             </article>
 
             <!-- Branch 3 -->
-            <article class="p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
+            <article class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-gutter-sm">
               <div class="flex items-center justify-between gap-gutter-sm">
                 <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">DHA Phase 6</h3>
-                <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Open · No wait</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0" data-design-text-token="label-sm">Open · No wait</span>
               </div>
               <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
                 Lane 4, Bukhari Commercial, DHA Phase 6, Karachi
               </p>
-              <div class="flex items-center justify-between pt-gutter-sm border-t border-light-outline-variant">
+              <div class="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
                 <span class="font-mono text-mono-md text-light-on-surface-variant tabular-nums" data-design-text-token="mono-md">021-3524-9901</span>
-                <button type="button" onclick="pickBranch(&#39;DHA Phase 6&#39;)" class="font-label text-label-sm text-light-primary hover:underline">
+                <button type="button" onclick="pickBranch(&#39;DHA Phase 6&#39;)" class="font-label text-label-sm text-light-primary shrink-0 hover:underline">
                   <span data-design-text-token="label-sm">Select for booking</span>
                 </button>
               </div>
@@ -263,7 +273,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
 
           <!-- Right (6 cols): Table Reservation Form -->
-          <div class="lg:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+          <div class="lg:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg">
             <div>
               <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Book a table</h2>
               <p class="font-body text-body-md text-light-on-surface-variant mt-1" data-design-text-token="body-md">
@@ -331,7 +341,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Footer -->
     <footer class="bg-light-inverse-surface text-light-inverse-on-surface py-gutter-xl">
-      <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
         <div class="flex flex-col gap-gutter-xs">
           <div class="flex items-baseline gap-gutter-sm">
             <span class="font-headline text-title-lg" data-design-text-token="title-lg">Urban Tandoor</span>

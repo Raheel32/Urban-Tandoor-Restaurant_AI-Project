@@ -159,14 +159,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Top Navigation -->
     <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
-      <div class="max-w-7xl mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
-        <a href="#top" class="flex items-center gap-gutter-sm">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-sm md:py-gutter-md flex items-center justify-between gap-gutter-sm md:gap-gutter-lg">
+        <a href="#top" class="flex items-center gap-gutter-sm min-w-0">
+          <span class="inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-full bg-light-primary text-light-on-primary shrink-0">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">local_fire_department</span>
           </span>
-          <div class="flex items-baseline gap-gutter-sm">
-            <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Urban Tandoor</span>
-            <span class="font-body text-label-sm text-light-secondary" dir="rtl" data-design-text-token="label-sm">اربن تندور</span>
+          <div class="flex items-center gap-gutter-xs md:gap-gutter-sm">
+            <span class="font-headline text-title-md md:text-title-lg text-light-on-surface">Urban Tandoor</span>
+            <span class="hidden sm:inline font-body text-label-sm text-light-secondary" dir="rtl">اربن تندور</span>
           </div>
         </a>
 
@@ -178,19 +178,29 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <a href="../track-order/TrackOrder.html" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Track order</a>
         </nav>
 
-        <div class="flex items-center gap-gutter-sm">
-          <a href="#chat-box" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <div class="flex items-center gap-gutter-xs md:gap-gutter-sm shrink-0">
+          <a href="#chat-box" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-xs md:gap-gutter-sm px-gutter-md md:px-gutter-lg py-2 md:py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm md:text-label-lg shrink-0 transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_bag</span>
-            <span data-design-text-token="label-lg">Order online</span>
+            <span>Order online</span>
           </a>
+          <button type="button" aria-label="Toggle navigation menu" aria-expanded="false" onclick="var m=document.getElementById(&#39;mobile-nav&#39;);m.hidden=!m.hidden;this.setAttribute(&#39;aria-expanded&#39;,String(!m.hidden))" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+          </button>
         </div>
       </div>
+      <nav id="mobile-nav" hidden aria-label="Mobile navigation" class="md:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+        <a href="#top" class="py-2 font-label text-label-lg text-light-primary">Home</a>
+        <a href="../menu-dishes/MenuDishes.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Menu</a>
+        <a href="../deals-combos/DealsCombos.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Deals</a>
+        <a href="../branches-booking/BranchesBooking.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Branches</a>
+        <a href="../track-order/TrackOrder.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Track order</a>
+      </nav>
     </header>
 
     <main id="top" class="flex-1">
 
       <!-- Hero Split -->
-      <section class="max-w-7xl mx-auto px-gutter-xl py-section">
+      <section class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-xl md:py-section">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
 
           <!-- Left: Editorial Copy & Quick Prompts -->
@@ -198,7 +208,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <p class="font-label text-label-sm text-light-secondary tracking-wide" data-design-text-token="label-sm">
               Karachi · PECHS · Clifton · DHA Phase 6
             </p>
-            <h1 class="font-display text-display-lg text-light-on-surface text-balance" data-design-text-token="display-lg">
+            <h1 class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance" data-design-text-token="display-lg">
               Fire, smoke and <em class="italic text-light-primary">proper Karachi</em> flavour.
             </h1>
             <p class="font-body text-body-lg text-light-on-surface-variant max-w-prose text-pretty" data-design-text-token="body-lg">
@@ -206,12 +216,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </p>
 
             <div class="flex flex-wrap items-center gap-gutter-md">
-              <button type="button" onclick="focusChat()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <button type="button" onclick="focusChat()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg shrink-0 transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
                 <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat</span>
                 <span data-design-text-token="label-lg">Start an order</span>
               </button>
 
-              <button type="button" onclick="sendQuickPrompt(&#39;Book a table for 4 tonight at Clifton, 8:30 PM&#39;)" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+              <button type="button" onclick="sendQuickPrompt(&#39;Book a table for 4 tonight at Clifton, 8:30 PM&#39;)" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg shrink-0 transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
                 <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_month</span>
                 <span data-design-text-token="label-lg">Book a table</span>
               </button>
@@ -222,10 +232,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 Try asking in English, Roman Urdu, or اردو:
               </span>
               <div class="flex flex-wrap items-center gap-gutter-sm">
-                <button type="button" onclick="sendQuickPrompt(&#39;2 chicken biryani aur ek mint margarita&#39;)" class="px-gutter-md py-1.5 rounded-full bg-light-surface-container border border-light-outline-variant font-body text-body-md text-light-on-surface hover:bg-light-surface-container-high transition-colors duration-state-change">
+                <button type="button" onclick="sendQuickPrompt(&#39;2 chicken biryani aur ek mint margarita&#39;)" class="px-gutter-md py-1.5 rounded-full bg-light-surface-container border border-light-outline-variant font-body text-body-md text-light-on-surface text-left hover:bg-light-surface-container-high transition-colors duration-state-change">
                   <span data-design-text-token="body-md">&#34;2 chicken biryani aur ek mint margarita&#34;</span>
                 </button>
-                <button type="button" onclick="sendQuickPrompt(&#39;PECHS branch pe Mutton Karahi available hai?&#39;)" class="px-gutter-md py-1.5 rounded-full bg-light-surface-container border border-light-outline-variant font-body text-body-md text-light-on-surface hover:bg-light-surface-container-high transition-colors duration-state-change">
+                <button type="button" onclick="sendQuickPrompt(&#39;PECHS branch pe Mutton Karahi available hai?&#39;)" class="px-gutter-md py-1.5 rounded-full bg-light-surface-container border border-light-outline-variant font-body text-body-md text-light-on-surface text-left hover:bg-light-surface-container-high transition-colors duration-state-change">
                   <span data-design-text-token="body-md">&#34;Mutton Karahi available hai?&#34;</span>
                 </button>
               </div>
@@ -236,24 +246,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="lg:col-span-6" id="chat-box">
             <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden">
               <!-- Chat Header -->
-              <div class="px-gutter-lg py-gutter-md bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
-                <div class="flex items-center gap-gutter-sm">
-                  <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary">
+              <div class="px-gutter-md md:px-gutter-lg py-gutter-md bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-sm min-w-0">
+                  <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary shrink-0">
                     <span class="material-symbols-outlined text-title-md" aria-hidden="true">restaurant</span>
                   </span>
-                  <div>
+                  <div class="min-w-0">
                     <p class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Urban Tandoor Assistant</p>
                     <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">English · Roman Urdu · اردو · Voice notes</p>
                   </div>
                 </div>
-                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm shrink-0">
                   <span class="inline-block w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
                   <span data-design-text-token="label-sm">Online</span>
                 </span>
               </div>
 
               <!-- Chat Thread -->
-              <div id="chat-messages" class="p-gutter-lg flex flex-col gap-gutter-md min-h-72 bg-light-surface-container-lowest">
+              <div id="chat-messages" class="p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md min-h-72 bg-light-surface-container-lowest">
                 <div class="self-end max-w-md px-gutter-md py-2.5 rounded-md bg-light-primary text-light-on-primary">
                   <p class="font-body text-body-md" data-design-text-token="body-md">2 chicken biryani aur ek mint margarita</p>
                 </div>
@@ -269,24 +279,24 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </div>
 
                 <!-- Live Cart Summary Pill -->
-                <div class="self-start w-full px-gutter-md py-3 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-gutter-md">
+                <div class="self-start w-full px-gutter-md py-3 rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-wrap sm:flex-nowrap items-center justify-between gap-gutter-sm md:gap-gutter-md">
                   <div>
                     <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Order preview · PECHS Delivery</p>
                     <p id="cart-summary" class="font-title text-title-md text-light-on-surface tabular-nums" data-design-text-token="title-md">3 items · Rs. 1,850</p>
                   </div>
-                  <button type="button" onclick="confirmSampleOrder()" class="px-gutter-md py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container transition-colors duration-state-change">
+                  <button type="button" onclick="confirmSampleOrder()" class="px-gutter-md py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm shrink-0 hover:bg-light-primary-container transition-colors duration-state-change">
                     <span data-design-text-token="label-sm">Confirm order</span>
                   </button>
                 </div>
               </div>
 
               <!-- Chat Input -->
-              <form onsubmit="handleChatSubmit(event)" class="p-gutter-md bg-light-surface-container-low border-t border-light-outline-variant flex items-center gap-gutter-sm">
-                <button type="button" aria-label="Record voice note" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change">
+              <form onsubmit="handleChatSubmit(event)" class="p-gutter-sm md:p-gutter-md bg-light-surface-container-low border-t border-light-outline-variant flex items-center gap-gutter-sm">
+                <button type="button" aria-label="Record voice note" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface shrink-0 hover:bg-light-surface-container transition-colors duration-state-change">
                   <span class="material-symbols-outlined text-title-md" aria-hidden="true">mic</span>
                 </button>
-                <input id="chat-input" type="text" placeholder="Type your order in English or Roman Urdu…" class="flex-1 px-gutter-md py-2.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-                <button type="submit" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Send message" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
+                <input id="chat-input" type="text" placeholder="Type your order in English or Roman Urdu…" class="flex-1 min-w-0 px-gutter-md py-2.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <button type="submit" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Send message" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary text-light-on-primary shrink-0 transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
                   <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_upward</span>
                 </button>
               </form>
@@ -297,11 +307,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </section>
 
       <!-- Signature Menu Grid (Replaces empty loading boxes) -->
-      <section id="menu" class="bg-light-surface-container-low border-y border-light-outline-variant py-section">
-        <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col gap-gutter-xl">
+      <section id="menu" class="bg-light-surface-container-low border-y border-light-outline-variant py-gutter-xl md:py-section">
+        <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl flex flex-col gap-gutter-xl">
           <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
             <div>
-              <h2 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Fresh from the tandoor</h2>
+              <h2 class="font-headline text-headline-lg-mobile lg:text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Fresh from the tandoor</h2>
               <p class="font-body text-body-lg text-light-on-surface-variant mt-1" data-design-text-token="body-lg">
                 Live stock across PECHS, Clifton, and DHA. Tap any dish to add it to your chat order.
               </p>
@@ -320,7 +330,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </div>
                 <div class="flex items-baseline justify-between gap-gutter-sm">
                   <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Chicken Biryani</h3>
-                  <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">Rs. 750</span>
+                  <span class="font-mono text-mono-md text-light-primary tabular-nums shrink-0" data-design-text-token="mono-md">Rs. 750</span>
                 </div>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
                   Saffron basmati layered with spiced chicken, caramelized onion, and fresh mint.
@@ -358,7 +368,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </div>
                 <div class="flex items-baseline justify-between gap-gutter-sm">
                   <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Mutton Karahi</h3>
-                  <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">Rs. 2,450</span>
+                  <span class="font-mono text-mono-md text-light-primary tabular-nums shrink-0" data-design-text-token="mono-md">Rs. 2,450</span>
                 </div>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
                   Half-kilo tender mutton wok-tossed with blistered tomatoes, green chilies, and ginger.
@@ -377,7 +387,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </div>
                 <div class="flex items-baseline justify-between gap-gutter-sm">
                   <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Mint Margarita</h3>
-                  <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">Rs. 350</span>
+                  <span class="font-mono text-mono-md text-light-primary tabular-nums shrink-0" data-design-text-token="mono-md">Rs. 350</span>
                 </div>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
                   Crushed ice, fresh garden mint, black salt, and squeezed Karachi kagzi lime.
@@ -392,13 +402,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </section>
 
       <!-- How Ordering Works & Assistant Capabilities (Asymmetric Editorial Split) -->
-      <section id="how-it-works" class="max-w-7xl mx-auto px-gutter-xl py-section">
+      <section id="how-it-works" class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-xl md:py-section">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
 
           <!-- Left: 3-Step Flow -->
           <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
             <div>
-              <h2 class="font-headline text-headline-lg text-light-on-surface text-balance" data-design-text-token="headline-lg">
+              <h2 class="font-headline text-headline-lg-mobile lg:text-headline-lg text-light-on-surface text-balance" data-design-text-token="headline-lg">
                 As easy as sending a message
               </h2>
               <p class="font-body text-body-lg text-light-on-surface-variant mt-2" data-design-text-token="body-lg">
@@ -407,17 +417,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <ol class="flex flex-col gap-gutter-md">
-              <li class="p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+              <li class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
                 <span class="font-mono text-mono-md text-light-secondary" data-design-text-token="mono-md">Step 1 · Chat or tap</span>
                 <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Tell the assistant what you&#39;d like</h3>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Write in English or Roman Urdu, or tap any dish above. It knows every price, deal, and branch stock.</p>
               </li>
-              <li class="p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+              <li class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
                 <span class="font-mono text-mono-md text-light-secondary" data-design-text-token="mono-md">Step 2 · Check and confirm</span>
                 <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Review your itemized total</h3>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">See delivery fees, branch prep time, and total in Rupees before anything hits the grill.</p>
               </li>
-              <li class="p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+              <li class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
                 <span class="font-mono text-mono-md text-light-secondary" data-design-text-token="mono-md">Step 3 · Track it live</span>
                 <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Kitchen to door, or talk to staff</h3>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Follow live prep status and ask for a real person at your branch anytime.</p>
@@ -426,37 +436,37 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
 
           <!-- Right: Meet the Assistant -->
-          <div id="assistant" class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+          <div id="assistant" class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
               <div>
                 <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Your waiter, in your pocket</h2>
                 <p class="font-body text-body-md text-light-on-surface-variant mt-1" data-design-text-token="body-md">Connected directly to our PECHS, Clifton, and DHA branch kitchens.</p>
               </div>
-              <button type="button" onclick="focusChat()" class="px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+              <button type="button" onclick="focusChat()" class="px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg shrink-0 self-start sm:self-auto hover:bg-light-primary-container transition-colors duration-state-change">
                 <span data-design-text-token="label-lg">Start a chat</span>
               </button>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+              <div class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
                 <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">translate</span>
                 <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">English or Urdu</h3>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Write the way you text: English, Roman Urdu, or اردو.</p>
               </div>
 
-              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+              <div class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
                 <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">mic</span>
                 <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Voice notes</h3>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Speak your order naturally and review the text before sending.</p>
               </div>
 
-              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+              <div class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
                 <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">calendar_month</span>
                 <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Book a table</h3>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Pick branch, day, time, and guest count right inside the chat.</p>
               </div>
 
-              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+              <div class="p-gutter-md md:p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
                 <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">support_agent</span>
                 <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Real people too</h3>
                 <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Ask for staff anytime and someone at the branch steps into the chat.</p>
@@ -468,17 +478,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </section>
 
       <!-- CTA Banner -->
-      <section class="max-w-7xl mx-auto px-gutter-xl pb-section">
-        <div class="rounded-lg bg-light-primary-container text-light-on-primary p-gutter-xl flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
+      <section class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl pb-gutter-xl md:pb-section">
+        <div class="rounded-lg bg-light-primary-container text-light-on-primary p-gutter-lg md:p-gutter-xl flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
           <div class="flex flex-col gap-gutter-xs">
-            <h2 class="font-headline text-headline-lg text-light-on-primary" data-design-text-token="headline-lg">Hungry yet?</h2>
+            <h2 class="font-headline text-headline-lg-mobile lg:text-headline-lg text-light-on-primary" data-design-text-token="headline-lg">Hungry yet?</h2>
             <p class="font-body text-body-lg text-light-on-primary-container" data-design-text-token="body-lg">Order in a minute, or save a table for tonight in Karachi.</p>
           </div>
           <div class="flex flex-wrap items-center gap-gutter-md">
-            <button type="button" onclick="focusChat()" class="px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg hover:bg-light-surface-container transition-colors duration-state-change">
+            <button type="button" onclick="focusChat()" class="px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg shrink-0 hover:bg-light-surface-container transition-colors duration-state-change">
               <span data-design-text-token="label-lg">Order now</span>
             </button>
-            <button type="button" onclick="sendQuickPrompt(&#39;Book a table for 4 tonight&#39;)" class="px-gutter-lg py-3 rounded-full border border-light-on-primary-container text-light-on-primary font-label text-label-lg hover:bg-light-primary transition-colors duration-state-change">
+            <button type="button" onclick="sendQuickPrompt(&#39;Book a table for 4 tonight&#39;)" class="px-gutter-lg py-3 rounded-full border border-light-on-primary-container text-light-on-primary font-label text-label-lg shrink-0 hover:bg-light-primary transition-colors duration-state-change">
               <span data-design-text-token="label-lg">Book a table</span>
             </button>
           </div>
@@ -489,7 +499,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Footer -->
     <footer id="branches" class="bg-light-inverse-surface text-light-inverse-on-surface py-gutter-xl">
-      <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
         <div class="flex flex-col gap-gutter-xs">
           <div class="flex items-baseline gap-gutter-sm">
             <span class="font-headline text-title-lg" data-design-text-token="title-lg">Urban Tandoor</span>

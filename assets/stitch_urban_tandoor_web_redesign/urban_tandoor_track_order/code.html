@@ -159,14 +159,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Top Navigation -->
     <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
-      <div class="max-w-7xl mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
-        <a href="../customer-home/CustomerHome.html" class="flex items-center gap-gutter-sm">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-sm md:py-gutter-md flex items-center justify-between gap-gutter-sm md:gap-gutter-lg">
+        <a href="../customer-home/CustomerHome.html" class="flex items-center gap-gutter-sm min-w-0">
+          <span class="inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-full bg-light-primary text-light-on-primary shrink-0">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">local_fire_department</span>
           </span>
-          <div class="flex items-baseline gap-gutter-sm">
-            <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Urban Tandoor</span>
-            <span class="font-body text-label-sm text-light-secondary" dir="rtl" data-design-text-token="label-sm">اربن تندور</span>
+          <div class="flex items-center gap-gutter-xs md:gap-gutter-sm">
+            <span class="font-headline text-title-md md:text-title-lg text-light-on-surface">Urban Tandoor</span>
+            <span class="hidden sm:inline font-body text-label-sm text-light-secondary" dir="rtl">اربن تندور</span>
           </div>
         </a>
 
@@ -178,36 +178,46 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <a href="#track-top" class="font-label text-label-lg text-light-primary" data-design-text-token="label-lg">Track order</a>
         </nav>
 
-        <div class="flex items-center gap-gutter-sm">
-          <a href="../customer-home/CustomerHome.html#chat-box" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <div class="flex items-center gap-gutter-xs md:gap-gutter-sm shrink-0">
+          <a href="../customer-home/CustomerHome.html#chat-box" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-xs md:gap-gutter-sm px-gutter-md md:px-gutter-lg py-2 md:py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm md:text-label-lg shrink-0 transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_bag</span>
-            <span data-design-text-token="label-lg">Order online</span>
+            <span>Order online</span>
           </a>
+          <button type="button" aria-label="Toggle navigation menu" aria-expanded="false" onclick="var m=document.getElementById(&#39;mobile-nav&#39;);m.hidden=!m.hidden;this.setAttribute(&#39;aria-expanded&#39;,String(!m.hidden))" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+          </button>
         </div>
       </div>
+      <nav id="mobile-nav" hidden aria-label="Mobile navigation" class="md:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+        <a href="../customer-home/CustomerHome.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Home</a>
+        <a href="../menu-dishes/MenuDishes.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Menu</a>
+        <a href="../deals-combos/DealsCombos.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Deals</a>
+        <a href="../branches-booking/BranchesBooking.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Branches</a>
+        <a href="#track-top" class="py-2 font-label text-label-lg text-light-primary">Track order</a>
+      </nav>
     </header>
 
-    <main id="track-top" class="flex-1 max-w-5xl w-full mx-auto px-gutter-xl py-section flex flex-col gap-gutter-xl">
+    <main id="track-top" class="flex-1 max-w-5xl w-full mx-auto px-gutter-md md:px-gutter-xl py-gutter-xl md:py-section flex flex-col gap-gutter-xl">
 
       <!-- Header + Order Lookup -->
       <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-lg">
         <div class="flex flex-col gap-gutter-xs">
           <span class="font-mono text-mono-md text-light-secondary tabular-nums" data-design-text-token="mono-md">Order #UT-4821 · PECHS Delivery</span>
-          <h1 class="font-display text-display-lg text-light-on-surface" data-design-text-token="display-lg">On the grill</h1>
+          <h1 class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface" data-design-text-token="display-lg">On the grill</h1>
           <p class="font-body text-body-lg text-light-on-surface-variant" data-design-text-token="body-lg">
             Estimated arrival at PECHS Block 6 in 18–22 minutes.
           </p>
         </div>
 
         <div class="flex items-center gap-gutter-sm">
-          <span class="px-3 py-1.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm" data-design-text-token="label-sm">
+          <span class="px-3 py-1.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm shrink-0" data-design-text-token="label-sm">
             Preparing · Updated 1m ago
           </span>
         </div>
       </div>
 
       <!-- 4-Step Live Progress -->
-      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl">
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md md:p-gutter-xl">
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-gutter-md">
           <div class="p-gutter-md rounded-md bg-success-container text-on-success-container flex flex-col gap-gutter-xs">
             <span class="material-symbols-outlined text-title-lg" aria-hidden="true">check_circle</span>
@@ -237,31 +247,31 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       <!-- Order Receipt + Branch Staff Handover -->
       <div class="grid grid-cols-1 md:grid-cols-12 gap-gutter-lg items-stretch">
-        <section class="md:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl flex flex-col justify-between gap-gutter-md">
+        <section class="md:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-md">
           <div class="flex flex-col gap-gutter-md">
             <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Order summary</h2>
             <ul class="flex flex-col gap-gutter-sm border-y border-light-outline-variant py-gutter-md">
-              <li class="flex items-center justify-between font-body text-body-md">
+              <li class="flex items-center justify-between gap-gutter-sm font-body text-body-md">
                 <span data-design-text-token="body-md">2 × Chicken Biryani</span>
-                <span class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">Rs. 1,500</span>
+                <span class="font-mono text-mono-md tabular-nums shrink-0" data-design-text-token="mono-md">Rs. 1,500</span>
               </li>
-              <li class="flex items-center justify-between font-body text-body-md">
+              <li class="flex items-center justify-between gap-gutter-sm font-body text-body-md">
                 <span data-design-text-token="body-md">1 × Mint Margarita</span>
-                <span class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">Rs. 350</span>
+                <span class="font-mono text-mono-md tabular-nums shrink-0" data-design-text-token="mono-md">Rs. 350</span>
               </li>
-              <li class="flex items-center justify-between font-body text-body-md text-light-on-surface-variant">
+              <li class="flex items-center justify-between gap-gutter-sm font-body text-body-md text-light-on-surface-variant">
                 <span data-design-text-token="body-md">Delivery (PECHS Block 6)</span>
-                <span class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">Rs. 150</span>
+                <span class="font-mono text-mono-md tabular-nums shrink-0" data-design-text-token="mono-md">Rs. 150</span>
               </li>
             </ul>
           </div>
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-gutter-sm">
             <span class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Total (Cash on delivery)</span>
-            <span class="font-headline text-headline-md text-light-primary tabular-nums" data-design-text-token="headline-md">Rs. 2,000</span>
+            <span class="font-headline text-headline-md text-light-primary tabular-nums shrink-0" data-design-text-token="headline-md">Rs. 2,000</span>
           </div>
         </section>
 
-        <section class="md:col-span-5 bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+        <section class="md:col-span-5 bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-lg md:p-gutter-xl flex flex-col justify-between gap-gutter-lg">
           <div class="flex flex-col gap-gutter-sm">
             <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">support_agent</span>
             <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Need to change something?</h2>
@@ -279,7 +289,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Footer -->
     <footer class="bg-light-inverse-surface text-light-inverse-on-surface py-gutter-xl">
-      <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
         <div class="flex flex-col gap-gutter-xs">
           <div class="flex items-baseline gap-gutter-sm">
             <span class="font-headline text-title-lg" data-design-text-token="title-lg">Urban Tandoor</span>

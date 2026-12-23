@@ -159,14 +159,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Top Navigation (Matches CustomerHome shell) -->
     <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
-      <div class="max-w-7xl mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
-        <a href="../customer-home/CustomerHome.html" class="flex items-center gap-gutter-sm">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-sm md:py-gutter-md flex items-center justify-between gap-gutter-sm md:gap-gutter-lg">
+        <a href="../customer-home/CustomerHome.html" class="flex items-center gap-gutter-sm min-w-0">
+          <span class="inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-full bg-light-primary text-light-on-primary shrink-0">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">local_fire_department</span>
           </span>
-          <div class="flex items-baseline gap-gutter-sm">
-            <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Urban Tandoor</span>
-            <span class="font-body text-label-sm text-light-secondary" dir="rtl" data-design-text-token="label-sm">اربن تندور</span>
+          <div class="flex items-center gap-gutter-xs md:gap-gutter-sm">
+            <span class="font-headline text-title-md md:text-title-lg text-light-on-surface">Urban Tandoor</span>
+            <span class="hidden sm:inline font-body text-label-sm text-light-secondary" dir="rtl">اربن تندور</span>
           </div>
         </a>
 
@@ -178,25 +178,35 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <a href="../track-order/TrackOrder.html" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Track order</a>
         </nav>
 
-        <div class="flex items-center gap-gutter-sm">
-          <a href="#order-bar" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <div class="flex items-center gap-gutter-xs md:gap-gutter-sm shrink-0">
+          <a href="#order-bar" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-xs md:gap-gutter-sm px-gutter-md md:px-gutter-lg py-2 md:py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm md:text-label-lg shrink-0 transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_bag</span>
-            <span data-design-text-token="label-lg">Order online</span>
+            <span>Order online</span>
           </a>
+          <button type="button" aria-label="Toggle navigation menu" aria-expanded="false" onclick="var m=document.getElementById(&#39;mobile-nav&#39;);m.hidden=!m.hidden;this.setAttribute(&#39;aria-expanded&#39;,String(!m.hidden))" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+          </button>
         </div>
       </div>
+      <nav id="mobile-nav" hidden aria-label="Mobile navigation" class="md:hidden border-t border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs">
+        <a href="../customer-home/CustomerHome.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Home</a>
+        <a href="#menu-top" class="py-2 font-label text-label-lg text-light-primary">Menu</a>
+        <a href="../deals-combos/DealsCombos.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Deals</a>
+        <a href="../branches-booking/BranchesBooking.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Branches</a>
+        <a href="../track-order/TrackOrder.html" class="py-2 font-label text-label-lg text-light-on-surface-variant">Track order</a>
+      </nav>
     </header>
 
     <main id="menu-top" class="flex-1">
 
       <!-- Page Header & Filter Bar -->
-      <section class="max-w-7xl mx-auto px-gutter-xl pt-section pb-gutter-xl flex flex-col gap-gutter-lg">
+      <section class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl pt-gutter-xl md:pt-section pb-gutter-lg md:pb-gutter-xl flex flex-col gap-gutter-lg">
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-gutter-lg">
           <div class="flex flex-col gap-gutter-xs">
             <p class="font-label text-label-sm text-light-secondary tracking-wide" data-design-text-token="label-sm">
               Live kitchen stock · Updated in real time
             </p>
-            <h1 class="font-display text-display-lg text-light-on-surface text-balance" data-design-text-token="display-lg">
+            <h1 class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface text-balance" data-design-text-token="display-lg">
               Menu &amp; Dishes
             </h1>
             <p class="font-body text-body-lg text-light-on-surface-variant max-w-prose" data-design-text-token="body-lg">
@@ -208,14 +218,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col gap-gutter-xs">
             <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Checking stock for</span>
             <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal">
-              <div role="tablist" aria-label="Branch stock" class="inline-flex items-center gap-gutter-xs p-1 rounded-full bg-light-surface-container border border-light-outline-variant">
-                <button role="tab" aria-selected="true" onclick="selectBranch(&#39;PECHS&#39;, this)" class="branch-pill px-gutter-md py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">
+              <div role="tablist" aria-label="Branch stock" class="inline-flex flex-wrap items-center gap-gutter-xs p-1 rounded-full bg-light-surface-container border border-light-outline-variant">
+                <button role="tab" aria-selected="true" onclick="selectBranch(&#39;PECHS&#39;, this)" class="branch-pill px-gutter-md py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm shrink-0 transition-colors duration-state-change">
                   <span data-design-text-token="label-sm">PECHS</span>
                 </button>
-                <button role="tab" aria-selected="false" onclick="selectBranch(&#39;Clifton&#39;, this)" class="branch-pill px-gutter-md py-1.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">
+                <button role="tab" aria-selected="false" onclick="selectBranch(&#39;Clifton&#39;, this)" class="branch-pill px-gutter-md py-1.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm shrink-0 transition-colors duration-state-change">
                   <span data-design-text-token="label-sm">Clifton</span>
                 </button>
-                <button role="tab" aria-selected="false" onclick="selectBranch(&#39;DHA Phase 6&#39;, this)" class="branch-pill px-gutter-md py-1.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm transition-colors duration-state-change">
+                <button role="tab" aria-selected="false" onclick="selectBranch(&#39;DHA Phase 6&#39;, this)" class="branch-pill px-gutter-md py-1.5 rounded-full text-light-on-surface-variant hover:text-light-on-surface font-label text-label-sm shrink-0 transition-colors duration-state-change">
                   <span data-design-text-token="label-sm">DHA Phase 6</span>
                 </button>
               </div>
@@ -241,8 +251,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </section>
 
       <!-- Dishes Grid -->
-      <section class="bg-light-surface-container-low border-y border-light-outline-variant py-gutter-xl">
-        <div class="max-w-7xl mx-auto px-gutter-xl">
+      <section class="bg-light-surface-container-low border-y border-light-outline-variant py-gutter-lg md:py-gutter-xl">
+        <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl">
           <div id="dish-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch">
 
             <!-- 1. Chicken Biryani -->
@@ -402,8 +412,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </section>
 
       <!-- Live Order Summary Bar -->
-      <section id="order-bar" class="max-w-7xl mx-auto px-gutter-xl py-section">
-        <div class="rounded-lg bg-light-primary-container text-light-on-primary p-gutter-xl flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
+      <section id="order-bar" class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-xl md:py-section">
+        <div class="rounded-lg bg-light-primary-container text-light-on-primary p-gutter-lg md:p-gutter-xl flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
           <div class="flex flex-col gap-gutter-xs">
             <span id="order-branch-label" class="font-label text-label-sm text-light-on-primary-container" data-design-text-token="label-sm">PECHS Branch · Ready in ~18 mins</span>
             <h2 id="order-total-label" class="font-headline text-headline-md text-light-on-primary tabular-nums" data-design-text-token="headline-md">Your order: 0 items · Rs. 0</h2>
@@ -412,7 +422,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-gutter-md">
-            <a href="../customer-home/CustomerHome.html#chat-box" class="px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg hover:bg-light-surface-container transition-colors duration-state-change">
+            <a href="../customer-home/CustomerHome.html#chat-box" class="px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg shrink-0 hover:bg-light-surface-container transition-colors duration-state-change">
               <span data-design-text-token="label-lg">Review in chat</span>
             </a>
           </div>
@@ -423,7 +433,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     <!-- Footer (Matches CustomerHome shell) -->
     <footer id="branches" class="bg-light-inverse-surface text-light-inverse-on-surface py-gutter-xl">
-      <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
+      <div class="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
         <div class="flex flex-col gap-gutter-xs">
           <div class="flex items-baseline gap-gutter-sm">
             <span class="font-headline text-title-lg" data-design-text-token="title-lg">Urban Tandoor</span>
