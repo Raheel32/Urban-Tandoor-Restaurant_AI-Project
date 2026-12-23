@@ -1,0 +1,580 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Urban Tandoor — Karachi BBQ, Biryani &amp; Karahi</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#5E1700',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#7C2D12',
+        'light-on-primary-container': '#FFDBD0',
+        'light-secondary': '#9B4500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCA',
+        'light-on-secondary-container': '#532200',
+        'light-tertiary': '#00334F',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#CBE6FF',
+        'light-on-tertiary-container': '#001E30',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FBF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FBF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EE',
+        'light-surface-container': '#F0EEE9',
+        'light-surface-container-high': '#EAE8E3',
+        'light-surface-container-highest': '#E4E2DD',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#F9DCD4',
+        'light-on-surface-variant': '#55423D',
+        'light-outline': '#89726C',
+        'light-outline-variant': '#DCC1B9',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#FFB59E',
+        'dark-primary': '#FFB59E',
+        'dark-on-primary': '#5E1700',
+        'dark-primary-container': '#7C2D12',
+        'dark-on-primary-container': '#FFDBD0',
+        'dark-secondary': '#FFB68E',
+        'dark-on-secondary': '#532200',
+        'dark-secondary-container': '#763300',
+        'dark-on-secondary-container': '#FFDBCA',
+        'dark-tertiary': '#97CCF9',
+        'dark-on-tertiary': '#003450',
+        'dark-tertiary-container': '#004B71',
+        'dark-on-tertiary-container': '#CBE6FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131411',
+        'dark-on-background': '#E4E2DD',
+        'dark-surface': '#131411',
+        'dark-surface-dim': '#131411',
+        'dark-surface-bright': '#393936',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#2A2A27',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DD',
+        'dark-surface-variant': '#55423D',
+        'dark-on-surface-variant': '#DCC1B9',
+        'dark-outline': '#A48B85',
+        'dark-outline-variant': '#55423D',
+        'dark-inverse-surface': '#E4E2DD',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#9B4427',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair"', 'sans-serif'],
+        'headline': ['"Playfair"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Bricolage Grotesque"', 'sans-serif'],
+        'label': ['"Bricolage Grotesque"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '62px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair:ital,wght@0,600;0,700;1,600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Navigation -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant">
+      <div class="max-w-7xl mx-auto px-gutter-xl py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <a href="#top" class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">local_fire_department</span>
+          </span>
+          <div class="flex items-baseline gap-gutter-sm">
+            <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Urban Tandoor</span>
+            <span class="font-body text-label-sm text-light-secondary" dir="rtl" data-design-text-token="label-sm">اربن تندور</span>
+          </div>
+        </a>
+
+        <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-lg">
+          <a href="#top" class="font-label text-label-lg text-light-primary" data-design-text-token="label-lg">Home</a>
+          <a href="../menu-dishes/MenuDishes.html" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Menu</a>
+          <a href="../deals-combos/DealsCombos.html" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Deals</a>
+          <a href="../branches-booking/BranchesBooking.html" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Branches</a>
+          <a href="../track-order/TrackOrder.html" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Track order</a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-sm">
+          <a href="#chat-box" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_bag</span>
+            <span data-design-text-token="label-lg">Order online</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="flex-1">
+
+      <!-- Hero Split -->
+      <section class="max-w-7xl mx-auto px-gutter-xl py-section">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+
+          <!-- Left: Editorial Copy & Quick Prompts -->
+          <div class="lg:col-span-6 flex flex-col gap-gutter-lg">
+            <p class="font-label text-label-sm text-light-secondary tracking-wide" data-design-text-token="label-sm">
+              Karachi · PECHS · Clifton · DHA Phase 6
+            </p>
+            <h1 class="font-display text-display-lg text-light-on-surface text-balance" data-design-text-token="display-lg">
+              Fire, smoke and <em class="italic text-light-primary">proper Karachi</em> flavour.
+            </h1>
+            <p class="font-body text-body-lg text-light-on-surface-variant max-w-prose text-pretty" data-design-text-token="body-lg">
+              Order from our full charcoal grill and karahi menu or book a table in one simple chat. Type in English or Roman Urdu, or send a voice note.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <button type="button" onclick="focusChat()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat</span>
+                <span data-design-text-token="label-lg">Start an order</span>
+              </button>
+
+              <button type="button" onclick="sendQuickPrompt(&#39;Book a table for 4 tonight at Clifton, 8:30 PM&#39;)" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_month</span>
+                <span data-design-text-token="label-lg">Book a table</span>
+              </button>
+            </div>
+
+            <div class="pt-gutter-sm flex flex-col gap-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">
+                Try asking in English, Roman Urdu, or اردو:
+              </span>
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <button type="button" onclick="sendQuickPrompt(&#39;2 chicken biryani aur ek mint margarita&#39;)" class="px-gutter-md py-1.5 rounded-full bg-light-surface-container border border-light-outline-variant font-body text-body-md text-light-on-surface hover:bg-light-surface-container-high transition-colors duration-state-change">
+                  <span data-design-text-token="body-md">&#34;2 chicken biryani aur ek mint margarita&#34;</span>
+                </button>
+                <button type="button" onclick="sendQuickPrompt(&#39;PECHS branch pe Mutton Karahi available hai?&#39;)" class="px-gutter-md py-1.5 rounded-full bg-light-surface-container border border-light-outline-variant font-body text-body-md text-light-on-surface hover:bg-light-surface-container-high transition-colors duration-state-change">
+                  <span data-design-text-token="body-md">&#34;Mutton Karahi available hai?&#34;</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Live AI Ordering Assistant Card -->
+          <div class="lg:col-span-6" id="chat-box">
+            <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden">
+              <!-- Chat Header -->
+              <div class="px-gutter-lg py-gutter-md bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">restaurant</span>
+                  </span>
+                  <div>
+                    <p class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Urban Tandoor Assistant</p>
+                    <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">English · Roman Urdu · اردو · Voice notes</p>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+                  <span class="inline-block w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+                  <span data-design-text-token="label-sm">Online</span>
+                </span>
+              </div>
+
+              <!-- Chat Thread -->
+              <div id="chat-messages" class="p-gutter-lg flex flex-col gap-gutter-md min-h-72 bg-light-surface-container-lowest">
+                <div class="self-end max-w-md px-gutter-md py-2.5 rounded-md bg-light-primary text-light-on-primary">
+                  <p class="font-body text-body-md" data-design-text-token="body-md">2 chicken biryani aur ek mint margarita</p>
+                </div>
+
+                <div class="self-start max-w-md px-gutter-md py-3 rounded-md bg-light-surface-container border border-light-outline-variant text-light-on-surface">
+                  <p class="font-body text-body-md" data-design-text-token="body-md">
+                    Done! 2 × Chicken Biryani and 1 × Mint Margarita are in your cart. Delivery or pickup?
+                  </p>
+                </div>
+
+                <div class="self-end max-w-md px-gutter-md py-2.5 rounded-md bg-light-primary text-light-on-primary">
+                  <p class="font-body text-body-md" data-design-text-token="body-md">Delivery, PECHS Block 6</p>
+                </div>
+
+                <!-- Live Cart Summary Pill -->
+                <div class="self-start w-full px-gutter-md py-3 rounded-md bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-gutter-md">
+                  <div>
+                    <p class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Order preview · PECHS Delivery</p>
+                    <p id="cart-summary" class="font-title text-title-md text-light-on-surface tabular-nums" data-design-text-token="title-md">3 items · Rs. 1,850</p>
+                  </div>
+                  <button type="button" onclick="confirmSampleOrder()" class="px-gutter-md py-2 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container transition-colors duration-state-change">
+                    <span data-design-text-token="label-sm">Confirm order</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Chat Input -->
+              <form onsubmit="handleChatSubmit(event)" class="p-gutter-md bg-light-surface-container-low border-t border-light-outline-variant flex items-center gap-gutter-sm">
+                <button type="button" aria-label="Record voice note" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">mic</span>
+                </button>
+                <input id="chat-input" type="text" placeholder="Type your order in English or Roman Urdu…" class="flex-1 px-gutter-md py-2.5 rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <button type="submit" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Send message" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_upward</span>
+                </button>
+              </form>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Signature Menu Grid (Replaces empty loading boxes) -->
+      <section id="menu" class="bg-light-surface-container-low border-y border-light-outline-variant py-section">
+        <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col gap-gutter-xl">
+          <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+            <div>
+              <h2 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">Fresh from the tandoor</h2>
+              <p class="font-body text-body-lg text-light-on-surface-variant mt-1" data-design-text-token="body-lg">
+                Live stock across PECHS, Clifton, and DHA. Tap any dish to add it to your chat order.
+              </p>
+            </div>
+            <a href="#chat-box" class="font-label text-label-lg text-light-primary hover:underline" data-design-text-token="label-lg">
+              Ask assistant for full menu
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch">
+            <!-- Dish 1 -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-md">
+                <div class="w-full h-48 bg-light-surface-container rounded-sm overflow-hidden">
+                  <img src="images/image_1.png" alt="Karachi Chicken Biryani in copper handi" class="w-full h-full object-cover">
+                </div>
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Chicken Biryani</h3>
+                  <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">Rs. 750</span>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                  Saffron basmati layered with spiced chicken, caramelized onion, and fresh mint.
+                </p>
+              </div>
+              <button type="button" onclick="addDishToChat(&#39;Chicken Biryani&#39;, 750)" class="w-full py-2.5 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-primary hover:text-light-on-primary hover:border-light-primary transition-colors duration-state-change">
+                <span data-design-text-token="label-sm">+ Add to chat</span>
+              </button>
+            </article>
+
+            <!-- Dish 2 -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-md">
+                <div class="w-full h-48 bg-light-surface-container rounded-sm overflow-hidden">
+                  <img src="images/image_2.png" alt="Charcoal Seekh Kabab and Malai Boti platter" class="w-full h-full object-cover">
+                </div>
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Seekh Kabab Platter</h3>
+                  <span class="font-mono text-mono-md text-light-primary tabular-nums shrink-0" data-design-text-token="mono-md">Rs. 1,280</span>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                  Four hand-minced beef seekh kababs off live charcoal with laccha onion and chutney.
+                </p>
+              </div>
+              <button type="button" onclick="addDishToChat(&#39;Seekh Kabab Platter&#39;, 1280)" class="w-full py-2.5 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-primary hover:text-light-on-primary hover:border-light-primary transition-colors duration-state-change">
+                <span data-design-text-token="label-sm">+ Add to chat</span>
+              </button>
+            </article>
+
+            <!-- Dish 3 -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-md">
+                <div class="w-full h-48 bg-light-surface-container rounded-sm overflow-hidden">
+                  <img src="images/image_3.png" alt="Sizzling Mutton Karahi in iron wok" class="w-full h-full object-cover">
+                </div>
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Mutton Karahi</h3>
+                  <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">Rs. 2,450</span>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                  Half-kilo tender mutton wok-tossed with blistered tomatoes, green chilies, and ginger.
+                </p>
+              </div>
+              <button type="button" onclick="addDishToChat(&#39;Mutton Karahi&#39;, 2450)" class="w-full py-2.5 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-primary hover:text-light-on-primary hover:border-light-primary transition-colors duration-state-change">
+                <span data-design-text-token="label-sm">+ Add to chat</span>
+              </button>
+            </article>
+
+            <!-- Dish 4 -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
+              <div class="flex flex-col gap-gutter-md">
+                <div class="w-full h-48 bg-light-surface-container rounded-sm overflow-hidden">
+                  <img src="images/image_4.png" alt="Chilled Mint Margarita with lime" class="w-full h-full object-cover">
+                </div>
+                <div class="flex items-baseline justify-between gap-gutter-sm">
+                  <h3 class="font-title text-title-lg text-light-on-surface" data-design-text-token="title-lg">Mint Margarita</h3>
+                  <span class="font-mono text-mono-md text-light-primary tabular-nums" data-design-text-token="mono-md">Rs. 350</span>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+                  Crushed ice, fresh garden mint, black salt, and squeezed Karachi kagzi lime.
+                </p>
+              </div>
+              <button type="button" onclick="addDishToChat(&#39;Mint Margarita&#39;, 350)" class="w-full py-2.5 rounded-full bg-light-surface-container text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-primary hover:text-light-on-primary hover:border-light-primary transition-colors duration-state-change">
+                <span data-design-text-token="label-sm">+ Add to chat</span>
+              </button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- How Ordering Works & Assistant Capabilities (Asymmetric Editorial Split) -->
+      <section id="how-it-works" class="max-w-7xl mx-auto px-gutter-xl py-section">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+          <!-- Left: 3-Step Flow -->
+          <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+            <div>
+              <h2 class="font-headline text-headline-lg text-light-on-surface text-balance" data-design-text-token="headline-lg">
+                As easy as sending a message
+              </h2>
+              <p class="font-body text-body-lg text-light-on-surface-variant mt-2" data-design-text-token="body-lg">
+                No clunky checkout forms. Nothing is sent to the kitchen until you confirm the total.
+              </p>
+            </div>
+
+            <ol class="flex flex-col gap-gutter-md">
+              <li class="p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+                <span class="font-mono text-mono-md text-light-secondary" data-design-text-token="mono-md">Step 1 · Chat or tap</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Tell the assistant what you&#39;d like</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Write in English or Roman Urdu, or tap any dish above. It knows every price, deal, and branch stock.</p>
+              </li>
+              <li class="p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+                <span class="font-mono text-mono-md text-light-secondary" data-design-text-token="mono-md">Step 2 · Check and confirm</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Review your itemized total</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">See delivery fees, branch prep time, and total in Rupees before anything hits the grill.</p>
+              </li>
+              <li class="p-gutter-lg rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-xs">
+                <span class="font-mono text-mono-md text-light-secondary" data-design-text-token="mono-md">Step 3 · Track it live</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Kitchen to door, or talk to staff</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Follow live prep status and ask for a real person at your branch anytime.</p>
+              </li>
+            </ol>
+          </div>
+
+          <!-- Right: Meet the Assistant -->
+          <div id="assistant" class="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+              <div>
+                <h2 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Your waiter, in your pocket</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant mt-1" data-design-text-token="body-md">Connected directly to our PECHS, Clifton, and DHA branch kitchens.</p>
+              </div>
+              <button type="button" onclick="focusChat()" class="px-gutter-lg py-2.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+                <span data-design-text-token="label-lg">Start a chat</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">translate</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">English or Urdu</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Write the way you text: English, Roman Urdu, or اردو.</p>
+              </div>
+
+              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">mic</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Voice notes</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Speak your order naturally and review the text before sending.</p>
+              </div>
+
+              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">calendar_month</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Book a table</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Pick branch, day, time, and guest count right inside the chat.</p>
+              </div>
+
+              <div class="p-gutter-lg rounded-md bg-light-surface-container-low flex flex-col gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">support_agent</span>
+                <h3 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Real people too</h3>
+                <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">Ask for staff anytime and someone at the branch steps into the chat.</p>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- CTA Banner -->
+      <section class="max-w-7xl mx-auto px-gutter-xl pb-section">
+        <div class="rounded-lg bg-light-primary-container text-light-on-primary p-gutter-xl flex flex-col md:flex-row md:items-center justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-headline text-headline-lg text-light-on-primary" data-design-text-token="headline-lg">Hungry yet?</h2>
+            <p class="font-body text-body-lg text-light-on-primary-container" data-design-text-token="body-lg">Order in a minute, or save a table for tonight in Karachi.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-md">
+            <button type="button" onclick="focusChat()" class="px-gutter-lg py-3 rounded-full bg-light-surface-container-lowest text-light-primary font-label text-label-lg hover:bg-light-surface-container transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Order now</span>
+            </button>
+            <button type="button" onclick="sendQuickPrompt(&#39;Book a table for 4 tonight&#39;)" class="px-gutter-lg py-3 rounded-full border border-light-on-primary-container text-light-on-primary font-label text-label-lg hover:bg-light-primary transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Book a table</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer id="branches" class="bg-light-inverse-surface text-light-inverse-on-surface py-gutter-xl">
+      <div class="max-w-7xl mx-auto px-gutter-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-gutter-lg">
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-baseline gap-gutter-sm">
+            <span class="font-headline text-title-lg" data-design-text-token="title-lg">Urban Tandoor</span>
+            <span class="font-body text-body-md text-light-inverse-primary" dir="rtl" data-design-text-token="body-md">اربن تندور</span>
+          </div>
+          <p class="font-body text-body-md opacity-80" data-design-text-token="body-md">
+            Straight from the tandoor to your table · PECHS · Clifton · DHA Phase 6, Karachi
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-gutter-lg font-label text-label-sm">
+          <a href="#menu" class="hover:underline" data-design-text-token="label-sm">Menu</a>
+          <a href="#how-it-works" class="hover:underline" data-design-text-token="label-sm">How it works</a>
+          <a href="#chat-box" class="hover:underline" data-design-text-token="label-sm">Track my order</a>
+          <span class="opacity-70" data-design-text-token="label-sm">© 2026 Urban Tandoor, Karachi</span>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    let cartTotal = 1850;
+    let cartItems = 3;
+
+    function focusChat() {
+      const input = document.getElementById('chat-input');
+      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => input.focus(), 250);
+    }
+
+    function appendMessage(text, isUser) {
+      const container = document.getElementById('chat-messages');
+      const bubble = document.createElement('div');
+      bubble.className = isUser
+        ? 'self-end max-w-md px-gutter-md py-2.5 rounded-md bg-light-primary text-light-on-primary'
+        : 'self-start max-w-md px-gutter-md py-3 rounded-md bg-light-surface-container border border-light-outline-variant text-light-on-surface';
+      const p = document.createElement('p');
+      p.className = 'font-body text-body-md';
+      p.textContent = text;
+      bubble.appendChild(p);
+      container.appendChild(bubble);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function updateCartSummary() {
+      const el = document.getElementById('cart-summary');
+      el.textContent = cartItems + ' items · Rs. ' + cartTotal.toLocaleString('en-PK');
+    }
+
+    function addDishToChat(name, price) {
+      cartItems += 1;
+      cartTotal += price;
+      updateCartSummary();
+      appendMessage('Add 1 × ' + name, true);
+      setTimeout(() => {
+        appendMessage('Added 1 × ' + name + ' (Rs. ' + price.toLocaleString('en-PK') + '). Updated total: Rs. ' + cartTotal.toLocaleString('en-PK') + '.', false);
+      }, 220);
+      focusChat();
+    }
+
+    function sendQuickPrompt(text) {
+      appendMessage(text, true);
+      setTimeout(() => {
+        appendMessage('Got it — checking live availability at our Karachi branches now. Would you like delivery or dine-in?', false);
+      }, 240);
+      focusChat();
+    }
+
+    function confirmSampleOrder() {
+      appendMessage('Order #UT-4822 confirmed! Sent to PECHS kitchen — estimated prep 18 mins.', false);
+    }
+
+    function handleChatSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      appendMessage(val, true);
+      setTimeout(() => {
+        appendMessage('Samajh gaya! Adding that to your Urban Tandoor order. Tap Confirm order when ready, or ask for staff anytime.', false);
+      }, 250);
+    }
+  </script>
+
+
+</body></html>
