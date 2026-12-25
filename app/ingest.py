@@ -18,7 +18,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config
+from . import config, menu_admin
 from .db import get_db
 from .embeddings import get_embedder, sync_documents
 from .indexes import ensure_indexes, ensure_vector_index
@@ -96,6 +96,9 @@ def ingest(db, menu: dict, inventory: dict, *, prune=False, dry_run=False, skip_
             stats["collections"][name] = r
             log.info("  %-16s docs=%-4d inserted=%-4d updated=%-4d unchanged=%-4d%s", name, r["docs"], r["inserted"],
                      r["updated"], r["unchanged"], f" pruned={r['pruned']}" if prune else "")
+        kept = menu_admin.reapply(db)                         # prices, switches and addresses that staff changed
+        if kept:
+            log.info("  put back the staff's changes on %d documents (staff_changes)", kept)
         ensure_indexes(db)
         if not skip_embeddings:
             stats["embeddings"] = sync_documents(db, get_embedder(), force=force)

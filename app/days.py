@@ -187,7 +187,26 @@ def _rider_cash(db, branch_id: str) -> list:
 
 
 # ------------------------------------------------------------------ close
-def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, by: str = "staff", now_fn=now_pkt) -> dict:
+NOTES_PKR = (5000, 1000, 500, 100, 75, 50, 20, 10, 5, 2, 1)
+
+
+def count_notes(notes: dict) -> tuple:
+    """{"5000": 3, "1000": 12} -> (the clean counts, the total). Kept with the day, so a difference can be looked into later."""
+    clean_, total = {}, 0
+    for key, many in (notes or {}).items():
+        try:
+            value, n = int(key), int(many or 0)
+        except (TypeError, ValueError):
+            raise DayError("Count the notes in whole numbers.")
+        if value not in NOTES_PKR or not 0 <= n <= 100_000:
+            raise DayError("Count the notes in whole numbers.")
+        if n:
+            clean_[str(value)] = n
+            total += value * n
+    return clean_, total
+
+
+def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, notes: dict | None = None, by: str = "staff", now_fn=now_pkt) -> dict:
     """Close with the cash that was COUNTED. The expected amount is worked out here, on the server."""
     day = require_open_day(db, branch_id)
     waiting = open_bills(db, branch_id)
@@ -201,6 +220,9 @@ def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, b
         raise DayError(str(exc))
     if counted < 0:
         raise DayError("Counted cash cannot be negative.")
+    kept_notes, notes_total = count_notes(notes)
+    if kept_notes and counted != money(notes_total):
+        raise DayError(f"The notes add up to PKR {notes_total:,}, not PKR {out(counted):,}. Count again.")
     if keep is None:
         keep = min(counted, money(day["opening_float"]))            # by default the same float stays for the next day
     if not (0 <= keep <= counted):
@@ -214,7 +236,7 @@ def close_day(db, *, branch_id: str, counted_cash, float_left=None, note=None, b
     now = now_fn()
     update = {"status": CLOSED, "closed_at": iso(now), "closed_by": " ".join(str(by).split())[:60] or "staff",
               "counted_cash": out(counted), "expected_cash": totals["expected_cash"], "over_short": out(over_short),
-              "float_left": out(keep), "to_bank": out(counted - keep), "note": text, "totals": totals,
+              "float_left": out(keep), "to_bank": out(counted - keep), "note": text, "notes": kept_notes or None, "totals": totals,
               "unpaid_bills_at_close": waiting["unpaid"], "rider_cash_at_close": _rider_cash(db, branch_id), "updated_at": iso(now)}
     result = db[DAYS].update_one({"_id": day["day_no"], "status": OPEN}, {"$set": update})
     if result.modified_count != 1:

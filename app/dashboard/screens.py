@@ -2,16 +2,17 @@
 What each screen of the staff dashboard shows. One function per screen: (Ctx) -> a dict the React app draws.
 SCREENS at the bottom connects the name in the address to the function and the permission it needs.
 """
+import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
 
-from .. import activity, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls
+from .. import activity, assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
-from .. import menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, ratings as rtg
+from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, ratings as rtg
 from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
 from ..money import money, out
 from . import DashError
@@ -19,7 +20,7 @@ from . import DashError
 ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table."), "bills": ("bill.",), "days": ("day.",),
                    "stock": ("inventory.", "po."), "staff": ("staff.",), "ai": ("assistant.",), "accounts": ("customer.",),
                    "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
-                   "riders": ("rider.",), "leads": ("leads.",)}
+                   "riders": ("rider.",), "leads": ("leads.",), "menu": ("menu.", "branch.")}
 
 
 @dataclass
@@ -106,6 +107,24 @@ def today(c: Ctx) -> dict:
     return {"orders": len(rows), "completed": len(done), "sales": sum(o["total_pkr"] for o in done),
             "stopped": sum(o["status"] in (svc.REJECTED, svc.CANCELLED) for o in rows),
             "rows": [order_out(c, o) for o in rows]}
+
+
+def search(c: Ctx) -> dict:
+    """Orders of any day at this branch: the last digits of the number, part of a name, or part of a phone number."""
+    text = " ".join(str(c.q.get("q") or "").split())[:40]
+    number = re.fullmatch(r"(?:#|ORD-?)?(?:20\d\d-)?0*(\d{1,6})", text, re.I)
+    digits = re.sub(r"\D", "", text)
+    if len(text) < 2 and not number:
+        return {"rows": [], "short": True}
+    ors = [{"_id": {"$regex": f"-0*{number[1]}$"}}] if number else []
+    if re.search(r"[^\W\d_]", text) and not number:
+        ors.append({"customer.name": {"$regex": re.escape(text), "$options": "i"}})
+    if len(digits) >= 4 and re.fullmatch(r"[\d\s+-]+", text):
+        ors.append({"customer.phone": {"$regex": digits.lstrip("0")[-10:] or digits}})
+    found = c.db["orders"].find({"branch_id": c.branch_id, "$or": ors}, {"_id": 1}).sort("_id", -1).limit(30) if ors else []
+    numbers = [o["_id"] for o in found]
+    rows = svc.list_orders(c.db, branch_id=c.branch_id, order_nos=numbers, limit=30) if numbers else []
+    return {"rows": [{**order_out(c, o), "date": o.get("business_date")} for o in rows], "short": False}
 
 
 def riders(c: Ctx) -> dict:
@@ -207,10 +226,10 @@ def day(c: Ctx) -> dict:
     """Day close. The cash sales and the expected amount stay hidden until a count is sent: a blind count."""
     d = dys.current_day(c.db, c.branch_id)
     history = [{"day_no": x["day_no"], "date": x["business_date"], "closed_at": x.get("closed_at"), "by": x.get("closed_by"),
-                "net_sales": x["totals"]["net_sales"], "tips": x["totals"]["tips"], "expected": x["expected_cash"],
+                "notes": x.get("notes"), "net_sales": x["totals"]["net_sales"], "tips": x["totals"]["tips"], "expected": x["expected_cash"],
                 "counted": x["counted_cash"], "over_short": x["over_short"], "to_bank": x["to_bank"], "note": x.get("note")}
                for x in dys.list_days(c.db, c.branch_id, limit=10) if x["status"] == dys.CLOSED]
-    base = {"day": None, "history": history, "default_float": config.DEFAULT_FLOAT_PKR}
+    base = {"day": None, "history": history, "notes": list(dys.NOTES_PKR), "default_float": config.DEFAULT_FLOAT_PKR}
     if not d:
         return base
     t = dys.day_totals(c.db, d)
@@ -312,6 +331,24 @@ def customers(c: Ctx) -> dict:
                      for r in cus.list_accounts(c.db, c.q.get("search") or None)]}
 
 
+def customer(c: Ctx) -> dict:
+    """One customer: what they spent, their points, addresses and last orders (all branches: an account belongs to no branch)."""
+    doc = c.db["customers"].find_one({"_id": str(c.q.get("phone") or "")}, {"name": 1, "addresses": 1})
+    if doc is None:
+        raise DashError("This account was not found.", 404)
+    phone = doc["_id"]
+    done = {"customer_account": phone, "status": svc.COMPLETED}
+    spent = sum((money(o.get("total_pkr")) for o in c.db["orders"].find(done, {"total_pkr": 1})), money(0))
+    count = c.db["orders"].count_documents(done)
+    last = c.db["orders"].find({"customer_account": phone}).sort([("created_at", -1), ("_id", -1)]).limit(3)
+    return {"phone": phone, "spent": out(spent), "completed": count, "average": out(spent / count) if count else 0,
+            "points": loy.balance(c.db, phone),
+            "addresses": [{k: a.get(k) for k in ("label", "address", "landmark", "area")} for a in doc.get("addresses") or []],
+            "last": [{"no": o["_id"], "at": o.get("created_at"), "branch": o.get("branch_name"), "type": o["order_type"],
+                      "status": o["status"], "status_text": svc.status_label(o), "total": o["total_pkr"],
+                      "items": ", ".join(f"{ln['qty']} x {ln['item_name']}" for ln in o["lines"])} for o in last]}
+
+
 def _lead_rows(c: Ctx) -> list:
     q = c.q
     return mkt.leads(c.db, consent=q.get("consent") or "yes", source=q.get("source") or None, branch_id=q.get("branch") or None,
@@ -375,16 +412,28 @@ def reports(c: Ctx) -> dict:
     everywhere = q.get("scope") == "all"
     if everywhere and c.me.get("branch_ids"):
         raise DashError("Your account is not set up for all branches.", 403)
-    r = rpt.run(c.db, q.get("name") or "sales", branch_id=None if everywhere else c.branch_id,
-                date_from=q.get("from") or (today_ - timedelta(days=6)).isoformat(), date_to=q.get("to") or today_.isoformat())
-    return {**r, "names": rpt.REPORTS}
+    name, branch = q.get("name") or "sales", None if everywhere else c.branch_id
+    r = rpt.run(c.db, name, branch_id=branch, date_from=q.get("from") or (today_ - timedelta(days=6)).isoformat(),
+                date_to=q.get("to") or today_.isoformat())
+    before = None
+    if name == "sales":                                               # the same number of days just before
+        start, end = date.fromisoformat(r["from"]), date.fromisoformat(r["to"])
+        length = (end - start).days + 1
+        p = rpt.sales(c.db, branch_id=branch, date_from=(start - timedelta(days=length)).isoformat(),
+                      date_to=(start - timedelta(days=1)).isoformat())
+        before = {"from": p["from"], "to": p["to"], "totals": {k: p["totals"][k] for k in ("net_sales", "bills_paid", "average_bill")}}
+    return {**r, "names": rpt.REPORTS, "before": before, "still_open": r.get("to") == today_.isoformat()}
 
 
 def pairings(c: Ctx) -> dict:
     doc = prs.get(c.db, c.branch_id, refresh=False) or prs.count(c.db, c.branch_id)
     return {"orders": doc["orders"], "pairs": len(doc["pairs"]), "days": doc["days"], "at": doc["computed_at"],
             "enough": prs.enough_data(doc), "needed": config.PAIRINGS_MIN_ORDERS, "on": config.PAIRINGS_ENABLED,
-            "min_together": config.PAIRINGS_MIN_TOGETHER, "rows": prs.report(doc, Catalog(c.db))}
+            "min_together": config.PAIRINGS_MIN_TOGETHER, "rows": prs.report(doc, Catalog(c.db), ids=True)}
+
+
+def questions(c: Ctx) -> dict:
+    return {"rows": ast.recent(c.db, c.me, c.branch_id)}
 
 
 def activity_log(c: Ctx) -> dict:
@@ -399,7 +448,8 @@ def activity_log(c: Ctx) -> dict:
 # ---------------------------------------------------------------- store settings
 def menu(c: Ctx) -> dict:
     items = sorted(Catalog(c.db).items(), key=lambda i: (str(i.get("category") or ""), str(i.get("item_name"))))
-    return {"show_soon": mnu.show_coming_soon(c.db),
+    return {"show_soon": mnu.show_coming_soon(c.db), "dishes": mad.list_dishes(c.db, c.branch_id),
+            "branches": [{"id": k, "name": v} for k, v in c.my_branches().items()], "all_branches": not c.me.get("branch_ids"),
             "soon": [{"name": i.get("item_name"), "category": i.get("category") or i.get("category_id"),
                       "price": i.get("base_price_pkr"), "status": i.get("catalog_status") or "Draft"}
                      for i in items if mnu.is_coming_soon(i)]}
@@ -421,7 +471,9 @@ def deals(c: Ctx) -> dict:
                      "window": str(d.get("service_window") or ""), "valid_until": d.get("valid_until")})
     return {"rows": rows, "days": dls.DAY_LABELS, "statuses": list(dls.STATUSES),
             "branches": [b["branch_name"] for b in cat.branches()],
-            "dishes": [{"id": i["menu_id"], "name": i["item_name"]} for i in cat.items()]}
+            "dishes": [{"id": i["menu_id"], "name": i["item_name"],
+                        "price": next((b.get("price_pkr") for b in i.get("branches") or [] if b["branch_id"] == c.branch_id),
+                                      i.get("base_price_pkr"))} for i in cat.items()]}
 
 
 def areas(c: Ctx) -> dict:
@@ -476,6 +528,27 @@ def staff(c: Ctx) -> dict:
             "roles": [{"id": r.get("role") or r.get("_id"), "label": r["label"], "permissions": r["permissions"]}
                       for r in stf.list_roles(c.db)],
             "permissions": stf.PERMISSIONS, "min_pin": config.STAFF_MIN_PIN_LENGTH}
+
+
+def branches(c: Ctx) -> dict:
+    rows, today_ = [], c.now.date().isoformat()
+    for branch_id, name in c.my_branches().items():
+        rsv.ensure_tables(c.db)
+        b = c.db["branches"].find_one({"_id": branch_id})
+        tables, shop = rsv.list_tables(c.db, branch_id), hrs.status(c.db, branch_id)
+        used = [t for t in tables if t.get("active", True)]
+        rows.append({"id": branch_id, "name": name, "address": b.get("address_demo"), "accepting": shop["accepting"], "text": shop["text"],
+                     "hours": hrs.hours_text(hrs.get_hours(c.db, branch_id)), "day_open": bool(dys.current_day(c.db, branch_id)),
+                     "orders_today": c.db["orders"].count_documents({"branch_id": branch_id, "business_date": today_}),
+                     "on_sale": c.db["menu_items"].count_documents({"branches": {"$elemMatch": {"branch_id": branch_id,
+                                                                                                "enabled_for_order": "Yes"}}}),
+                     "areas": sum(bool(z.get("active", True)) for z in dlv.list_zones(c.db, branch_id)),
+                     "staff": sum(bool(u.get("active")) and (not u["branch_ids"] or branch_id in u["branch_ids"])
+                                  for u in stf.list_users(c.db)),
+                     "table_count": len(used), "seats": sum(t["seats"] for t in used),
+                     "tables": [{k: t.get(k) for k in ("table_id", "table_no", "label", "seats", "area")} | {"active": t.get("active", True)}
+                                for t in tables]})
+    return {"rows": rows}
 
 
 # ---------------------------------------------------------------- Home
@@ -545,6 +618,8 @@ SCREENS = {
     "home": (home, ()), "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
     "handover": (handover, ("orders.handover",)), "riders": (riders, ("bills.manage", "riders.manage")),
     "today": (today, ("orders.view",)), "floor": (floor, ("floor.manage",)),
+    "search": (search, ("orders.view",)), "customer": (customer, ("customers.manage",)),
+    "questions": (questions, ("assistant.use",)), "branches": (branches, ("branches.manage",)),
     "tables": (table_choices, ("floor.manage", "reservations.manage")), "reservations": (reservations, ("reservations.manage",)),
     "bills": (bills, ("bills.manage",)), "bill": (bill, ("bills.manage",)), "day": (day, ("day.manage",)),
     "chats": (chats, ("chats.reply",)), "chat-history": (chat_history, ("chats.view",)),

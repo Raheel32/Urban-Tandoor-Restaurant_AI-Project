@@ -227,7 +227,7 @@ function MenuCard({ category }) {
   if (!section) {
     return <button className="btn outline" onClick={() => app.go("/menu")}>Poora menu dekhein</button>;
   }
-  const items = section.items.filter((i) => i.status === "AVAILABLE");
+  const items = section.items.filter((i) => ["AVAILABLE", "LOW", "NO_RECIPE"].includes(i.status));
   return (
     <div className="card">
       <div className="card-title">{section.category}</div>

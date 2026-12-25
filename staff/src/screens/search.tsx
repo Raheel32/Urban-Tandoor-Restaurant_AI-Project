@@ -1,0 +1,21 @@
+// The search window of the top bar: an order of any day at this branch.
+import { useState } from "react";
+import type { Row } from "../api";
+import { day, pkr, plural } from "../format";
+import { useScreen, useShared } from "../state";
+import { Button, Dialog, Loaded, Pill, Search, useSlow } from "../ui";
+import { OrderCard, STATUS_TONE, TYPE } from "./orders";
+
+export function FindOrder({ onClose }: { onClose: () => void }) {
+  const { branch } = useShared(), [text, setText] = useState(""), [open, setOpen] = useState<Row | null>(null), screen = useScreen("search", { q: useSlow(text.trim()) });
+  if (open) return <Dialog key="one" title={open.no} onClose={onClose}><Button icon="back" onClick={() => setOpen(null)}>Back to the results</Button><p className="muted small">{day(open.date ?? open.created_at)}</p><OrderCard o={open} top={<Pill tone={STATUS_TONE[open.status]}>{open.status_text}</Pill>} /></Dialog>;
+  return (
+    <Dialog key="all" title="Find an order" onClose={onClose}>
+      <div className="search-box"><Search value={text} onChange={setText} placeholder="Order number, name or phone" /></div>
+      {!text.trim() ? <p className="muted">Every day at {branch.name}, not only today. The last digits of the order number are enough.</p>
+        : <Loaded of={screen}>{(d) => (d.short ? <p className="muted">Type a little more.</p> : !d.rows.length ? <p className="muted">No order found at {branch.name}.</p> : <>
+          <p className="muted small" role="status">{d.rows.length === 30 ? "The newest 30 orders" : plural(d.rows.length, "order")}</p>
+          <div className="list">{d.rows.map((o: Row) => <button key={o.no} type="button" className="list-row" onClick={() => setOpen(o)}><span><b>{o.customer}</b><br /><small className="muted">{o.no} · {day(o.date ?? o.created_at)} · {TYPE[o.type]?.[0]}</small></span><span className="right">{pkr(o.total)}<br /><Pill tone={STATUS_TONE[o.status]}>{o.status_text}</Pill></span></button>)}</div></>)}</Loaded>}
+    </Dialog>
+  );
+}

@@ -164,6 +164,28 @@ def update_table(db, tid: str, *, seats=None, label=None, area=None, active=None
     return {k: v for k, v in db[TABLES].find_one({"_id": tid}).items() if k != "_id"}
 
 
+def add_table(db, branch_id: str, *, seats=4, area=None, by: str = "staff", now_fn=now_pkt) -> dict:
+    """One more table with the next free number."""
+    if db["branches"].find_one({"_id": branch_id}, {"_id": 1}) is None:
+        raise ReservationError("Unknown branch.", 404)
+    ensure_tables(db, now_fn)
+    if not 1 <= int(seats) <= 30:
+        raise ReservationError("A table has 1 to 30 seats.")
+    last = db[TABLES].find_one({"branch_id": branch_id}, sort=[("table_no", -1)])
+    no = (last["table_no"] if last else 0) + 1
+    if no > 200:
+        raise ReservationError("A branch has at most 200 tables.")
+    now, tid = iso(now_fn()), table_id(branch_id, no)
+    doc = {"_id": tid, "table_id": tid, "branch_id": branch_id, "table_no": no, "label": f"Table {no}", "seats": int(seats),
+           "area": " ".join(str(area or "").split())[:40] or "Main hall", "active": True, "created_at": now, "updated_at": now}
+    try:
+        db[TABLES].insert_one(doc)
+    except DuplicateKeyError:
+        raise ReservationError("Somebody just added a table too. Try again.", 409)
+    activity.log(db, "table.added", by=by, branch_id=branch_id, ref=tid, detail=f"{doc['label']}, {doc['seats']} seats")
+    return {k: v for k, v in doc.items() if k != "_id"}
+
+
 # ------------------------------------------------------------------ checking a request
 def _branch(db, text) -> dict:
     if not str(text or "").strip():

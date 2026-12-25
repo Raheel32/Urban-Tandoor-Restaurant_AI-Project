@@ -428,6 +428,8 @@ class ToolBox:
                 row["portions_available_now"] = r["live_max_portions"]
             if status == "DISABLED":
                 row["message"] = "On the menu but not orderable yet at this branch (still being set up)."
+            elif status == "PAUSED":
+                row["message"] = "Not available right now at this branch."
             elif status == "OUT_OF_STOCK":
                 row["message"] = "Out of stock right now."
             rows.append(row)

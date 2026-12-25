@@ -96,7 +96,7 @@ def partners(doc: dict | None, cart_ids, candidates=None) -> dict:
     return best
 
 
-def report(doc: dict | None, catalog, limit: int = 50) -> list:
+def report(doc: dict | None, catalog, limit: int = 50, ids: bool = False) -> list:
     """The staff Pairings table: the strongest pairs, both ways round ('of orders with A, x % also had B')."""
     if not doc:
         return []
@@ -107,7 +107,7 @@ def report(doc: dict | None, catalog, limit: int = 50) -> list:
     rows = []
     for p in doc["pairs"]:
         a, b = sorted((p["a"], p["b"]), key=lambda m: -item_n.get(m, 0))      # the more popular dish first
-        rows.append({"dish": name(a), "goes_with": name(b), "orders_together": p["n"],
+        rows.append({"dish": name(a), "goes_with": name(b), **({"ids": [a, b]} if ids else {}), "orders_together": p["n"],
                      "share_pct": round(100 * p["n"] / max(1, item_n.get(a, 0))),
                      "reverse_pct": round(100 * p["n"] / max(1, item_n.get(b, 0)))})
     rows.sort(key=lambda r: (-r["orders_together"], -r["share_pct"]))

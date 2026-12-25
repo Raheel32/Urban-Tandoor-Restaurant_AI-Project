@@ -141,6 +141,8 @@ class Cart:
         offer = next((b for b in item["branches"] if b["branch_id"] == self.branch_id), None)
         if offer is None:
             raise CartError(f"{item['item_name']} is not offered at {self.branch_name}.")
+        if offer.get("enabled_for_order") == "Paused":
+            raise CartError(f"Sorry, {item['item_name']} is not available right now at {self.branch_name}.")
         if offer.get("enabled_for_order") != "Yes":
             raise CartError(f"{item['item_name']} is on our menu but is not available for ordering yet "
                             f"(still being set up).")

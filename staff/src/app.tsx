@@ -11,6 +11,7 @@ import { Button, Dialog, Empty, Note, Num, Pill, Text, useForm } from "./ui";
 const PULSE_SECONDS = 8;
 const from = (load: () => Promise<Record<string, unknown>>, name: string) =>
   lazy(async () => ({ default: (await load())[name] as ComponentType<{ part: string }> }));
+const FindOrder = lazy(async () => ({ default: (await import("./screens/search")).FindOrder }));
 const orders = () => import("./screens/orders"), floor = () => import("./screens/floor"), money = () => import("./screens/money");
 const customers = () => import("./screens/customers"), stock = () => import("./screens/stock"), reports = () => import("./screens/reports");
 const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home");
@@ -23,7 +24,7 @@ const SCREEN: Record<string, ComponentType<{ part: string }>> = {
   purchasing: from(stock, "Purchasing"), "stock-count": from(stock, "StockCount"), reports: from(reports, "Reports"),
   pairings: from(reports, "Pairings"), ask: from(reports, "AskAI"), menu: from(settings, "Menu"), deals: from(settings, "Deals"),
   hours: from(settings, "Hours"), areas: from(settings, "Areas"), printing: from(settings, "Printing"), staff: from(admin, "Staff"),
-  activity: from(admin, "Activity"),
+  activity: from(admin, "Activity"), branches: from(admin, "Branches"),
 };
 
 /** The address after the #:  #/bills/BILL-2026-000001?x=1  ->  path "bills", part "BILL-2026-000001" */
@@ -225,7 +226,7 @@ function Side({ path }: { path: string }) {
 
 function TopBar({ change, alerts, out }: { change: (id: string) => void; alerts: Alert[]; out: () => void }) {
   const { me, branch, frame, go } = useShared(), sound = useSound();
-  const [window_, setWindow] = useState<"alerts" | "me" | null>(null), [seen, setSeen] = useState(0);
+  const [window_, setWindow] = useState<"alerts" | "me" | "find" | null>(null), [seen, setSeen] = useState(0), may = useMay();
   const fresh = alerts.filter((a) => a.id > seen).length;
   const d = frame?.day, since = d ? (d.minutes > 1440 ? `${day(d.opened_at).replace(/ \d+$/, "")}, ${clock(d.opened_at)}` : clock(d.opened_at)) : "";
   return (
@@ -235,6 +236,7 @@ function TopBar({ change, alerts, out }: { change: (id: string) => void; alerts:
       {frame && <Pill tone={frame.accepting ? "ok" : "bad"} icon={frame.accepting ? "circle" : "pause"}>{frame.accepting ? "Taking orders" : frame.shop_text}</Pill>}
       {frame && <Pill tone={!d || d.minutes > 1440 ? "bad" : "plain"} icon="clock">{d ? `Day open since ${since}` : "Day not started"}</Pill>}
       <span className="grow" />
+      {may("orders.view") && !frame?.start_day_first && <Button icon="search" className="find" aria-label="Find an order" onClick={() => setWindow("find")}>Find an order</Button>}
       <Button icon="bell" aria-label={`Alerts, ${fresh} new`} onClick={() => { setWindow("alerts"); setSeen(alerts[0]?.id ?? 0); }}>{fresh > 0 && <b className="count dark">{fresh}</b>}</Button>
       <Button icon="account" className="me" aria-label={`${me.user.name}, ${me.user.role_label}: my account`} onClick={() => setWindow("me")}>{me.user.name}, {me.user.role_label}</Button>
       {window_ === "alerts" && <Dialog title="Alerts" onClose={() => setWindow(null)}>
@@ -244,6 +246,7 @@ function TopBar({ change, alerts, out }: { change: (id: string) => void; alerts:
         {!alerts.length && <p className="muted">Nothing new since you opened this page.</p>}
         <div className="list">{alerts.map((a) => <button key={a.id} type="button" className="list-row link" onClick={() => { setWindow(null); go(ALERT_SCREEN[a.kind] ?? "home"); }}><span>{a.text}</span><small className="muted">{a.at}</small></button>)}</div>
       </Dialog>}
+      {window_ === "find" && <Suspense fallback={null}><FindOrder onClose={() => setWindow(null)} /></Suspense>}
       {window_ === "me" && <MyAccount onClose={() => setWindow(null)} out={out} />}
     </header>
   );

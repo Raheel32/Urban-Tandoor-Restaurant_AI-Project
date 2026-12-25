@@ -40,6 +40,7 @@ export const NAV: Group[] = [
     { path: "printing", label: "Printing", may: ["printing.manage"] }] },
   { label: "Admin", icon: "shield", items: [
     { path: "staff", label: "Staff & PINs", may: ["staff.manage"] },
+    { path: "branches", label: "Branches", may: ["branches.manage"] },
     { path: "activity", label: "Activity", may: ["activity.view"] }] },
 ];
 

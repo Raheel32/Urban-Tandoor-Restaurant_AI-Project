@@ -39,8 +39,9 @@ export default function Menu() {
     }
     return sections.find((s) => s.category === current)?.items || [];
   }, [sections, current, words]);
-  const ready = shown.filter((i) => i.status === "AVAILABLE");
-  const later = shown.filter((i) => i.status !== "AVAILABLE");
+  const soon = (i) => i.status === "DISABLED" || i.status === "NOT_HERE";      // sold out or switched off: a card with its note
+  const ready = shown.filter((i) => !soon(i));
+  const later = shown.filter(soon);
 
   return (
     <div className="screen">

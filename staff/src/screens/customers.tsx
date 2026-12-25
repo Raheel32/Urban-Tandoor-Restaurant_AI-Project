@@ -5,6 +5,7 @@ import { download } from "../device";
 import { clock, day, howLong, num, pkr, plural, today, when } from "../format";
 import { Icon } from "../icons";
 import { useAct, useMay, useScreen, useShared } from "../state";
+import { STATUS_TONE, TYPE } from "./orders";
 import { Approval, Area, Bars, Button, Card, Check, Dialog, Empty, Loaded, Note, Num, Page, Pill, Search, Select, Stat, Table, Tabs, Text, Toggle, useForm, useSlow } from "../ui";
 
 const QUICK = ["Ji, main dekh raha/rahi hoon. Ek minute.", "Aap ka order 10 minute mein pohanch jaye ga.", "Maazrat ke saath, yeh dish abhi khatam hai.", "Shukriya! Aur kuch madad chahiye?"];
@@ -95,7 +96,7 @@ function OneComplaint({ c, max }: { c: Row; max: number }) {
 export function Customers() {
   const [search, setSearch] = useState(""), screen = useScreen("customers", { search: useSlow(search) }), [phone, setPhone] = useState("");
   return (
-    <Page title="Customers" sub="Accounts made in the ordering app. Here you give a new PIN or remove an account.">
+    <Page title="Customers" sub="Accounts made in the ordering app: what they spent, their points, addresses and last orders">
       <Search value={search} onChange={setSearch} placeholder="Search by name or number" />
       <Loaded of={screen}>{(d) => {
         const c = d.rows.find((r: Row) => r.phone === phone) ?? d.rows[0];
@@ -108,10 +109,15 @@ export function Customers() {
 }
 function OneCustomer({ c }: { c: Row }) {
   const { act, busy } = useAct(), [called, setCalled] = useState(false), [sure, setSure] = useState(false), [pin, setPin] = useState<string | null>(null);
+  const more = useScreen("customer", { phone: c.phone });
   const paused = c.locked_until && new Date(c.locked_until) > new Date();
   return (
     <div className="stack"><Card><div className="row between"><div><h2>{c.name}</h2><p className="muted"><a href={`tel:${c.phone}`}>{c.phone}</a></p></div><Pill icon="book">Since {day(c.created_at)}</Pill></div>
-      <div className="grid three stats"><Stat label="App orders" value={num(c.orders)} /><Stat label="Saved addresses" value={num(c.addresses)} /><Stat label="Last login" value={c.last_login_at ? day(c.last_login_at) : "–"} /></div>
+      <p className="muted small">{plural(c.orders, "order")} from the app · last login {c.last_login_at ? day(c.last_login_at) : "never"}</p>
+      <Loaded of={more}>{(p) => <>
+        <div className="grid three stats"><Stat label="Money spent" value={pkr(p.spent)} note={`${plural(p.completed, "completed order")}, all branches`} /><Stat label="Average order" value={pkr(Math.round(p.average))} /><Stat label="Points" value={num(p.points)} note={`Worth ${pkr(p.points)}`} /></div>
+        <h3>Last orders</h3>{p.last.length ? <div className="list">{p.last.map((o: Row) => <div key={o.no} className="list-row"><span><b>{o.items}</b><br /><small className="muted">{o.no} · {when(o.at)} · {TYPE[o.type]?.[0]} · {o.branch}</small></span><span className="right">{pkr(o.total)}<br /><Pill tone={STATUS_TONE[o.status]}>{o.status_text}</Pill></span></div>)}</div> : <p className="muted">No orders yet.</p>}
+        <h3>Saved addresses</h3>{p.addresses.length ? <div className="list">{p.addresses.map((a: Row, i: number) => <div key={i} className="list-row"><span>{a.label && <b>{a.label}: </b>}{a.address}<br /><small className="muted">{[a.area, a.landmark].filter(Boolean).join(" · ")}</small></span></div>)}</div> : <p className="muted">No saved addresses.</p>}</>}</Loaded>
       {paused && <Note tone="warn">Login is paused until {clock(c.locked_until)} after too many wrong PINs.</Note>}
       <hr /><h3>Forgotten PIN</h3><p className="muted small">Call the number on the account back, so you know it is really them. Then make a new PIN.</p>
       <Check label="I called this number and spoke to the customer" on={called} onChange={setCalled} />

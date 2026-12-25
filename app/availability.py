@@ -25,6 +25,8 @@ def max_portions(recipe: list, available: dict) -> int | None:
 
 
 def status_for(enabled_for_order: str | None, live: int | None) -> str:
+    if enabled_for_order == "Paused":                      # staff switched the dish off for now (app/menu_admin.py)
+        return "PAUSED"
     if enabled_for_order != "Yes":
         return "DISABLED"
     if live is None:

@@ -57,6 +57,9 @@ def test_every_screen_answers(db, admin):
         params = {"party": 2} if name == "tables" else {}
         if name == "bill":
             params = {"bill_no": admin.do("bill.create", order_no=place(db, phone="03111234567")).json()["bill_no"]}
+        if name == "customer":
+            db["customers"].insert_one({"_id": "+923001234567", "name": "Ali Khan", "addresses": []})
+            params = {"phone": "+923001234567"}
         r = admin.get(name, **params)
         assert r.status_code == 200, (name, r.text)
 

@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { call, type Row } from "../api";
 import { download } from "../device";
-import { day, nice, num, pkr, today, when } from "../format";
+import { day, nice, num, pkr, plural, today, when } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
 import { Bars, Button, Card, Loaded, Note, Page, Pill, Select, Stat, Table, Tabs } from "../ui";
 
@@ -14,6 +14,12 @@ const EXTRA: [string, string][] = [["reasons", "Why orders were rejected or canc
 
 const cell = (v: unknown): ReactNode => (v === null || v === undefined || v === "" ? "–" : typeof v === "number" ? num(v) : typeof v === "boolean" ? (v ? "Yes" : "No") : /^\d{4}-\d\d-\d\dT/.test(String(v)) ? when(String(v)) : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? day(String(v)) : String(v));
 const AnyTable = ({ rows }: { rows: Row[] }) => { const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))]; return <Table rows={rows.map((r) => ({ ...r, id: undefined }))} columns={keys.map((k) => ({ key: k, label: nice(k), right: typeof rows.find((r) => r[k] !== null)?.[k] === "number", show: (r) => cell(r[k]) }))} />; };
+/** "Up 8% on 11 to 17 Dec": this period against the same number of days just before it. */
+function Against({ now, before }: { now: number; before: number }) {
+  if (!before) return <>{now ? "No earlier sales to compare" : "No change"}</>;
+  const p = Math.round(((now - before) / Math.abs(before)) * 100);
+  return p ? <span className={p > 0 ? "ok-text" : "bad-text"}>{p > 0 ? "▲ Up" : "▼ Down"} {num(Math.abs(p))}%</span> : <>No change</>;
+}
 export const SubTabs = ({ here }: { here: "reports" | "pairings" }) => { const { go } = useShared(); return <Tabs label="Part" value={here} onChange={go} options={[["reports", "Reports"], ["pairings", "Pairings"]]} />; };
 
 export function Reports() {
@@ -32,7 +38,9 @@ export function Reports() {
           <section className="stack" aria-busy={screen.busy}>
             <div className="only-small"><Select label="Report" value={name} onChange={setName} options={Object.entries(d.names) as [string, string][]} /></div>
             <div><h2>{d.names[name]}</h2><p className="muted small">{NOTES[name]}</p></div>
-            <div className="grid four stats">{Object.entries(d.totals as Row).filter(([, v]) => typeof v !== "object" || v === null).sort(([a], [b]) => Number(b === "net_sales") - Number(a === "net_sales")).map(([k, v]) => <Stat key={k} label={TOTALS[k] ?? nice(k)} value={typeof v === "number" ? (MONEY.test(k) && !/percent/.test(k) ? pkr(v) : num(v)) : cell(v)} />)}</div>
+            <div className="grid four stats">{Object.entries(d.totals as Row).filter(([, v]) => typeof v !== "object" || v === null).sort(([a], [b]) => Number(b === "net_sales") - Number(a === "net_sales")).map(([k, v]) => <Stat key={k} label={TOTALS[k] ?? nice(k)} value={typeof v === "number" ? (MONEY.test(k) && !/percent/.test(k) ? pkr(v) : num(v)) : cell(v)} note={d.before && k in d.before.totals ? <Against now={Number(v)} before={d.before.totals[k]} /> : undefined} />)}</div>
+            {d.before && <p className="muted small">Up or down compares with {d.before.from === d.before.to ? day(d.before.from) : `${day(d.before.from)} to ${day(d.before.to)}`}.{d.still_open && " Today is not finished yet, so it can look lower than it will be."}</p>}
+            {name === "sales" && d.by_type?.length > 0 && <Card><h3>Net sales by order type</h3>{d.by_type.map((t: Row) => { const share = d.totals.net_sales > 0 ? Math.round((t.net_sales / d.totals.net_sales) * 100) : 0; return <div key={t.type} className="stack" style={{ gap: 6 }}><div className="total"><span><b>{t.type}</b> <small className="muted">{plural(t.bills_paid, "bill")} paid</small></span><span>{pkr(t.net_sales)} <small className="muted">{share}%</small></span></div><div className="meter red"><i style={{ width: `${Math.max(0, share)}%` }} /></div></div>; })}</Card>}
             {name === "sales" && d.rows.length > 1 && <Card><h3>Net sales per day (PKR)</h3><Bars money label="Net sales per day" rows={d.rows.map((r: Row) => [r.date.slice(8), r.net_sales])} /></Card>}
             {name === "busy" && d.rows.length > 0 && <Card><h3>Orders per hour</h3><Bars label="Orders per hour" rows={d.rows.map((r: Row) => [String(r.hour).slice(0, 5), r.orders])} /></Card>}
             {d.rows.length ? <AnyTable rows={d.rows} /> : <p className="card muted">Nothing in these dates.</p>}
@@ -44,39 +52,46 @@ export function Reports() {
 }
 
 export function Pairings() {
-  const screen = useScreen("pairings"), { act, busy } = useAct();
-  const save = async (rows: Row[]) => { const r = await act("csv", { rows }); if (r) download(`pairings_${today()}.csv`, r.csv); };
+  const screen = useScreen("pairings"), { act, busy } = useAct(), { go } = useShared(), may = useMay();
+  const save = async (all: Row[]) => { const rows = all.map(({ ids, ...r }) => r); const r = await act("csv", { rows }); if (r) download(`pairings_${today()}.csv`, r.csv); };
   return (
     <Page title="Dish pairings" sub="Dishes customers order together at this branch. The app suggests them; use them for deals too." actions={<><SubTabs here="pairings" /><Button busy={busy === "pairings.count"} onClick={() => act("pairings.count")}>Count again</Button></>}>
       <Loaded of={screen}>{(d) => (<>
         <div className="grid three stats"><Stat label="Orders counted" value={num(d.orders)} note={`Last ${d.days} days`} /><Stat label="Pairs found" value={num(d.pairs)} /><Stat label="Counted" value={when(d.at)} /></div>
         {!d.on ? <Note tone="warn">Pairings are switched off (PAIRINGS_ENABLED): the app suggests best sellers.</Note> : !d.enough && <Note>Not enough orders yet: {d.orders} of {d.needed}. Until then the app suggests best sellers.</Note>}
-        {d.rows.length ? <><div className="stack">{d.rows.map((r: Row, i: number) => <Card key={i}><div className="row"><Pill>{i + 1}</Pill><div><b>{r.dish} + {r.goes_with}</b><p className="muted small">Ordered together {num(r.orders_together)} times ({num(r.share_pct)}% of {r.dish} orders, {num(r.reverse_pct)}% the other way)</p></div></div></Card>)}</div><Button icon="file" onClick={() => save(d.rows)}>Download</Button></> : <p className="card muted">No dishes were ordered together at least {d.min_together} times yet.</p>}</>)}</Loaded>
+        {d.rows.length ? <><div className="stack">{d.rows.map((r: Row, i: number) => <Card key={i}><div className="row"><Pill>{i + 1}</Pill><div className="grow" style={{ minWidth: 200 }}><b>{r.dish} + {r.goes_with}</b><p className="muted small">Ordered together {num(r.orders_together)} times ({num(r.share_pct)}% of {r.dish} orders, {num(r.reverse_pct)}% the other way)</p></div>{may("store.manage") && <Button icon="add" onClick={() => go(`deals/${r.ids.join("+")}`)}>Create deal</Button>}</div></Card>)}</div><Button icon="file" onClick={() => save(d.rows)}>Download</Button></> : <p className="card muted">No dishes were ordered together at least {d.min_together} times yet.</p>}</>)}</Loaded>
     </Page>
   );
 }
 
 const EXAMPLES = ["What is happening right now?", "How did we do this week vs last week?", "What should I reorder before Friday?", "Why was cash short yesterday?", "Which dishes are not selling this month?", "What are our busiest hours?", "Kal PECHS ki sale kitni thi?"];
+function Vote({ a }: { a: Row }) {
+  const { act, busy } = useAct(), [said, setSaid] = useState<boolean | null>(a.helpful ?? null);
+  const say = async (helpful: boolean) => { if (await act("ask.vote", { id: a.id, helpful })) setSaid(helpful); };
+  return <div className="row"><span className="muted small">Was this answer right?</span>{([[true, "Helpful"], [false, "Not helpful"]] as const).map(([v, t]) => <Button key={t} kind={said === v ? "main" : "plain"} aria-pressed={said === v} disabled={!!busy} onClick={() => say(v)}>{t}</Button>)}</div>;
+}
 interface Turn { q: string; a?: Row; error?: string }
 export function AskAI() {
-  const { branch, go } = useShared(), may = useMay(), [turns, setTurns] = useState<Turn[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false), [left, setLeft] = useState<number | null>(null), end = useRef<HTMLDivElement>(null);
+  const { branch, go } = useShared(), may = useMay(), [turns, setTurns] = useState<Turn[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(false), [left, setLeft] = useState<number | null>(null), old = useScreen("questions"), end = useRef<HTMLDivElement>(null);
   const ask = async (q: string) => {
     if (busy || !q.trim()) return;
     setBusy(true); setText(""); setTurns((t) => [...t, { q }]);
     const history = turns.filter((t) => t.a && !t.a.error).slice(-10).map((t) => ({ question: t.q.slice(0, 2000), answer: String(t.a!.answer).slice(0, 4000) || "-" }));
     let done: Turn;
-    try { const a = await call("/assistant/ask", { question: q, branch_id: branch.id, history }); setLeft(a.questions_left); done = { q, a }; } catch (e) { done = { q, error: (e as Error).message }; }
+    try { const a = await call("/assistant/ask", { question: q, branch_id: branch.id, history }); setLeft(a.questions_left); done = { q, a }; void old.reload(); } catch (e) { done = { q, error: (e as Error).message }; }
     setTurns((t) => [...t.slice(0, -1), done]); setBusy(false);
     setTimeout(() => end.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60);
   };
   return (
     <Page title="Ask AI" sub="Ask about sales, orders, bookings, cash, staff or stock, in English or Roman Urdu" actions={<>{left !== null && <Pill>Questions left today: {left}</Pill>}<Button icon="chat" disabled={!turns.length || busy} onClick={() => setTurns([])}>New chat</Button></>}>
       {!turns.length && <Card><b>Example questions</b><div className="buttons" style={{ justifyContent: "flex-start" }}>{EXAMPLES.map((q) => <Button key={q} style={{ flex: "0 1 auto" }} onClick={() => ask(q)}>{q}</Button>)}</div><p className="muted small">It only reads the data your role can see. It can prepare draft purchase orders, but never approves, sends or pays anything.</p></Card>}
+      {!turns.length && old.data && old.data.rows.length > 0 && <Card><h3>Your last questions</h3><p className="muted small">Open one to read its answer again; the numbers are from that time. Only you see this list.</p><div className="list">{old.data.rows.map((r: Row) => <button key={r.id} type="button" className="list-row" onClick={() => setTurns([{ q: r.question, a: r }])}><span>{r.question}</span><small className="muted" style={{ whiteSpace: "nowrap" }}>{when(r.at)}</small></button>)}</div></Card>}
       <div className="talk" style={{ maxHeight: "none" }} aria-live="polite">{turns.map((t, i) => <div key={i} style={{ gap: 12, width: "100%" }}><div className="me" style={{ width: "100%", display: "flex", flexDirection: "column" }}><div className="bubble">{t.q}</div></div>
-        {t.error ? <Note tone="bad">{t.error}</Note> : !t.a ? <p className="muted">Looking it up…</p> : <Card style={{ width: "100%" }}><p style={{ whiteSpace: "pre-wrap" }}>{String(t.a.answer).replace(/\*\*/g, "")}</p>
+        {t.error ? <Note tone="bad">{t.error}</Note> : !t.a ? <p className="muted">Looking it up…</p> : <Card style={{ width: "100%" }}><p style={{ whiteSpace: "pre-wrap" }}>{String(t.a.answer).replace(/\*\*/g, "")}</p>{t.a.at && <p className="muted small">Answered {when(t.a.at)}{t.a.looked_at?.length > 0 && ` from: ${t.a.looked_at.join(", ")}`}. Ask again for today's numbers.</p>}
           {t.a.drafts?.length > 0 && <Note tone="ok">Draft purchase orders made: {t.a.drafts.join(", ")}. They are not approved or sent. {may("purchasing.manage") && <button type="button" className="link-btn" onClick={() => go("purchasing")}>Check them</button>}</Note>}
           {t.a.unchecked_numbers?.length > 0 && <Note tone="warn">These numbers were not found in what was looked up: {t.a.unchecked_numbers.join(", ")}. Check them under Reports first.</Note>}
-          {t.a.lookups?.length > 0 && <details><summary>What was looked up ({t.a.lookups.length})</summary><div className="stack">{t.a.lookups.map((l: Row, j: number) => { const [x, y] = l.chart ?? []; return <section key={j} className="stack"><div><b>{l.title}</b><p className="muted small">{l.source}</p></div>{x && l.rows.length > 1 && l.rows.every((r: Row) => typeof r[y] === "number") && <Bars label={l.title} money rows={l.rows.slice(0, 31).map((r: Row) => [String(r[x]).slice(-12), r[y]])} />}{l.rows.length ? <AnyTable rows={l.rows} /> : <p className="muted">No rows.</p>}</section>; })}</div></details>}</Card>}</div>)}<div ref={end} /></div>
+          {t.a.lookups?.length > 0 && <details><summary>What was looked up ({t.a.lookups.length})</summary><div className="stack">{t.a.lookups.map((l: Row, j: number) => { const [x, y] = l.chart ?? []; return <section key={j} className="stack"><div><b>{l.title}</b><p className="muted small">{l.source}</p></div>{x && l.rows.length > 1 && l.rows.every((r: Row) => typeof r[y] === "number") && <Bars label={l.title} money rows={l.rows.slice(0, 31).map((r: Row) => [String(r[x]).slice(-12), r[y]])} />}{l.rows.length ? <AnyTable rows={l.rows} /> : <p className="muted">No rows.</p>}</section>; })}</div></details>}
+          {t.a.id && <Vote key={t.a.id} a={t.a} />}</Card>}</div>)}<div ref={end} /></div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); void ask(text); }}><input type="text" aria-label="Your question" style={{ flex: "1 1 220px", width: "auto" }} maxLength={2000} placeholder="Ask about sales, stock, wastage…" value={text} onChange={(e) => setText(e.target.value)} /><Button type="submit" kind="main" icon="send" busy={busy} disabled={!text.trim()}>Ask</Button></form>
     </Page>
   );
