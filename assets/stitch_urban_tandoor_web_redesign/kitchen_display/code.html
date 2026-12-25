@@ -1,0 +1,686 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kitchen Display</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#5E1700',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#7C2D12',
+        'light-on-primary-container': '#FFDBD0',
+        'light-secondary': '#9B4500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCA',
+        'light-on-secondary-container': '#532200',
+        'light-tertiary': '#00334F',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#CBE6FF',
+        'light-on-tertiary-container': '#001E30',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FBF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FBF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EE',
+        'light-surface-container': '#F0EEE9',
+        'light-surface-container-high': '#EAE8E3',
+        'light-surface-container-highest': '#E4E2DD',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#F9DCD4',
+        'light-on-surface-variant': '#55423D',
+        'light-outline': '#89726C',
+        'light-outline-variant': '#DCC1B9',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#FFB59E',
+        'dark-primary': '#FFB59E',
+        'dark-on-primary': '#5E1700',
+        'dark-primary-container': '#7C2D12',
+        'dark-on-primary-container': '#FFDBD0',
+        'dark-secondary': '#FFB68E',
+        'dark-on-secondary': '#532200',
+        'dark-secondary-container': '#763300',
+        'dark-on-secondary-container': '#FFDBCA',
+        'dark-tertiary': '#97CCF9',
+        'dark-on-tertiary': '#003450',
+        'dark-tertiary-container': '#004B71',
+        'dark-on-tertiary-container': '#CBE6FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131411',
+        'dark-on-background': '#E4E2DD',
+        'dark-surface': '#131411',
+        'dark-surface-dim': '#131411',
+        'dark-surface-bright': '#393936',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#2A2A27',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DD',
+        'dark-surface-variant': '#55423D',
+        'dark-on-surface-variant': '#DCC1B9',
+        'dark-outline': '#A48B85',
+        'dark-outline-variant': '#55423D',
+        'dark-inverse-surface': '#E4E2DD',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#9B4427',
+        'admin-cream': '#FBF7F4',
+        'admin-maroon': '#8E2A1E',
+        'admin-maroon-hover': '#742117',
+        'admin-charcoal': '#1C1917',
+        'admin-muted': '#57534E',
+        'admin-border': '#E7DDD6',
+        'admin-border-strong': '#D6CBC4',
+        'admin-hover': '#F5EFEA',
+        'admin-red': '#991B1B',
+        'admin-red-border': '#B91C1C',
+        'admin-red-container': '#FEE2E2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair"', 'sans-serif'],
+        'headline': ['"Playfair"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Bricolage Grotesque"', 'sans-serif'],
+        'label': ['"Bricolage Grotesque"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '62px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    @keyframes kds-amber-pulse {
+      0%, 100% {
+        border-color: #FBBF24;
+        box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55);
+      }
+      50% {
+        border-color: #F59E0B;
+        box-shadow: 0 0 0 6px rgba(251, 191, 36, 0.15);
+      }
+    }
+    .kds-new-pulse {
+      border: 4px solid #FBBF24 !important;
+      animation: kds-amber-pulse 1s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .kds-new-pulse {
+        animation: none !important;
+        border: 4px solid #FBBF24 !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-dark-surface-container-lowest text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] w-full flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Pinned Top Bar: Header + Fixed-Height Message Strip -->
+    <div id="kds-top-bar" class="sticky top-0 z-30 bg-dark-surface-container-lowest px-gutter-md sm:px-gutter-lg pt-gutter-md sm:pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md border-b border-dark-outline-variant">
+
+      <!-- Minimal Wall-Display Status Strip (No sidebar, no top navigation) -->
+      <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md">
+          <span class="w-12 h-12 rounded-md bg-admin-maroon text-light-on-primary inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">local_fire_department</span>
+          </span>
+          <div>
+            <h1 class="font-title text-headline-md text-light-on-primary">Urban Tandoor · Kitchen Display</h1>
+            <p class="font-body text-body-lg text-dark-on-surface-variant">PECHS · Sorted by lateness</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <button type="button" id="kds-sound-btn" onclick="toggleKdsSound()" aria-pressed="false" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container border border-dark-outline-variant hover:border-light-on-primary text-light-on-primary font-title text-title-lg inline-flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">
+            <span id="kds-sound-icon" class="material-symbols-outlined text-title-lg text-dark-on-surface-variant" aria-hidden="true">volume_off</span>
+            <span id="kds-sound-label">Tap to turn on sound</span>
+          </button>
+          <span id="kds-cooking-pill" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-dark-surface-container border border-dark-outline-variant inline-flex items-center gap-gutter-sm font-title text-title-lg text-light-on-primary tabular-nums">
+            <span class="material-symbols-outlined text-title-lg text-warning" aria-hidden="true">skillet</span>
+            <span>6 Cooking</span>
+          </span>
+          <span id="kds-late-pill" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-dark-error-container text-dark-on-error-container inline-flex items-center gap-gutter-sm font-title text-title-lg tabular-nums">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">warning</span>
+            <span>2 Late</span>
+          </span>
+        </div>
+      </header>
+
+      <!-- Fixed-Height Reserved Message Strip (72px desktop/tablet, 136px 2-row phone) -->
+      <div id="kds-message-strip" class="w-full h-[136px] md:h-[72px]">
+        <!-- Quiet Empty State -->
+        <div id="kds-empty-msg" class="w-full h-full px-gutter-md rounded-md bg-dark-surface-container/60 border border-dark-outline-variant/60 flex items-center">
+          <p class="font-body text-body-lg text-dark-on-surface-variant">No new alerts</p>
+        </div>
+
+        <!-- Active Alerts Container (1 or 2 equal-width columns on md+, stacked on phone) -->
+        <div id="kds-alerts-row" hidden class="w-full h-full grid grid-cols-1 gap-gutter-sm">
+          <!-- 10-Second New Order Alert Banner -->
+          <div id="new-order-banner" hidden role="status" aria-live="assertive" class="w-full h-full px-gutter-md rounded-md bg-[#FBBF24] border-2 border-[#D97706] text-admin-charcoal flex items-center gap-gutter-sm overflow-hidden">
+            <span class="material-symbols-outlined text-[28px] text-admin-charcoal shrink-0" aria-hidden="true">notifications_active</span>
+            <span id="new-order-banner-text" class="font-title text-[24px] lg:text-[28px] leading-tight font-bold text-admin-charcoal tabular-nums">New order #0014 - PECHS Block 2</span>
+          </div>
+
+          <!-- 5-Second Undo Banner -->
+          <div id="undo-banner" hidden role="status" aria-live="polite" class="w-full h-full px-gutter-md rounded-md bg-dark-surface-container-high border-2 border-admin-maroon flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-headline-md text-success shrink-0" aria-hidden="true">check_circle</span>
+              <span id="undo-banner-text" class="font-title text-title-lg text-light-on-primary tabular-nums">Order #0005 marked ready</span>
+            </div>
+            <button type="button" onclick="undoLastReady()" class="min-h-[48px] px-gutter-md rounded-md bg-light-on-primary text-admin-charcoal font-title text-title-lg inline-flex items-center gap-gutter-xs hover:bg-admin-cream shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">undo</span>
+              <span id="undo-btn-label" class="tabular-nums">Undo (5s)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Orders Grid (3-4 per row desktop, 2 per row tablet, 1 per row phone) -->
+    <main class="flex-1 p-gutter-md sm:p-gutter-lg">
+      <div id="kds-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-lg items-stretch">
+      </div>
+
+      <!-- Empty State -->
+      <section id="kds-empty" hidden class="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md max-w-xl mx-auto my-gutter-xl">
+        <span class="w-16 h-16 rounded-full bg-success-container text-on-success-container inline-flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">check_circle</span>
+        </span>
+        <h2 class="font-title text-headline-lg text-light-on-primary">All orders ready</h2>
+        <p class="font-body text-title-lg text-dark-on-surface-variant">No active tickets in the kitchen right now.</p>
+        <button type="button" onclick="restoreKdsDemo()" class="min-h-[64px] px-gutter-xl rounded-md bg-admin-maroon text-light-on-primary font-title text-title-lg hover:bg-admin-maroon-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">
+          Restore sample tickets
+        </button>
+      </section>
+    </main>
+
+  </div>
+
+  <script>
+    var INITIAL_KDS_ORDERS = [
+      {
+        id: '#0005',
+        area: 'Gulshan Delivery',
+        elapsedMin: 32,
+        estimateMin: 20,
+        items: [
+          { qty: 2, name: 'Mutton Karahi' },
+          { qty: 4, name: 'Garlic Naan' },
+          { qty: 2, name: 'Mint Margarita' }
+        ]
+      },
+      {
+        id: '#0007',
+        area: 'Table 4',
+        elapsedMin: 25,
+        estimateMin: 20,
+        items: [
+          { qty: 2, name: 'Chicken Biryani' },
+          { qty: 1, name: 'Seekh Kabab' },
+          { qty: 2, name: 'Gulab Jamun' }
+        ]
+      },
+      {
+        id: '#0009',
+        area: 'PECHS Block 2',
+        elapsedMin: 18,
+        estimateMin: 20,
+        items: [
+          { qty: 1, name: 'Beef Nihari' },
+          { qty: 2, name: 'Garlic Naan' },
+          { qty: 1, name: 'Malai Boti' }
+        ]
+      },
+      {
+        id: '#0010',
+        area: 'Table 9',
+        elapsedMin: 16,
+        estimateMin: 20,
+        items: [
+          { qty: 1, name: 'Mutton Karahi' },
+          { qty: 2, name: 'Chicken Biryani' },
+          { qty: 2, name: 'Mint Margarita' }
+        ]
+      },
+      {
+        id: '#0011',
+        area: 'Pickup · Counter',
+        elapsedMin: 9,
+        estimateMin: 20,
+        items: [
+          { qty: 2, name: 'Seekh Kabab' },
+          { qty: 2, name: 'Malai Boti' },
+          { qty: 2, name: 'Garlic Naan' }
+        ]
+      },
+      {
+        id: '#0012',
+        area: 'Table 2',
+        elapsedMin: 4,
+        estimateMin: 15,
+        items: [
+          { qty: 1, name: 'Beef Nihari' },
+          { qty: 2, name: 'Gulab Jamun' }
+        ]
+      }
+    ];
+
+    var kdsOrders = INITIAL_KDS_ORDERS.slice();
+    var lastRemovedOrder = null;
+    var undoTimerId = null;
+    var undoSecondsLeft = 0;
+
+    var soundUnlocked = false;
+    var soundEnabled = false;
+    var audioCtx = null;
+    var newBannerTimerId = null;
+    var demoOrderTriggered = false;
+
+    function getAudioContext() {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) {
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playNewOrderChime() {
+      if (!soundEnabled) return;
+      var ctx = getAudioContext();
+      if (!ctx) return;
+
+      var now = ctx.currentTime;
+      var notes = [
+        { freq: 523.25, start: 0, duration: 0.16 },
+        { freq: 783.99, start: 0.14, duration: 0.28 }
+      ];
+
+      notes.forEach(function (n) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+
+        gain.gain.setValueAtTime(0.0001, now + n.start);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + n.start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.duration + 0.02);
+      });
+    }
+
+    function updateSoundButtonUI() {
+      var btn = document.getElementById('kds-sound-btn');
+      var icon = document.getElementById('kds-sound-icon');
+      var label = document.getElementById('kds-sound-label');
+      if (!btn || !icon || !label) return;
+
+      if (!soundUnlocked) {
+        btn.setAttribute('aria-pressed', 'false');
+        icon.textContent = 'volume_off';
+        icon.className = 'material-symbols-outlined text-title-lg text-dark-on-surface-variant';
+        label.textContent = 'Tap to turn on sound';
+        return;
+      }
+
+      if (soundEnabled) {
+        btn.setAttribute('aria-pressed', 'true');
+        icon.textContent = 'volume_up';
+        icon.className = 'material-symbols-outlined text-title-lg text-success';
+        label.textContent = 'Sound on';
+      } else {
+        btn.setAttribute('aria-pressed', 'false');
+        icon.textContent = 'volume_off';
+        icon.className = 'material-symbols-outlined text-title-lg text-dark-on-surface-variant';
+        label.textContent = 'Sound off';
+      }
+    }
+
+    function toggleKdsSound() {
+      if (!soundUnlocked) {
+        soundUnlocked = true;
+        soundEnabled = true;
+        getAudioContext();
+        updateSoundButtonUI();
+        playNewOrderChime();
+        return;
+      }
+      soundEnabled = !soundEnabled;
+      if (soundEnabled) {
+        getAudioContext();
+        playNewOrderChime();
+      }
+      updateSoundButtonUI();
+    }
+
+    function getKdsTimerState(order) {
+      var diff = order.elapsedMin - order.estimateMin;
+      if (diff > 0) {
+        return {
+          isLate: true,
+          cardClass: 'border-2 border-admin-red-border border-l-8 border-l-admin-red-border',
+          badgeClass: 'bg-dark-error-container text-dark-on-error-container',
+          icon: 'warning',
+          label: 'Late by ' + diff + ' min',
+          subTimer: order.elapsedMin + ' of ' + order.estimateMin + ' min'
+        };
+      }
+      if (order.estimateMin - order.elapsedMin <= 4) {
+        return {
+          isLate: false,
+          cardClass: 'border-2 border-warning',
+          badgeClass: 'bg-warning-container text-on-warning-container',
+          icon: 'schedule',
+          label: (order.estimateMin - order.elapsedMin) + ' min left',
+          subTimer: order.elapsedMin + ' of ' + order.estimateMin + ' min'
+        };
+      }
+      return {
+        isLate: false,
+        cardClass: 'border border-dark-outline-variant',
+        badgeClass: 'bg-success-container text-on-success-container',
+        icon: 'check_circle',
+        label: 'On time',
+        subTimer: order.elapsedMin + ' of ' + order.estimateMin + ' min'
+      };
+    }
+
+    function renderKds() {
+      var grid = document.getElementById('kds-grid');
+      var empty = document.getElementById('kds-empty');
+      var cookingPill = document.getElementById('kds-cooking-pill').querySelector('span:last-child');
+      var latePill = document.getElementById('kds-late-pill').querySelector('span:last-child');
+      var now = Date.now();
+
+      var sorted = kdsOrders.slice().sort(function (a, b) {
+        return (b.elapsedMin - b.estimateMin) - (a.elapsedMin - a.estimateMin);
+      });
+
+      var lateCount = kdsOrders.filter(function (o) { return o.elapsedMin > o.estimateMin; }).length;
+      cookingPill.textContent = kdsOrders.length + ' Cooking';
+      latePill.textContent = lateCount + ' Late';
+
+      if (sorted.length === 0) {
+        grid.innerHTML = '';
+        grid.hidden = true;
+        empty.hidden = false;
+        return;
+      }
+
+      grid.hidden = false;
+      empty.hidden = true;
+
+      grid.innerHTML = sorted.map(function (o) {
+        var timer = getKdsTimerState(o);
+        var isPulsing = Boolean(o.pulseUntil && now < o.pulseUntil);
+        var showNewBadge = Boolean(o.newBadgeUntil && now < o.newBadgeUntil);
+        var borderClass = isPulsing ? 'kds-new-pulse' : timer.cardClass;
+
+        var newBadgeHtml = showNewBadge
+          ? '<span class="inline-flex items-center px-gutter-md py-gutter-xs rounded-md bg-[#FBBF24] text-admin-charcoal font-title text-headline-md font-bold">New</span>'
+          : '';
+
+        var itemsHtml = o.items.map(function (it) {
+          return '<li class="py-gutter-sm border-b border-dark-outline-variant/70 last:border-b-0 font-body text-headline-md text-light-on-primary leading-snug">'
+            + '<strong class="font-title text-dark-primary tabular-nums mr-gutter-sm">' + it.qty + 'x</strong>'
+            + '<span>' + it.name + '</span>'
+            + '</li>';
+        }).join('');
+
+        return '<article class="bg-dark-surface-container ' + borderClass + ' rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-lg">'
+          + '<div class="flex flex-col gap-gutter-md">'
+            + '<div class="flex flex-col gap-gutter-sm">'
+              + '<div class="flex flex-wrap items-baseline justify-between gap-gutter-sm">'
+                + '<div class="flex flex-wrap items-center gap-gutter-sm">'
+                  + '<p class="font-title text-display-lg text-light-on-primary tabular-nums">' + o.id + '</p>'
+                  + newBadgeHtml
+                + '</div>'
+                + '<p class="font-title text-title-lg text-dark-on-surface-variant">' + o.area + '</p>'
+              + '</div>'
+              + '<div class="flex flex-wrap items-center justify-between gap-gutter-sm">'
+                + '<span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-md ' + timer.badgeClass + ' font-title text-headline-md font-bold tabular-nums whitespace-nowrap">'
+                  + '<span class="material-symbols-outlined text-headline-md" aria-hidden="true">' + timer.icon + '</span>'
+                  + '<span>' + timer.label + '</span>'
+                + '</span>'
+                + '<span class="font-title text-title-lg text-dark-on-surface-variant tabular-nums whitespace-nowrap">' + timer.subTimer + '</span>'
+              + '</div>'
+            + '</div>'
+            + '<ul class="flex flex-col">' + itemsHtml + '</ul>'
+          + '</div>'
+          + '<button type="button" onclick="markKdsReady(\'' + o.id + '\')" class="w-full min-h-[64px] px-gutter-lg rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-headline-md inline-flex items-center justify-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">'
+            + '<span class="material-symbols-outlined text-headline-md" aria-hidden="true">check</span>'
+            + '<span>Ready</span>'
+          + '</button>'
+        + '</article>';
+      }).join('');
+    }
+
+    function syncMessageStrip() {
+      var emptyMsg = document.getElementById('kds-empty-msg');
+      var alertsRow = document.getElementById('kds-alerts-row');
+      var newBanner = document.getElementById('new-order-banner');
+      var undoBanner = document.getElementById('undo-banner');
+      if (!emptyMsg || !alertsRow || !newBanner || !undoBanner) return;
+
+      var hasNew = !newBanner.hidden;
+      var hasUndo = !undoBanner.hidden;
+
+      if (!hasNew && !hasUndo) {
+        emptyMsg.hidden = false;
+        alertsRow.hidden = true;
+        return;
+      }
+
+      emptyMsg.hidden = true;
+      alertsRow.hidden = false;
+      if (hasNew && hasUndo) {
+        alertsRow.className = 'w-full h-full grid grid-cols-1 grid-rows-2 md:grid-rows-1 md:grid-cols-2 gap-gutter-sm';
+      } else {
+        alertsRow.className = 'w-full h-full grid grid-cols-1 gap-gutter-sm';
+      }
+    }
+
+    function showNewOrderBanner(order) {
+      var banner = document.getElementById('new-order-banner');
+      var text = document.getElementById('new-order-banner-text');
+      if (!banner || !text) return;
+
+      if (newBannerTimerId) {
+        clearTimeout(newBannerTimerId);
+      }
+      text.textContent = 'New order ' + order.id + ' - ' + order.area;
+      banner.hidden = false;
+      syncMessageStrip();
+
+      newBannerTimerId = setTimeout(function () {
+        banner.hidden = true;
+        newBannerTimerId = null;
+        syncMessageStrip();
+      }, 10000);
+    }
+
+    function arriveNewOrder(newOrder) {
+      if (kdsOrders.some(function (o) { return o.id === newOrder.id; })) return;
+      var now = Date.now();
+      newOrder.pulseUntil = now + 10000;
+      newOrder.newBadgeUntil = now + 60000;
+
+      kdsOrders.push(newOrder);
+      renderKds();
+      showNewOrderBanner(newOrder);
+      playNewOrderChime();
+
+      setTimeout(function () {
+        renderKds();
+      }, 10100);
+
+      setTimeout(function () {
+        renderKds();
+      }, 60100);
+    }
+
+    function triggerDemoNewOrder() {
+      if (demoOrderTriggered) return;
+      demoOrderTriggered = true;
+      arriveNewOrder({
+        id: '#0014',
+        area: 'PECHS Block 2',
+        elapsedMin: 0,
+        estimateMin: 20,
+        items: [
+          { qty: 2, name: 'Mutton Karahi' },
+          { qty: 4, name: 'Garlic Naan' },
+          { qty: 2, name: 'Mint Margarita' }
+        ]
+      });
+    }
+
+    function markKdsReady(orderId) {
+      var idx = kdsOrders.findIndex(function (o) { return o.id === orderId; });
+      if (idx === -1) return;
+      lastRemovedOrder = kdsOrders.splice(idx, 1)[0];
+      renderKds();
+      startUndoCountdown(lastRemovedOrder.id);
+    }
+
+    function startUndoCountdown(orderId) {
+      if (undoTimerId) clearInterval(undoTimerId);
+      undoSecondsLeft = 5;
+      var banner = document.getElementById('undo-banner');
+      var text = document.getElementById('undo-banner-text');
+      var btnLabel = document.getElementById('undo-btn-label');
+
+      text.textContent = 'Order ' + orderId + ' marked ready';
+      btnLabel.textContent = 'Undo (' + undoSecondsLeft + 's)';
+      banner.hidden = false;
+      syncMessageStrip();
+
+      undoTimerId = setInterval(function () {
+        undoSecondsLeft -= 1;
+        if (undoSecondsLeft <= 0) {
+          clearInterval(undoTimerId);
+          undoTimerId = null;
+          lastRemovedOrder = null;
+          banner.hidden = true;
+          syncMessageStrip();
+        } else {
+          btnLabel.textContent = 'Undo (' + undoSecondsLeft + 's)';
+        }
+      }, 1000);
+    }
+
+    function undoLastReady() {
+      if (!lastRemovedOrder) return;
+      if (undoTimerId) {
+        clearInterval(undoTimerId);
+        undoTimerId = null;
+      }
+      kdsOrders.push(lastRemovedOrder);
+      lastRemovedOrder = null;
+      document.getElementById('undo-banner').hidden = true;
+      syncMessageStrip();
+      renderKds();
+    }
+
+    function restoreKdsDemo() {
+      kdsOrders = INITIAL_KDS_ORDERS.slice();
+      renderKds();
+    }
+
+    renderKds();
+    syncMessageStrip();
+    setTimeout(triggerDemoNewOrder, 10000);
+  </script>
+
+
+</body></html>

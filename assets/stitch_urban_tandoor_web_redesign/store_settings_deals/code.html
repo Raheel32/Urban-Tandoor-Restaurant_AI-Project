@@ -1,0 +1,2059 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Store settings - Deals — Urban Tandoor · Staff</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#5E1700',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#7C2D12',
+        'light-on-primary-container': '#FFDBD0',
+        'light-secondary': '#9B4500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCA',
+        'light-on-secondary-container': '#532200',
+        'light-tertiary': '#00334F',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#CBE6FF',
+        'light-on-tertiary-container': '#001E30',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FBF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FBF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EE',
+        'light-surface-container': '#F0EEE9',
+        'light-surface-container-high': '#EAE8E3',
+        'light-surface-container-highest': '#E4E2DD',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#F9DCD4',
+        'light-on-surface-variant': '#55423D',
+        'light-outline': '#89726C',
+        'light-outline-variant': '#DCC1B9',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#FFB59E',
+        'dark-primary': '#FFB59E',
+        'dark-on-primary': '#5E1700',
+        'dark-primary-container': '#7C2D12',
+        'dark-on-primary-container': '#FFDBD0',
+        'dark-secondary': '#FFB68E',
+        'dark-on-secondary': '#532200',
+        'dark-secondary-container': '#763300',
+        'dark-on-secondary-container': '#FFDBCA',
+        'dark-tertiary': '#97CCF9',
+        'dark-on-tertiary': '#003450',
+        'dark-tertiary-container': '#004B71',
+        'dark-on-tertiary-container': '#CBE6FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131411',
+        'dark-on-background': '#E4E2DD',
+        'dark-surface': '#131411',
+        'dark-surface-dim': '#131411',
+        'dark-surface-bright': '#393936',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#2A2A27',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DD',
+        'dark-surface-variant': '#55423D',
+        'dark-on-surface-variant': '#DCC1B9',
+        'dark-outline': '#A48B85',
+        'dark-outline-variant': '#55423D',
+        'dark-inverse-surface': '#E4E2DD',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#9B4427',
+        'admin-cream': '#FBF7F4',
+        'admin-maroon': '#8E2A1E',
+        'admin-maroon-hover': '#742117',
+        'admin-charcoal': '#1C1917',
+        'admin-muted': '#57534E',
+        'admin-border': '#E7DDD6',
+        'admin-border-strong': '#D6CBC4',
+        'admin-hover': '#F5EFEA',
+        'admin-red': '#991B1B',
+        'admin-red-border': '#B91C1C',
+        'admin-red-container': '#FEE2E2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair"', 'sans-serif'],
+        'headline': ['"Playfair"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Bricolage Grotesque"', 'sans-serif'],
+        'label': ['"Bricolage Grotesque"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '62px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-admin-cream text-admin-charcoal font-body text-body-lg antialiased overflow-x-hidden">
+  <div class="min-h-[1024px] w-full flex flex-col md:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Phone Compact Top Bar (under 768px) -->
+    <header class="md:hidden sticky top-0 z-30 bg-light-surface-container-lowest border-b border-admin-border px-gutter-md py-gutter-sm flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="relative flex items-center flex-1 min-w-0">
+          <label for="mobile-branch-selector" class="sr-only">Active branch</label>
+          <span class="material-symbols-outlined text-title-lg text-admin-maroon absolute left-2.5 pointer-events-none" aria-hidden="true">location_on</span>
+          <select id="mobile-branch-selector" onchange="switchBranch(this.value)" class="min-h-[48px] w-full pl-9 pr-8 py-gutter-xs rounded-md bg-admin-cream border border-admin-border-strong text-admin-charcoal font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <option value="PECHS" selected>PECHS</option>
+            <option value="Gulshan-e-Iqbal">Gulshan-e-Iqbal</option>
+          </select>
+        </div>
+        <button type="button" aria-label="Notifications: 5 unread" onclick="announceAction(&#39;Opened 5 priority notifications&#39;)" class="min-w-[48px] min-h-[48px] px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center justify-center text-admin-charcoal shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+          <span class="ml-1 px-1.5 py-0.5 rounded-md bg-admin-maroon text-light-on-primary font-label text-label-lg tabular-nums">5</span>
+        </button>
+        <div class="relative shrink-0">
+          <button id="mobile-profile-menu-btn" type="button" aria-label="Peter, Admin profile menu" aria-expanded="false" onclick="toggleMobileProfileMenu()" class="min-w-[48px] min-h-[48px] rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center justify-center text-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">account_circle</span>
+          </button>
+          <div id="mobile-profile-menu-panel" hidden class="absolute right-0 mt-gutter-sm w-64 rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-gutter-md flex flex-col gap-gutter-sm shadow-lg z-40">
+            <p class="font-title text-title-md text-admin-charcoal px-gutter-xs">Peter, Admin</p>
+            <div class="border-t border-admin-border"></div>
+            <div class="flex items-center justify-between min-h-[48px] px-gutter-xs">
+              <span class="font-body text-body-lg text-admin-charcoal">Auto-refresh</span>
+              <button type="button" role="switch" aria-checked="true" aria-label="Toggle auto-refresh" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                  <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                </span>
+              </button>
+            </div>
+            <div class="flex items-center justify-between min-h-[48px] px-gutter-xs gap-gutter-xs">
+              <span class="font-body text-body-lg text-admin-charcoal">Sound</span>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" onclick="announceAction(&#39;Played alert sound&#39;)" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-border-strong font-label text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Test</button>
+                <button type="button" role="switch" aria-checked="true" aria-label="Toggle sound" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                  <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                    <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <button type="button" onclick="openPinModal()" class="min-h-[48px] px-gutter-xs rounded-md text-left font-body text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Change PIN</button>
+            <div class="border-t border-admin-border my-gutter-xs"></div>
+            <button type="button" onclick="openLogoutModal()" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-red text-left font-title text-title-md text-admin-red hover:bg-admin-red-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Log out</button>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <button type="button" onclick="toggleOrdersStatus(this)" class="min-h-[48px] px-gutter-sm py-gutter-xs rounded-md bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+          <span>Taking orders</span>
+        </button>
+        <div class="min-h-[48px] px-gutter-sm py-gutter-xs rounded-md bg-admin-cream border border-admin-border inline-flex items-center gap-gutter-xs font-body text-body-md text-admin-charcoal">
+          <span class="material-symbols-outlined text-title-md text-admin-muted" aria-hidden="true">schedule</span>
+          <span>Day open since 15:03</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Desktop / Tablet Persistent Sidebar -->
+    <aside id="staff-sidebar" class="hidden md:flex sticky top-0 z-20 md:w-[200px] xl:w-72 shrink-0 min-h-[1024px] bg-light-surface-container-lowest border-r border-admin-border flex-col p-gutter-sm xl:p-gutter-md gap-gutter-md" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex items-center gap-gutter-sm px-gutter-xs xl:px-gutter-sm pt-gutter-xs pb-gutter-sm border-b border-admin-border">
+        <span class="w-10 h-10 rounded-md bg-admin-maroon text-light-on-primary inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">local_fire_department</span>
+        </span>
+        <div class="min-w-0">
+          <p class="font-title text-title-md text-admin-charcoal truncate" data-design-text-token="title-md">Urban Tandoor · Staff</p>
+          <p class="font-body text-body-md text-admin-muted truncate" data-design-text-token="body-md">Admin workspace</p>
+        </div>
+      </div>
+
+      <nav aria-label="Staff navigation" class="flex flex-col gap-gutter-xs">
+        <a href="../staff-home-admin/StaffHomeAdmin.html" class="min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="flex items-center gap-gutter-sm min-w-0">
+            <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">home</span>
+            <span class="truncate" data-design-text-token="body-lg">Home</span>
+          </span>
+        </a>
+
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">receipt_long</span>
+              <span class="truncate" data-design-text-token="body-lg">Orders</span>
+            </span>
+            <span class="flex items-center gap-1 shrink-0">
+              <span class="px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums">5</span>
+              <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+            </span>
+          </button>
+          <div hidden class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <a href="../orders-new-orders/OrdersNewOrders.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">New orders (3)</a>
+            <a href="../orders-kitchen/OrdersKitchen.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Kitchen display (2 late)</a>
+            <a href="../orders-pickup-delivery/OrdersPickupDelivery.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Pickup &amp; delivery</a>
+            <a href="../orders-today/OrdersToday.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Today log</a>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">table_restaurant</span>
+              <span class="truncate" data-design-text-token="body-lg">Front of house</span>
+            </span>
+            <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <a href="../foh-floor/FohFloor.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Floor plan</a>
+            <a href="../foh-reservations/FohReservations.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Reservations</a>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">payments</span>
+              <span class="truncate" data-design-text-token="body-lg">Money</span>
+            </span>
+            <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <a href="../money-bills/MoneyBills.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Bills</a>
+            <a href="../money-day-close/MoneyDayClose.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Day close</a>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">forum</span>
+              <span class="truncate" data-design-text-token="body-lg">Customers</span>
+            </span>
+            <span class="flex items-center gap-1 shrink-0">
+              <span class="px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums">3</span>
+              <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+            </span>
+          </button>
+          <div hidden class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <a href="../customers-live-chats/CustomersLiveChats.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Live chats (2)</a>
+            <a href="../customers-complaints/CustomersComplaints.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Complaints (1)</a>
+            <a href="../customers-customer-list/CustomersCustomerList.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Customer list</a>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">inventory_2</span>
+              <span class="truncate" data-design-text-token="body-lg">Stock</span>
+            </span>
+            <span class="flex items-center gap-1 shrink-0">
+              <span class="px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums">4</span>
+              <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+            </span>
+          </button>
+          <div hidden class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <a href="../stock-stock/StockStock.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Stock levels (4)</a>
+            <a href="../stock-purchasing/StockPurchasing.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Purchasing</a>
+            <a href="../stock-stock-count/StockStockCount.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Stock count</a>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">analytics</span>
+              <span class="truncate" data-design-text-token="body-lg">Reports</span>
+            </span>
+            <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <a href="../reports-all-reports/ReportsAllReports.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Sales &amp; pairings</a>
+            <a href="../reports-ask-ai-chat/ReportsAskAiChat.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Ask AI</a>
+          </div>
+        </div>
+
+        <!-- 8. Store settings (Expanded, Menu & deals active) -->
+        <div>
+          <button type="button" aria-expanded="true" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-maroon shrink-0" aria-hidden="true">storefront</span>
+              <span class="truncate" data-design-text-token="title-md">Store settings</span>
+            </span>
+            <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" style="transform: rotate(180deg);" aria-hidden="true">expand_more</span>
+          </button>
+          <div class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <a href="#top" aria-current="page" class="min-h-[48px] px-gutter-sm rounded-md bg-admin-maroon text-light-on-primary flex items-center font-title text-title-md">Menu &amp; deals</a>
+            <a href="../store-settings-delivery-areas/StoreSettingsDeliveryAreas.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Hours &amp; areas</a>
+            <a href="../store-settings-printing/StoreSettingsPrinting.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Printing</a>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">admin_panel_settings</span>
+              <span class="truncate" data-design-text-token="body-lg">Admin</span>
+            </span>
+            <span class="nav-chevron material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-6 xl:pl-11 pr-gutter-xs py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Staff &amp; PINs&#39;)" class="min-h-[48px] px-gutter-sm text-left rounded-md font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Staff &amp; PINs</button>
+            <button type="button" onclick="announceAction(&#39;Opened Branches&#39;)" class="min-h-[48px] px-gutter-sm text-left rounded-md font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Branches</button>
+            <a href="../admin-activity/AdminActivity.html" class="min-h-[48px] px-gutter-sm rounded-md flex items-center font-body text-body-md text-admin-charcoal hover:bg-admin-hover">Activity</a>
+          </div>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div id="top" class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar (Desktop 1280px+: 1 single row) -->
+      <header class="hidden md:flex sticky top-0 z-30 bg-light-surface-container-lowest border-b border-admin-border px-gutter-md min-[1400px]:px-gutter-lg py-gutter-sm flex-col xl:flex-row xl:items-center xl:justify-between gap-gutter-sm">
+        <div class="flex items-center justify-between xl:justify-start gap-gutter-xs min-[1400px]:gap-gutter-sm">
+          <div class="relative flex items-center shrink-0">
+            <label for="branch-selector" class="sr-only">Active branch</label>
+            <span class="material-symbols-outlined text-title-lg text-admin-maroon absolute left-2.5 xl:left-3 pointer-events-none" aria-hidden="true">location_on</span>
+            <select id="branch-selector" onchange="switchBranch(this.value)" class="min-h-[48px] pl-9 xl:pl-10 pr-7 py-gutter-xs xl:py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong text-admin-charcoal font-title text-title-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+              <option value="PECHS" selected>PECHS</option>
+              <option value="Gulshan-e-Iqbal">Gulshan-e-Iqbal</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-gutter-xs min-[1400px]:gap-gutter-sm">
+            <button type="button" onclick="toggleOrdersStatus(this)" class="min-h-[48px] px-gutter-sm min-[1400px]:px-gutter-md py-gutter-xs xl:py-gutter-sm rounded-md bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs font-title text-title-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+              <span class="material-symbols-outlined text-title-md xl:text-title-lg" aria-hidden="true">check_circle</span>
+              <span>Taking orders</span>
+            </button>
+            <div class="min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md bg-admin-cream border border-admin-border inline-flex items-center gap-gutter-xs text-admin-charcoal font-body text-body-md xl:text-body-lg whitespace-nowrap shrink-0">
+              <span class="material-symbols-outlined text-title-md xl:text-title-lg text-admin-muted" aria-hidden="true">schedule</span>
+              <span>Day open since 15:03</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between xl:justify-end gap-gutter-xs min-[1400px]:gap-gutter-sm">
+          <div class="relative flex-1 xl:flex-none">
+            <label for="top-search" class="sr-only">Search orders, tables, or customers</label>
+            <span class="material-symbols-outlined text-title-lg text-admin-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+            <input id="top-search" type="search" placeholder="Search orders" class="min-h-[48px] w-full xl:w-44 min-[1400px]:w-56 pl-10 pr-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal placeholder:text-admin-muted focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          </div>
+          <button type="button" aria-label="Notifications: 5 unread" onclick="announceAction(&#39;Opened 5 priority notifications&#39;)" class="relative min-w-[48px] min-h-[48px] px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center justify-center text-admin-charcoal hover:bg-admin-hover shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+            <span class="ml-1.5 px-1.5 xl:px-gutter-sm py-0.5 rounded-md bg-admin-maroon text-light-on-primary font-label text-label-lg tabular-nums">5</span>
+          </button>
+          <div class="relative shrink-0">
+            <button id="profile-menu-btn" type="button" aria-expanded="false" aria-haspopup="true" onclick="toggleProfileMenu()" class="min-h-[48px] px-gutter-sm min-[1400px]:px-gutter-md py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center gap-gutter-xs min-[1400px]:gap-gutter-sm font-title text-title-md text-admin-charcoal whitespace-nowrap hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+              <span class="material-symbols-outlined text-title-lg text-admin-maroon" aria-hidden="true">account_circle</span>
+              <span>Peter, Admin</span>
+              <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">expand_more</span>
+            </button>
+            <div id="profile-menu-panel" hidden class="absolute right-0 mt-gutter-sm w-72 rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-gutter-md flex flex-col gap-gutter-sm shadow-lg z-40">
+              <div class="flex items-center justify-between min-h-[48px] px-gutter-sm">
+                <span class="flex items-center gap-gutter-sm font-body text-body-lg text-admin-charcoal">
+                  <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">sync</span>
+                  <span>Auto-refresh</span>
+                </span>
+                <button type="button" role="switch" aria-checked="true" aria-label="Toggle auto-refresh" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                  <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                    <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                  </span>
+                </button>
+              </div>
+              <div class="flex items-center justify-between min-h-[48px] px-gutter-sm gap-gutter-sm">
+                <span class="flex items-center gap-gutter-sm font-body text-body-lg text-admin-charcoal">
+                  <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">volume_up</span>
+                  <span>Sound</span>
+                </span>
+                <div class="flex items-center gap-gutter-sm">
+                  <button type="button" onclick="announceAction(&#39;Played order alert sound&#39;)" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-border-strong font-label text-label-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Test</button>
+                  <button type="button" role="switch" aria-checked="true" aria-label="Toggle sound alerts" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                    <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                      <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+              <div class="border-t border-admin-border my-gutter-xs"></div>
+              <button type="button" onclick="openPinModal()" class="min-h-[48px] px-gutter-sm rounded-md text-left flex items-center gap-gutter-sm font-body text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">pin</span>
+                <span>Change PIN</span>
+              </button>
+              <button type="button" onclick="openLogoutModal()" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-red text-left flex items-center gap-gutter-sm font-title text-title-md text-admin-red hover:bg-admin-red-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                <span class="material-symbols-outlined text-title-lg" aria-hidden="true">logout</span>
+                <span>Log out</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 px-gutter-md md:px-gutter-lg pt-gutter-md md:pt-gutter-lg pb-40 md:pb-gutter-xl flex flex-col gap-gutter-md">
+
+        <!-- Dismissible Floating Action Banner -->
+        <div id="action-banner" hidden role="status" class="fixed bottom-[136px] md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-lg px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-admin-maroon shadow-lg flex items-center justify-between gap-gutter-sm">
+          <span class="flex items-center gap-gutter-sm font-body text-body-md text-admin-charcoal min-w-0">
+            <span class="material-symbols-outlined text-title-md text-admin-maroon shrink-0" aria-hidden="true">check_circle</span>
+            <span id="action-banner-text" class="truncate"></span>
+          </span>
+          <button type="button" onclick="document.getElementById(&#39;action-banner&#39;).hidden=true" class="min-h-[48px] px-gutter-sm font-title text-title-md text-admin-maroon shrink-0">Dismiss</button>
+        </div>
+
+        <div id="state-normal" class="flex flex-col gap-gutter-md">
+        <!-- ==================== DEALS LIST VIEW ==================== -->
+        <div id="deals-list-view" class="flex flex-col gap-gutter-md">
+          <!-- Page Heading + Menu | Deals Switch + New Deal -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <div>
+                <h1 class="font-title text-headline-md text-admin-charcoal" data-design-text-token="headline-md">Deals</h1>
+                <p class="font-body text-body-md text-admin-muted">Bundle dishes, check savings, and schedule combos · Thu 24 Dec 2026, 18:30</p>
+              </div>
+              <nav aria-label="Menu and deals switch" class="inline-flex items-center p-1 rounded-md bg-light-surface-container-lowest border border-admin-border">
+                <a href="../store-settings-menu/StoreSettingsMenu.html" class="min-h-[48px] px-gutter-md rounded-md text-admin-charcoal hover:bg-admin-hover font-title text-title-md inline-flex items-center">Menu</a>
+                <a href="#top" aria-current="page" class="min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md inline-flex items-center">Deals</a>
+              </nav>
+            </div>
+            <button type="button" onclick="openDealEditor(null)" class="hidden md:inline-flex min-h-[48px] px-gutter-md rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-title-md items-center gap-gutter-xs shrink-0">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+              <span>New deal</span>
+            </button>
+          </div>
+
+          <!-- Top Warning Banner (e.g., Nihari Breakfast costs more than dishes separately) -->
+          <div id="pricing-warning-banner" class="px-gutter-md py-gutter-sm rounded-md bg-warning-container text-on-warning-container border border-admin-border flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+            <div class="flex items-start sm:items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg shrink-0 mt-0.5 sm:mt-0" aria-hidden="true">warning</span>
+              <p id="pricing-warning-text" class="font-body text-body-md"></p>
+            </div>
+            <button type="button" onclick="reviewOverpricedDeals()" class="min-h-[48px] px-gutter-md rounded-md bg-light-surface-container-lowest text-admin-charcoal border border-admin-border-strong font-title text-title-md shrink-0 self-start sm:self-center">Review</button>
+          </div>
+
+          <!-- Filter Chips + Search -->
+          <section aria-label="Filter and search deals" class="bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-md flex flex-col md:flex-row md:items-center justify-between gap-gutter-sm">
+            <div id="deal-status-chips" class="flex flex-wrap gap-gutter-xs" role="group" aria-label="Deal status filters"></div>
+            <div class="relative w-full md:w-72">
+              <label for="deal-search" class="sr-only">Search deals</label>
+              <span class="material-symbols-outlined text-title-lg text-admin-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+              <input id="deal-search" type="search" oninput="onDealSearch(this.value)" placeholder="Search deal or dish..." class="min-h-[48px] w-full pl-10 pr-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal placeholder:text-admin-muted focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            </div>
+          </section>
+
+          <!-- Deals Table (Desktop) & Cards (Phone) -->
+          <section aria-label="Deals list" class="bg-light-surface-container-lowest border border-admin-border rounded-md overflow-visible">
+            <div class="hidden md:block overflow-visible">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-admin-cream border-b border-admin-border">
+                  <tr>
+                    <th scope="col" class="w-[200px] min-w-[190px] pl-gutter-md pr-gutter-sm py-gutter-sm font-title text-title-md text-admin-charcoal">Deal</th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm font-title text-title-md text-admin-charcoal whitespace-nowrap">Deal price</th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm font-title text-title-md text-admin-charcoal leading-tight">Dishes<br>separately</th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm font-title text-title-md text-admin-charcoal leading-tight">Customer<br>saves</th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm font-title text-title-md text-admin-charcoal whitespace-nowrap">Status</th>
+                    <th scope="col" class="px-gutter-sm py-gutter-sm font-title text-title-md text-admin-charcoal leading-tight">Can be<br>ordered now</th>
+                    <th scope="col" class="pl-gutter-sm pr-gutter-md py-gutter-sm font-title text-title-md text-admin-charcoal text-right whitespace-nowrap">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="deals-table-body" class="divide-y divide-admin-border"></tbody>
+              </table>
+            </div>
+            <div id="deals-cards-body" class="md:hidden divide-y divide-admin-border"></div>
+            <div id="deals-empty-state" hidden class="p-gutter-lg text-center flex flex-col items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-headline-md text-admin-muted" aria-hidden="true">local_offer</span>
+              <p class="font-title text-title-md text-admin-charcoal">No deals match your filter</p>
+              <button type="button" onclick="clearDealFilters()" class="min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md">Show all deals</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- ==================== 4-STEP DEAL EDITOR VIEW ==================== -->
+        <div id="deal-editor-view" hidden class="flex flex-col gap-gutter-md">
+          <!-- Editor Top Header -->
+          <div class="bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col gap-0.5">
+              <div class="flex items-center gap-gutter-sm">
+                <h1 id="editor-heading" class="font-title text-headline-md text-admin-charcoal">New deal</h1>
+                <span id="editor-step-badge" class="px-gutter-sm py-0.5 rounded-md bg-admin-cream border border-admin-border font-label text-label-lg text-admin-charcoal tabular-nums">Step 1 of 4</span>
+              </div>
+              <p class="font-body text-body-md text-admin-muted">Saved deals start as Draft so you can review before approving.</p>
+            </div>
+            <div class="hidden md:flex items-center gap-gutter-xs">
+              <button type="button" onclick="requestCancelEditor()" class="min-h-[48px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest hover:bg-admin-hover font-title text-title-md text-admin-charcoal">Cancel</button>
+              <button type="button" onclick="saveDealDraft()" class="min-h-[48px] px-gutter-md rounded-md border border-admin-maroon text-admin-maroon hover:bg-admin-hover font-title text-title-md">Save draft</button>
+            </div>
+          </div>
+
+          <!-- Approved Deal Notice Banner -->
+          <div id="editor-approved-notice" hidden class="px-gutter-md py-gutter-sm rounded-md bg-warning-container text-on-warning-container border border-admin-border flex items-center gap-gutter-sm font-body text-body-md">
+            <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">info</span>
+            <span>Saving moves this deal back to Draft and customers cannot order it until you approve it again</span>
+          </div>
+
+          <!-- Stepper Bar (Desktop) -->
+          <div class="hidden md:grid grid-cols-4 gap-gutter-xs" role="tablist" aria-label="Deal builder steps">
+            <button type="button" data-step-tab="1" onclick="jumpToStep(1)" class="min-h-[48px] px-gutter-md rounded-md border text-left font-title text-title-md flex items-center gap-gutter-xs"></button>
+            <button type="button" data-step-tab="2" onclick="jumpToStep(2)" class="min-h-[48px] px-gutter-md rounded-md border text-left font-title text-title-md flex items-center gap-gutter-xs"></button>
+            <button type="button" data-step-tab="3" onclick="jumpToStep(3)" class="min-h-[48px] px-gutter-md rounded-md border text-left font-title text-title-md flex items-center gap-gutter-xs"></button>
+            <button type="button" data-step-tab="4" onclick="jumpToStep(4)" class="min-h-[48px] px-gutter-md rounded-md border text-left font-title text-title-md flex items-center gap-gutter-xs"></button>
+          </div>
+
+          <!-- Phone Collapsible Preview Toggle -->
+          <div class="md:hidden flex items-center justify-between gap-gutter-sm">
+            <button type="button" onclick="toggleMobilePreview()" class="min-h-[48px] flex-1 px-gutter-md rounded-md bg-light-surface-container-lowest border border-admin-border-strong font-title text-title-md text-admin-charcoal flex items-center justify-between">
+              <span class="flex items-center gap-gutter-xs">
+                <span class="material-symbols-outlined text-title-md text-admin-maroon" aria-hidden="true">visibility</span>
+                <span>Customer preview &amp; savings</span>
+              </span>
+              <span id="mobile-preview-chevron" class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">expand_more</span>
+            </button>
+            <button type="button" onclick="requestCancelEditor()" class="min-h-[48px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest font-title text-title-md text-admin-charcoal">Cancel</button>
+          </div>
+
+          <!-- Editor Body: Form (Left) + Live Preview & Savings (Right) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-start">
+
+            <!-- Form Column -->
+            <div class="lg:col-span-7 bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-md flex flex-col gap-gutter-md">
+
+              <!-- STEP 1: Basics -->
+              <div id="step-panel-1" class="flex flex-col gap-gutter-md">
+                <h2 class="font-title text-title-lg text-admin-charcoal">1. Basics</h2>
+                <div class="flex flex-col gap-1">
+                  <label for="deal-name-input" class="font-title text-title-md text-admin-charcoal">Deal name</label>
+                  <input id="deal-name-input" type="text" oninput="updateDraftField(&#39;name&#39;, this.value)" placeholder="e.g., Family Karahi Bundle" class="min-h-[48px] px-gutter-md rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                  <p id="err-deal-name" hidden class="font-body text-body-md text-admin-red flex items-center gap-1 mt-1">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">error</span>
+                    <span>Enter a deal name</span>
+                  </p>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="deal-desc-input" class="font-title text-title-md text-admin-charcoal">Short description</label>
+                  <textarea id="deal-desc-input" rows="2" oninput="updateDraftField(&#39;description&#39;, this.value)" placeholder="What customers see on the deal card" class="px-gutter-md py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon"></textarea>
+                </div>
+                <div class="flex flex-col gap-1 max-w-xs">
+                  <label for="deal-price-input" class="font-title text-title-md text-admin-charcoal">Deal price (PKR)</label>
+                  <input id="deal-price-input" type="number" min="1" step="10" oninput="updateDraftField(&#39;price&#39;, Number(this.value))" placeholder="1950" class="min-h-[48px] px-gutter-md rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal tabular-nums focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                  <p id="err-deal-price" hidden class="font-body text-body-md text-admin-red flex items-center gap-1 mt-1">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">error</span>
+                    <span>Deal price must be more than PKR 0</span>
+                  </p>
+                </div>
+              </div>
+
+              <!-- STEP 2: Dishes -->
+              <div id="step-panel-2" hidden class="flex flex-col gap-gutter-md">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <div>
+                    <h2 class="font-title text-title-lg text-admin-charcoal">2. Dishes included</h2>
+                    <p class="font-body text-body-md text-admin-muted">Pick from On sale dishes. At least 2 dishes total (counting quantity) are required.</p>
+                  </div>
+                </div>
+                <div id="step2-dishes-list" class="divide-y divide-admin-border border border-admin-border rounded-md"></div>
+              </div>
+
+              <!-- STEP 3: Customer choices -->
+              <div id="step-panel-3" hidden class="flex flex-col gap-gutter-md">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+                  <div>
+                    <h2 class="font-title text-title-lg text-admin-charcoal">3. Customer choices (optional)</h2>
+                    <p class="font-body text-body-md text-admin-muted">Let customers pick items like &#34;Choose 1 drink&#34;. Savings always use the cheapest option.</p>
+                  </div>
+                  <button type="button" onclick="addChoiceGroup()" class="min-h-[48px] px-gutter-md rounded-md border border-admin-maroon text-admin-maroon hover:bg-admin-hover font-title text-title-md inline-flex items-center gap-gutter-xs shrink-0">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+                    <span>Add choice group</span>
+                  </button>
+                </div>
+                <div id="choice-groups-container" class="flex flex-col gap-gutter-md"></div>
+              </div>
+
+              <!-- STEP 4: Availability -->
+              <div id="step-panel-4" hidden class="flex flex-col gap-gutter-md">
+                <h2 class="font-title text-title-lg text-admin-charcoal">4. Availability</h2>
+
+                <!-- Branches -->
+                <div class="flex flex-col gap-gutter-xs">
+                  <span class="font-title text-title-md text-admin-charcoal">Branches</span>
+                  <div class="flex flex-wrap gap-gutter-sm">
+                    <label class="min-h-[48px] px-gutter-md rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center gap-gutter-sm cursor-pointer">
+                      <input type="checkbox" id="avail-branch-pechs" onchange="toggleDraftBranch(&#39;PECHS&#39;, this.checked)" class="w-5 h-5 rounded text-admin-maroon focus:ring-admin-maroon">
+                      <span class="font-title text-title-md text-admin-charcoal">PECHS</span>
+                    </label>
+                    <label class="min-h-[48px] px-gutter-md rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center gap-gutter-sm cursor-pointer">
+                      <input type="checkbox" id="avail-branch-gulshan" onchange="toggleDraftBranch(&#39;Gulshan-e-Iqbal&#39;, this.checked)" class="w-5 h-5 rounded text-admin-maroon focus:ring-admin-maroon">
+                      <span class="font-title text-title-md text-admin-charcoal">Gulshan-e-Iqbal</span>
+                    </label>
+                  </div>
+                  <p id="err-deal-branches" hidden class="font-body text-body-md text-admin-red flex items-center gap-1">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">error</span>
+                    <span>Select at least one branch</span>
+                  </p>
+                </div>
+
+                <!-- Days -->
+                <div class="flex flex-col gap-gutter-xs">
+                  <span class="font-title text-title-md text-admin-charcoal">Days</span>
+                  <div id="avail-days-chips" class="flex flex-wrap gap-gutter-xs"></div>
+                  <p id="err-deal-days" hidden class="font-body text-body-md text-admin-red flex items-center gap-1">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">error</span>
+                    <span>Select at least one day</span>
+                  </p>
+                </div>
+
+                <!-- Hours -->
+                <div class="flex flex-col gap-gutter-sm">
+                  <div class="flex items-center justify-between">
+                    <span class="font-title text-title-md text-admin-charcoal">Hours</span>
+                    <label class="inline-flex items-center gap-gutter-xs cursor-pointer min-h-[48px]">
+                      <input type="checkbox" id="avail-all-day" onchange="toggleDraftAllDay(this.checked)" class="w-5 h-5 rounded text-admin-maroon focus:ring-admin-maroon">
+                      <span class="font-body text-body-md text-admin-charcoal">All day</span>
+                    </label>
+                  </div>
+                  <div id="avail-time-row" class="grid grid-cols-2 gap-gutter-sm max-w-sm">
+                    <div class="flex flex-col gap-1">
+                      <label for="avail-start-time" class="font-label text-label-lg text-admin-muted">Start time</label>
+                      <input id="avail-start-time" type="time" oninput="updateDraftTime(&#39;startTime&#39;, this.value)" class="min-h-[48px] px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal tabular-nums">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                      <label for="avail-end-time" class="font-label text-label-lg text-admin-muted">End time</label>
+                      <input id="avail-end-time" type="time" oninput="updateDraftTime(&#39;endTime&#39;, this.value)" class="min-h-[48px] px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal tabular-nums">
+                    </div>
+                  </div>
+                  <p id="avail-next-day-note" hidden class="font-body text-body-md text-admin-muted flex items-center gap-1">
+                    <span class="material-symbols-outlined text-body-md text-admin-maroon" aria-hidden="true">nights_stay</span>
+                    <span>Ends the next day (after midnight).</span>
+                  </p>
+                </div>
+
+                <!-- End date -->
+                <div class="flex flex-col gap-gutter-xs max-w-sm">
+                  <div class="flex items-center justify-between">
+                    <label for="avail-end-date" class="font-title text-title-md text-admin-charcoal">End date</label>
+                    <label class="inline-flex items-center gap-gutter-xs cursor-pointer min-h-[48px]">
+                      <input type="checkbox" id="avail-no-end-date" onchange="toggleDraftNoEndDate(this.checked)" class="w-5 h-5 rounded text-admin-maroon focus:ring-admin-maroon">
+                      <span class="font-body text-body-md text-admin-charcoal">No end date</span>
+                    </label>
+                  </div>
+                  <input id="avail-end-date" type="date" min="2026-12-24" oninput="updateDraftEndDate(this.value)" class="min-h-[48px] px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal tabular-nums">
+                  <p id="err-deal-end-date" hidden class="font-body text-body-md text-admin-red flex items-center gap-1">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">error</span>
+                    <span>End date cannot be before 24 Dec 2026</span>
+                  </p>
+                </div>
+              </div>
+
+              <!-- Desktop Step Footer -->
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-sm pt-gutter-md border-t border-admin-border">
+                <button id="desktop-back-btn" type="button" onclick="prevStep()" class="hidden md:inline-flex min-h-[48px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest hover:bg-admin-hover font-title text-title-md text-admin-charcoal disabled:opacity-40 items-center justify-center">Back</button>
+                <div class="flex flex-col sm:flex-row sm:items-center gap-gutter-sm md:ml-auto">
+                  <div id="err-deal-dishes" hidden class="px-gutter-md py-gutter-xs rounded-md bg-admin-red-container text-admin-red font-body text-body-md flex items-center gap-gutter-xs">
+                    <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">error</span>
+                    <span>Add at least 2 dishes total (counting quantity).</span>
+                  </div>
+                  <button id="desktop-next-btn" type="button" onclick="nextStep()" class="hidden md:inline-flex min-h-[48px] px-gutter-lg rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-title-md items-center justify-center shrink-0">Next</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Customer Preview & Savings Panel -->
+            <aside id="preview-aside" class="hidden md:flex lg:col-span-5 flex-col gap-gutter-md">
+              <div class="bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-md flex flex-col gap-gutter-md">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-lg text-admin-muted uppercase">Customer preview</span>
+                  <span id="preview-savings-badge" class="px-gutter-sm py-0.5 rounded-md font-label text-label-lg tabular-nums"></span>
+                </div>
+                <div class="rounded-md bg-admin-cream border border-admin-border p-gutter-md flex flex-col gap-gutter-sm">
+                  <div class="flex items-start justify-between gap-gutter-sm">
+                    <h3 id="preview-name" class="font-title text-title-lg text-admin-charcoal">Untitled deal</h3>
+                    <span id="preview-price" class="font-title text-title-lg text-admin-maroon tabular-nums shrink-0">PKR 0</span>
+                  </div>
+                  <p id="preview-desc" class="font-body text-body-md text-admin-muted"></p>
+                  <div id="preview-items-list" class="flex flex-col gap-1 pt-gutter-xs border-t border-admin-border font-body text-body-md text-admin-charcoal"></div>
+                  <div id="preview-schedule" class="pt-gutter-xs border-t border-admin-border font-label text-label-lg text-admin-muted"></div>
+                </div>
+
+                <!-- Savings Breakdown Panel -->
+                <div id="savings-panel" class="rounded-md border p-gutter-md flex flex-col gap-gutter-xs">
+                  <div class="flex items-center justify-between font-body text-body-md">
+                    <span class="text-admin-muted">Dishes separately</span>
+                    <span id="savings-separately" class="font-title text-title-md text-admin-charcoal tabular-nums">PKR 0</span>
+                  </div>
+                  <div class="flex items-center justify-between font-body text-body-md">
+                    <span class="text-admin-muted">Deal price</span>
+                    <span id="savings-deal-price" class="font-title text-title-md text-admin-charcoal tabular-nums">PKR 0</span>
+                  </div>
+                  <div id="savings-summary-row" class="pt-gutter-xs border-t border-admin-border flex items-center gap-gutter-xs font-title text-title-md"></div>
+                </div>
+              </div>
+            </aside>
+
+          </div>
+        </div>
+        </div>
+
+        <!-- Loading State Skeleton -->
+        <div id="state-loading" hidden class="flex flex-col gap-gutter-md" aria-busy="true" aria-label="Loading deals">
+          <div class="h-10 w-64 rounded-md bg-admin-border/60 animate-pulse"></div>
+          <div class="h-20 rounded-md bg-light-surface-container-lowest border border-admin-border p-gutter-md animate-pulse"></div>
+          <div class="h-64 rounded-md bg-light-surface-container-lowest border border-admin-border p-gutter-md animate-pulse"></div>
+        </div>
+
+        <!-- Empty State -->
+        <div id="state-empty" hidden class="bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-headline-md text-admin-muted" aria-hidden="true">local_offer</span>
+          <h2 class="font-title text-title-lg text-admin-charcoal">No deals created yet</h2>
+          <p class="font-body text-body-md text-admin-muted max-w-md">Bundle dishes into value combos and schedule when customers can order them.</p>
+          <button type="button" onclick="openDealEditor(null); setViewState(&#39;normal&#39;)" class="min-h-[48px] px-gutter-lg rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">New deal</button>
+        </div>
+
+        <!-- Error State -->
+        <div id="state-error" hidden role="alert" class="bg-admin-red-container border border-admin-red-border rounded-md p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div class="flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-lg text-admin-red shrink-0" aria-hidden="true">error</span>
+            <div>
+              <h2 class="font-title text-title-lg text-admin-red">Could not load deals</h2>
+              <p class="font-body text-body-md text-admin-charcoal">There was a problem fetching combo deals. Try again in a moment.</p>
+            </div>
+          </div>
+          <button type="button" onclick="setViewState(&#39;normal&#39;)" class="min-h-[48px] px-gutter-md rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-title-md shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Try again</button>
+        </div>
+
+        <!-- Offline State -->
+        <div id="state-offline" hidden role="status" class="bg-warning-container border border-warning rounded-md p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div class="flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-lg text-on-warning-container shrink-0" aria-hidden="true">wifi_off</span>
+            <div>
+              <h2 class="font-title text-title-lg text-on-warning-container">You are offline</h2>
+              <p class="font-body text-body-md text-admin-charcoal">Changes to deals cannot be saved until your connection returns.</p>
+            </div>
+          </div>
+          <button type="button" onclick="setViewState(&#39;normal&#39;)" class="min-h-[48px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest hover:bg-admin-hover font-title text-title-md text-admin-charcoal shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Retry connection</button>
+        </div>
+
+      </main>
+    </div>
+
+    <!-- Phone Sticky "New deal" Button (List View Only) -->
+    <div id="mobile-new-deal-bar" class="md:hidden fixed bottom-16 left-0 right-0 z-30 px-gutter-md py-gutter-xs bg-admin-cream/95 border-t border-admin-border">
+      <button type="button" onclick="openDealEditor(null)" class="w-full min-h-[48px] px-gutter-md rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-title-md flex items-center justify-center gap-gutter-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">add</span>
+        <span>New deal</span>
+      </button>
+    </div>
+
+    <!-- Phone Sticky Stepper Footer (Editor View Only) -->
+    <div id="mobile-editor-bar" hidden class="md:hidden fixed bottom-16 left-0 right-0 z-30 px-gutter-sm py-gutter-xs bg-light-surface-container-lowest border-t border-admin-border flex items-center justify-between gap-gutter-xs">
+      <button id="mobile-back-btn" type="button" onclick="prevStep()" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-border-strong font-title text-title-md text-admin-charcoal disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Back</button>
+      <span id="mobile-step-label" class="font-label text-label-lg text-admin-muted tabular-nums">Step 1 of 4</span>
+      <div class="flex items-center gap-gutter-xs shrink-0">
+        <button id="mobile-save-draft-btn" type="button" onclick="saveDealDraft()" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-maroon text-admin-maroon font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Save draft</button>
+        <button id="mobile-next-btn" type="button" onclick="nextStep()" class="min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Next</button>
+      </div>
+    </div>
+
+    <!-- Mobile 5-tab Bottom Navigation -->
+    <div class="md:hidden fixed bottom-0 left-0 right-0 z-40">
+      <nav aria-label="Mobile bottom navigation" class="bg-light-surface-container-lowest border-t border-admin-border px-gutter-xs py-gutter-xs grid grid-cols-5 gap-gutter-xs">
+        <a href="../staff-home-admin-mobile/StaffHomeAdminMobile.html" class="min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+          <span>Home</span>
+        </a>
+        <a href="../orders-new-orders/OrdersNewOrders.html" class="relative min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">receipt_long</span>
+          <span>Orders</span>
+          <span class="absolute top-1 right-2 px-1.5 rounded-md bg-warning-container text-on-warning-container text-label-lg font-label tabular-nums">5</span>
+        </a>
+        <a href="../foh-floor/FohFloor.html" class="min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">table_restaurant</span>
+          <span>Floor</span>
+        </a>
+        <a href="../money-bills/MoneyBills.html" class="relative min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">payments</span>
+          <span>Bills</span>
+          <span class="absolute top-1 right-2 px-1.5 rounded-md bg-warning-container text-on-warning-container text-label-lg font-label tabular-nums">2</span>
+        </a>
+        <button type="button" aria-current="page" onclick="announceAction(&#39;Store settings active&#39;)" class="min-h-[48px] rounded-md bg-admin-maroon text-light-on-primary flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+          <span>More</span>
+        </button>
+      </nav>
+    </div>
+
+  </div>
+
+  <!-- Confirmation Modal (Approve overpriced deal OR Discard unsaved changes) -->
+  <div id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" class="fixed inset-0 z-50 bg-admin-charcoal/40 flex items-center justify-center p-gutter-md">
+    <div class="w-full max-w-md rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
+      <div class="flex items-start gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-lg text-admin-maroon shrink-0" aria-hidden="true">warning</span>
+        <div class="flex flex-col gap-1">
+          <h2 id="confirm-modal-title" class="font-title text-title-lg text-admin-charcoal"></h2>
+          <p id="confirm-modal-body" class="font-body text-body-md text-admin-muted"></p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-gutter-sm">
+        <button id="confirm-modal-cancel-btn" type="button" onclick="closeConfirmModal()" class="min-h-[48px] px-gutter-md rounded-md border border-admin-border-strong font-title text-title-md text-admin-charcoal hover:bg-admin-hover">Cancel</button>
+        <button id="confirm-modal-ok-btn" type="button" class="min-h-[48px] px-gutter-md rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-title-md"></button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var ON_SALE_DISHES = [
+      { id: 'os-1', name: 'Chicken Biryani', price: 750 },
+      { id: 'os-2', name: 'Mutton Karahi', price: 2450 },
+      { id: 'os-3', name: 'Karachi Beef Nihari', price: 1450 },
+      { id: 'os-4', name: 'Seekh Kabab Platter', price: 1280 },
+      { id: 'os-5', name: 'Chicken Malai Boti', price: 1150 },
+      { id: 'os-6', name: 'Garlic Roghni Naan', price: 180 },
+      { id: 'os-7', name: 'Mint Margarita', price: 350 },
+      { id: 'os-8', name: 'Warm Gulab Jamun', price: 420 }
+    ];
+
+    var DAYS_LIST = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    var DEALS = [
+      {
+        id: 'deal-1',
+        name: 'Karahi & Naan Night',
+        description: 'Full Mutton Karahi with 4 Garlic Roghni Naan and 2 Warm Gulab Jamun.',
+        price: 3150,
+        status: 'Approved',
+        liveNow: 'Yes',
+        items: [
+          { name: 'Mutton Karahi', qty: 1, unitPrice: 2450 },
+          { name: 'Garlic Roghni Naan', qty: 4, unitPrice: 180 },
+          { name: 'Warm Gulab Jamun', qty: 2, unitPrice: 420 }
+        ],
+        choiceGroups: [],
+        branches: ['PECHS', 'Gulshan-e-Iqbal'],
+        days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        allDay: true,
+        startTime: '15:00',
+        endTime: '23:30',
+        noEndDate: true,
+        endDate: ''
+      },
+      {
+        id: 'deal-2',
+        name: 'Grand Karachi BBQ Feast',
+        description: 'Two Mutton Karahi, Seekh Kabab Platter, Chicken Malai Boti, 6 Naan and 4 Mint Margaritas.',
+        price: 4950,
+        status: 'Approved',
+        liveNow: 'Yes',
+        items: [
+          { name: 'Mutton Karahi', qty: 2, unitPrice: 2450 },
+          { name: 'Seekh Kabab Platter', qty: 1, unitPrice: 1280 },
+          { name: 'Chicken Malai Boti', qty: 1, unitPrice: 1150 },
+          { name: 'Garlic Roghni Naan', qty: 6, unitPrice: 180 },
+          { name: 'Mint Margarita', qty: 4, unitPrice: 350 }
+        ],
+        choiceGroups: [],
+        branches: ['PECHS', 'Gulshan-e-Iqbal'],
+        days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        allDay: true,
+        startTime: '15:00',
+        endTime: '23:30',
+        noEndDate: true,
+        endDate: ''
+      },
+      {
+        id: 'deal-3',
+        name: 'Office Biryani Duo',
+        description: 'Two Chicken Biryani plates with two chilled Mint Margaritas for weekday lunch.',
+        price: 1950,
+        status: 'Approved',
+        liveNow: 'No, starts tomorrow 12:00',
+        items: [
+          { name: 'Chicken Biryani', qty: 2, unitPrice: 750 },
+          { name: 'Mint Margarita', qty: 2, unitPrice: 350 }
+        ],
+        choiceGroups: [],
+        branches: ['PECHS', 'Gulshan-e-Iqbal'],
+        days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+        allDay: false,
+        startTime: '12:00',
+        endTime: '16:00',
+        noEndDate: true,
+        endDate: ''
+      },
+      {
+        id: 'deal-4',
+        name: 'Late-Night Grill Box',
+        description: 'Chicken Malai Boti, 2 Seekh Kabab pieces (half platter), 2 Garlic Roghni Naan and Mint Margarita.',
+        price: 1890,
+        status: 'Approved',
+        liveNow: 'No, starts today 22:00',
+        items: [
+          { name: 'Chicken Malai Boti', qty: 1, unitPrice: 1150 },
+          { name: '2 Seekh Kabab (half platter)', qty: 1, unitPrice: 640 },
+          { name: 'Garlic Roghni Naan', qty: 2, unitPrice: 180 },
+          { name: 'Mint Margarita', qty: 1, unitPrice: 350 }
+        ],
+        choiceGroups: [],
+        branches: ['PECHS', 'Gulshan-e-Iqbal'],
+        days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        allDay: false,
+        startTime: '22:00',
+        endTime: '01:00',
+        noEndDate: true,
+        endDate: ''
+      },
+      {
+        id: 'deal-5',
+        name: 'BBQ Sharing Platter',
+        description: 'Seekh Kabab Platter, Chicken Malai Boti and 4 Garlic Roghni Naan.',
+        price: 2700,
+        status: 'Paused',
+        liveNow: 'No, deal is paused',
+        items: [
+          { name: 'Seekh Kabab Platter', qty: 1, unitPrice: 1280 },
+          { name: 'Chicken Malai Boti', qty: 1, unitPrice: 1150 },
+          { name: 'Garlic Roghni Naan', qty: 4, unitPrice: 180 }
+        ],
+        choiceGroups: [],
+        branches: ['PECHS'],
+        days: ['Fri', 'Sat', 'Sun'],
+        allDay: true,
+        startTime: '18:00',
+        endTime: '23:30',
+        noEndDate: true,
+        endDate: ''
+      },
+      {
+        id: 'deal-6',
+        name: 'Nihari Breakfast',
+        description: 'Karachi Beef Nihari served with 2 fresh Garlic Roghni Naan.',
+        price: 1900,
+        status: 'Draft',
+        liveNow: 'No, not approved yet',
+        items: [
+          { name: 'Karachi Beef Nihari', qty: 1, unitPrice: 1450 },
+          { name: 'Garlic Roghni Naan', qty: 2, unitPrice: 180 }
+        ],
+        choiceGroups: [],
+        branches: ['PECHS', 'Gulshan-e-Iqbal'],
+        days: ['Sat', 'Sun'],
+        allDay: false,
+        startTime: '08:00',
+        endTime: '12:00',
+        noEndDate: true,
+        endDate: ''
+      }
+    ];
+
+    var activeStatusFilter = 'All';
+    var overpricedFilter = false;
+    var dealSearchQuery = '';
+    var openDealMenuId = null;
+    var editorStep = 1;
+    var editingDealId = null;
+    var draftDeal = null;
+    var draftDirty = false;
+    var mobilePreviewOpen = false;
+    var pendingConfirmAction = null;
+
+    function formatPKR(num) {
+      return 'PKR ' + Math.round(num).toLocaleString('en-US');
+    }
+
+    function computeSeparately(deal) {
+      var total = 0;
+      (deal.items || []).forEach(function (it) {
+        total += (it.qty || 0) * (it.unitPrice || 0);
+      });
+      (deal.choiceGroups || []).forEach(function (g) {
+        var opts = (g.options || []).slice().sort(function (a, b) { return a.unitPrice - b.unitPrice; });
+        if (opts.length > 0) {
+          total += (g.chooseCount || 1) * opts[0].unitPrice;
+        }
+      });
+      return total;
+    }
+
+    function computeLiveNow(deal) {
+      if (deal.status === 'Draft') return 'No, not approved yet';
+      if (deal.status === 'Paused') return 'No, deal is paused';
+      if (deal.liveNow && deal.liveNow.indexOf('No, starts') === 0) return deal.liveNow;
+      if (deal.allDay) return 'Yes';
+      return 'Yes';
+    }
+
+    var bannerTimer = null;
+
+    function hideActionBanner() {
+      if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+      var banner = document.getElementById('action-banner');
+      if (banner) banner.hidden = true;
+    }
+
+    function announceAction(text) {
+      var banner = document.getElementById('action-banner');
+      document.getElementById('action-banner-text').textContent = text;
+      banner.hidden = false;
+      if (bannerTimer) clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(function () {
+        banner.hidden = true;
+        bannerTimer = null;
+      }, 5000);
+    }
+
+    function toggleNavGroup(btn) {
+      var panel = btn.nextElementSibling;
+      var expanded = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+      panel.hidden = expanded;
+      var chevron = btn.querySelector('.nav-chevron');
+      if (chevron) chevron.style.transform = expanded ? 'rotate(0deg)' : 'rotate(180deg)';
+    }
+
+    function switchBranch(val) {
+      document.getElementById('branch-selector').value = val;
+      document.getElementById('mobile-branch-selector').value = val;
+      announceAction('Switched active branch to ' + val);
+    }
+
+    function toggleOrdersStatus(btn) {
+      var isTaking = btn.textContent.indexOf('Taking') !== -1;
+      if (isTaking) {
+        btn.className = 'min-h-[48px] px-gutter-sm min-[1400px]:px-gutter-md py-gutter-xs xl:py-gutter-sm rounded-md bg-warning-container text-on-warning-container inline-flex items-center gap-gutter-xs font-title text-title-md whitespace-nowrap shrink-0';
+        btn.innerHTML = '<span class="material-symbols-outlined text-title-md xl:text-title-lg" aria-hidden="true">pause_circle</span><span>Orders paused</span>';
+        announceAction('Online orders paused');
+      } else {
+        btn.className = 'min-h-[48px] px-gutter-sm min-[1400px]:px-gutter-md py-gutter-xs xl:py-gutter-sm rounded-md bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs font-title text-title-md whitespace-nowrap shrink-0';
+        btn.innerHTML = '<span class="material-symbols-outlined text-title-md xl:text-title-lg" aria-hidden="true">check_circle</span><span>Taking orders</span>';
+        announceAction('Taking orders resumed');
+      }
+    }
+
+    function toggleProfileMenu() {
+      var btn = document.getElementById('profile-menu-btn');
+      var panel = document.getElementById('profile-menu-panel');
+      var open = !panel.hidden;
+      panel.hidden = open;
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    }
+
+    function toggleMobileProfileMenu() {
+      var btn = document.getElementById('mobile-profile-menu-btn');
+      var panel = document.getElementById('mobile-profile-menu-panel');
+      var open = !panel.hidden;
+      panel.hidden = open;
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    }
+
+    function toggleSwitch(btn) {
+      var checked = btn.getAttribute('aria-checked') === 'true';
+      btn.setAttribute('aria-checked', checked ? 'false' : 'true');
+      var track = btn.querySelector('.switch-track') || btn;
+      track.classList.toggle('bg-admin-maroon', !checked);
+      track.classList.toggle('bg-admin-border-strong', checked);
+      track.classList.toggle('justify-end', !checked);
+      track.classList.toggle('justify-start', checked);
+    }
+
+    function renderWarningBanner() {
+      var overpriced = DEALS.filter(function (d) { return d.price > computeSeparately(d); });
+      var banner = document.getElementById('pricing-warning-banner');
+      if (overpriced.length === 0) {
+        banner.hidden = true;
+        overpricedFilter = false;
+        return;
+      }
+      if (overpriced.length === 1) {
+        var first = overpriced[0];
+        var diff = first.price - computeSeparately(first);
+        document.getElementById('pricing-warning-text').innerHTML =
+          '<strong>' + first.name + ':</strong> Costs ' + formatPKR(diff) + ' more than the dishes separately.';
+      } else {
+        document.getElementById('pricing-warning-text').innerHTML =
+          '<strong>' + overpriced.length + ' deals</strong> cost more than their dishes separately.';
+      }
+      banner.hidden = false;
+    }
+
+    function reviewOverpricedDeals() {
+      overpricedFilter = true;
+      activeStatusFilter = 'All';
+      openDealMenuId = null;
+      renderDealsList();
+    }
+
+    function renderStatusChips() {
+      var counts = { All: DEALS.length, Draft: 0, Approved: 0, Paused: 0 };
+      DEALS.forEach(function (d) { if (counts[d.status] !== undefined) counts[d.status]++; });
+      var container = document.getElementById('deal-status-chips');
+      var chipsHTML = ['All', 'Draft', 'Approved', 'Paused'].map(function (st) {
+        var active = !overpricedFilter && activeStatusFilter === st;
+        var cls = active
+          ? 'min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md inline-flex items-center gap-gutter-xs'
+          : 'min-h-[48px] px-gutter-md rounded-md bg-admin-cream border border-admin-border-strong text-admin-charcoal hover:bg-admin-hover font-body text-body-md inline-flex items-center gap-gutter-xs';
+        return '<button type="button" onclick="setStatusFilter(\'' + st + '\')" class="' + cls + '">' +
+          '<span>' + st + '</span>' +
+          '<span class="px-1.5 py-0.5 rounded-md ' + (active ? 'bg-light-on-primary/20 text-light-on-primary' : 'bg-light-surface-container-lowest text-admin-muted') + ' font-label text-label-lg tabular-nums">' + counts[st] + '</span>' +
+          '</button>';
+      }).join('');
+      if (overpricedFilter) {
+        var overpricedCount = DEALS.filter(function (d) { return d.price > computeSeparately(d); }).length;
+        chipsHTML += '<button type="button" onclick="clearDealFilters()" class="min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md inline-flex items-center gap-gutter-xs">' +
+          '<span>Costs more (' + overpricedCount + ')</span>' +
+          '<span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>' +
+        '</button>';
+      }
+      container.innerHTML = chipsHTML;
+    }
+
+    function setStatusFilter(st) {
+      overpricedFilter = false;
+      activeStatusFilter = st;
+      openDealMenuId = null;
+      renderDealsList();
+    }
+
+    function onDealSearch(val) {
+      dealSearchQuery = val.trim().toLowerCase();
+      openDealMenuId = null;
+      renderDealsList();
+    }
+
+    function clearDealFilters() {
+      overpricedFilter = false;
+      activeStatusFilter = 'All';
+      dealSearchQuery = '';
+      document.getElementById('deal-search').value = '';
+      renderDealsList();
+    }
+
+    function statusBadgeHTML(status) {
+      if (status === 'Approved') {
+        return '<span class="px-gutter-sm py-1 rounded-md bg-success-container text-on-success-container font-label text-label-lg inline-flex items-center gap-1 whitespace-nowrap"><span class="material-symbols-outlined text-body-md" aria-hidden="true">check_circle</span><span>Approved</span></span>';
+      }
+      if (status === 'Paused') {
+        return '<span class="px-gutter-sm py-1 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg inline-flex items-center gap-1 whitespace-nowrap"><span class="material-symbols-outlined text-body-md" aria-hidden="true">pause_circle</span><span>Paused</span></span>';
+      }
+      return '<span class="px-gutter-sm py-1 rounded-md bg-admin-cream border border-admin-border-strong text-admin-charcoal font-label text-label-lg inline-flex items-center gap-1 whitespace-nowrap"><span class="material-symbols-outlined text-body-md text-admin-muted" aria-hidden="true">edit_note</span><span>Draft</span></span>';
+    }
+
+    function savingsHTML(deal, forPhone) {
+      var sep = computeSeparately(deal);
+      if (deal.price > sep) {
+        var extra = deal.price - sep;
+        return '<span class="inline-flex items-center gap-1 font-label text-label-lg text-admin-red whitespace-nowrap"><span class="material-symbols-outlined text-body-md" aria-hidden="true">warning</span><span>Costs ' + formatPKR(extra) + ' more</span></span>';
+      }
+      var save = sep - deal.price;
+      var pct = sep > 0 ? Math.round((save / sep) * 100) : 0;
+      var prefix = forPhone ? 'Customer saves ' : '';
+      return '<span class="font-title text-title-md text-on-success-container tabular-nums whitespace-nowrap">' + prefix + formatPKR(save) + ' (' + pct + '%)</span>';
+    }
+
+    function liveNowHTML(liveNow) {
+      if (liveNow === 'Yes') {
+        return '<span class="inline-flex items-center gap-1 font-title text-title-md text-on-success-container whitespace-nowrap"><span class="material-symbols-outlined text-body-md" aria-hidden="true">check_circle</span><span>Yes</span></span>';
+      }
+      return '<span class="inline-flex items-start gap-1 font-body text-body-md text-admin-muted leading-snug max-w-[132px]"><span class="material-symbols-outlined text-body-md shrink-0 mt-0.5" aria-hidden="true">schedule</span><span>' + liveNow + '</span></span>';
+    }
+
+    function dealItemsSummary(deal) {
+      var parts = (deal.items || []).map(function (it) {
+        if (it.qty === 1 && /^\d+\s/.test(it.name)) return it.name;
+        return it.qty + ' ' + it.name;
+      });
+      (deal.choiceGroups || []).forEach(function (g) {
+        parts.push(g.name + ' (' + (g.options ? g.options.length : 0) + ' options)');
+      });
+      return parts.join(', ');
+    }
+
+    function renderDealsList() {
+      renderWarningBanner();
+      renderStatusChips();
+
+      var filtered = DEALS.filter(function (d) {
+        if (overpricedFilter && d.price <= computeSeparately(d)) return false;
+        var matchStatus = activeStatusFilter === 'All' || d.status === activeStatusFilter;
+        var q = dealSearchQuery;
+        var matchSearch = !q || d.name.toLowerCase().indexOf(q) !== -1 || dealItemsSummary(d).toLowerCase().indexOf(q) !== -1;
+        return matchStatus && matchSearch;
+      });
+
+      var tbody = document.getElementById('deals-table-body');
+      var cards = document.getElementById('deals-cards-body');
+      var empty = document.getElementById('deals-empty-state');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        cards.innerHTML = '';
+        empty.hidden = false;
+        return;
+      }
+      empty.hidden = true;
+
+      tbody.innerHTML = filtered.map(function (d, idx) {
+        var sep = computeSeparately(d);
+        var openUp = idx >= filtered.length - 2 && filtered.length > 2;
+        var menuOpen = openDealMenuId === d.id;
+        var secondAction = d.status === 'Draft'
+          ? '<button type="button" onclick="approveDeal(\'' + d.id + '\')" class="w-full min-h-[48px] px-gutter-sm rounded-md text-left font-body text-body-md text-admin-charcoal hover:bg-admin-hover flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-admin-maroon" aria-hidden="true">check_circle</span><span>Approve</span></button>'
+          : d.status === 'Approved'
+            ? '<button type="button" onclick="togglePauseDeal(\'' + d.id + '\')" class="w-full min-h-[48px] px-gutter-sm rounded-md text-left font-body text-body-md text-admin-charcoal hover:bg-admin-hover flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-admin-muted" aria-hidden="true">pause_circle</span><span>Pause</span></button>'
+            : '<button type="button" onclick="togglePauseDeal(\'' + d.id + '\')" class="w-full min-h-[48px] px-gutter-sm rounded-md text-left font-body text-body-md text-admin-charcoal hover:bg-admin-hover flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-admin-maroon" aria-hidden="true">play_circle</span><span>Resume</span></button>';
+
+        return '<tr class="hover:bg-admin-hover/50">' +
+          '<td class="w-[200px] min-w-[190px] pl-gutter-md pr-gutter-sm py-gutter-sm"><p class="font-title text-title-md text-admin-charcoal">' + d.name + '</p><p class="font-body text-body-md text-admin-muted">' + dealItemsSummary(d) + '</p></td>' +
+          '<td class="px-gutter-sm py-gutter-sm font-title text-title-md text-admin-charcoal tabular-nums whitespace-nowrap">' + formatPKR(d.price) + '</td>' +
+          '<td class="px-gutter-sm py-gutter-sm font-body text-body-md text-admin-muted tabular-nums whitespace-nowrap">' + formatPKR(sep) + '</td>' +
+          '<td class="px-gutter-sm py-gutter-sm">' + savingsHTML(d, false) + '</td>' +
+          '<td class="px-gutter-sm py-gutter-sm">' + statusBadgeHTML(d.status) + '</td>' +
+          '<td class="px-gutter-sm py-gutter-sm">' + liveNowHTML(d.liveNow) + '</td>' +
+          '<td class="pl-gutter-sm pr-gutter-md py-gutter-sm text-right">' +
+            '<div class="deal-row-menu-wrap relative inline-block text-left">' +
+              '<button type="button" aria-label="Actions for ' + d.name + '" aria-expanded="' + (menuOpen ? 'true' : 'false') + '" onclick="toggleDealRowMenu(\'' + d.id + '\')" class="min-w-[48px] min-h-[48px] rounded-md border border-admin-border-strong bg-light-surface-container-lowest hover:bg-admin-hover inline-flex items-center justify-center text-admin-charcoal">' +
+                '<span class="material-symbols-outlined text-title-lg" aria-hidden="true">more_vert</span>' +
+              '</button>' +
+              '<div ' + (menuOpen ? '' : 'hidden') + ' class="absolute right-0 ' + (openUp ? 'bottom-full mb-1' : 'top-full mt-1') + ' w-48 rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-1 shadow-lg z-40 text-left">' +
+                '<button type="button" onclick="openDealEditor(\'' + d.id + '\')" class="w-full min-h-[48px] px-gutter-sm rounded-md text-left font-body text-body-md text-admin-charcoal hover:bg-admin-hover flex items-center gap-gutter-xs"><span class="material-symbols-outlined text-title-md text-admin-muted" aria-hidden="true">edit</span><span>Edit</span></button>' +
+                secondAction +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+
+      cards.innerHTML = filtered.map(function (d) {
+        var sep = computeSeparately(d);
+        var actionLabel = d.status === 'Draft' ? 'Approve' : d.status === 'Approved' ? 'Pause' : 'Resume';
+        var actionFn = d.status === 'Draft' ? 'approveDeal(\'' + d.id + '\')' : 'togglePauseDeal(\'' + d.id + '\')';
+        return '<div class="p-gutter-md flex flex-col gap-gutter-sm">' +
+          '<div class="flex items-start justify-between gap-gutter-sm">' +
+            '<div class="min-w-0">' +
+              '<p class="font-title text-title-md text-admin-charcoal">' + d.name + '</p>' +
+              '<p class="font-body text-body-md text-admin-muted">' + dealItemsSummary(d) + '</p>' +
+            '</div>' +
+            statusBadgeHTML(d.status) +
+          '</div>' +
+          '<div class="flex flex-wrap items-center gap-x-gutter-md gap-y-1 font-body text-body-md">' +
+            '<span class="font-title text-title-md text-admin-charcoal tabular-nums whitespace-nowrap">' + formatPKR(d.price) + '</span>' +
+            '<span class="text-admin-muted tabular-nums whitespace-nowrap">Dishes separately ' + formatPKR(sep) + '</span>' +
+            savingsHTML(d, true) +
+          '</div>' +
+          '<p class="font-body text-body-md text-admin-muted flex flex-wrap items-center gap-1"><span>Can be ordered now:</span> ' + liveNowHTML(d.liveNow) + '</p>' +
+          '<div class="flex items-center gap-gutter-xs pt-1">' +
+            '<button type="button" onclick="openDealEditor(\'' + d.id + '\')" class="min-h-[48px] flex-1 px-gutter-md rounded-md border border-admin-border-strong font-title text-title-md text-admin-charcoal hover:bg-admin-hover">Edit</button>' +
+            '<button type="button" onclick="' + actionFn + '" class="min-h-[48px] flex-1 px-gutter-md rounded-md bg-admin-cream border border-admin-border-strong font-title text-title-md text-admin-maroon hover:bg-admin-hover">' + actionLabel + '</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function toggleDealRowMenu(id) {
+      openDealMenuId = openDealMenuId === id ? null : id;
+      renderDealsList();
+    }
+
+    function approveDeal(id) {
+      openDealMenuId = null;
+      var deal = DEALS.find(function (d) { return d.id === id; });
+      if (!deal) return;
+      var sep = computeSeparately(deal);
+      if (deal.price > sep) {
+        var extra = deal.price - sep;
+        showConfirmModal(
+          'Approve deal that costs more?',
+          deal.name + ' costs ' + formatPKR(extra) + ' more than buying the dishes separately. Are you sure you want to approve it?',
+          'Approve anyway',
+          function () {
+            deal.status = 'Approved';
+            deal.liveNow = computeLiveNow(deal);
+            renderDealsList();
+            announceAction(deal.name + ' approved');
+          }
+        );
+        return;
+      }
+      deal.status = 'Approved';
+      deal.liveNow = computeLiveNow(deal);
+      renderDealsList();
+      announceAction(deal.name + ' approved');
+    }
+
+    function togglePauseDeal(id) {
+      openDealMenuId = null;
+      var deal = DEALS.find(function (d) { return d.id === id; });
+      if (!deal) return;
+      if (deal.status === 'Approved') {
+        deal.status = 'Paused';
+        deal.liveNow = 'No, deal is paused';
+        announceAction(deal.name + ' paused');
+      } else {
+        deal.status = 'Approved';
+        deal.liveNow = computeLiveNow(deal);
+        announceAction(deal.name + ' resumed');
+      }
+      renderDealsList();
+    }
+
+    function showConfirmModal(title, body, okLabel, onOk, cancelLabel) {
+      hideActionBanner();
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-body').textContent = body;
+      document.getElementById('confirm-modal-cancel-btn').textContent = cancelLabel || 'Cancel';
+      var okBtn = document.getElementById('confirm-modal-ok-btn');
+      okBtn.textContent = okLabel;
+      pendingConfirmAction = onOk;
+      okBtn.onclick = function () {
+        var fn = pendingConfirmAction;
+        closeConfirmModal();
+        if (fn) fn();
+      };
+      document.getElementById('confirm-modal').hidden = false;
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').hidden = true;
+      pendingConfirmAction = null;
+    }
+
+    /* ==================== 4-STEP EDITOR ==================== */
+    function openDealEditor(id) {
+      hideActionBanner();
+      openDealMenuId = null;
+      editingDealId = id;
+      editorStep = 1;
+      draftDirty = false;
+      mobilePreviewOpen = false;
+
+      var approvedNotice = document.getElementById('editor-approved-notice');
+      if (id) {
+        var src = DEALS.find(function (d) { return d.id === id; });
+        draftDeal = JSON.parse(JSON.stringify(src));
+        document.getElementById('editor-heading').textContent = 'Edit deal';
+        if (approvedNotice) approvedNotice.hidden = src.status !== 'Approved';
+      } else {
+        if (approvedNotice) approvedNotice.hidden = true;
+        draftDeal = {
+          id: 'deal-' + Date.now(),
+          name: '',
+          description: '',
+          price: 0,
+          status: 'Draft',
+          liveNow: 'No, not approved yet',
+          items: [],
+          choiceGroups: [],
+          branches: ['PECHS', 'Gulshan-e-Iqbal'],
+          days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          allDay: true,
+          startTime: '12:00',
+          endTime: '23:00',
+          noEndDate: true,
+          endDate: ''
+        };
+        document.getElementById('editor-heading').textContent = 'New deal';
+      }
+
+      document.getElementById('deals-list-view').hidden = true;
+      document.getElementById('mobile-new-deal-bar').hidden = true;
+      document.getElementById('deal-editor-view').hidden = false;
+      document.getElementById('mobile-editor-bar').hidden = false;
+
+      clearStepErrors();
+      populateEditorFields();
+      renderEditorStep();
+      renderPreview();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function populateEditorFields() {
+      document.getElementById('deal-name-input').value = draftDeal.name || '';
+      document.getElementById('deal-desc-input').value = draftDeal.description || '';
+      document.getElementById('deal-price-input').value = draftDeal.price > 0 ? draftDeal.price : '';
+      document.getElementById('avail-branch-pechs').checked = draftDeal.branches.indexOf('PECHS') !== -1;
+      document.getElementById('avail-branch-gulshan').checked = draftDeal.branches.indexOf('Gulshan-e-Iqbal') !== -1;
+      document.getElementById('avail-all-day').checked = !!draftDeal.allDay;
+      document.getElementById('avail-start-time').value = draftDeal.startTime || '12:00';
+      document.getElementById('avail-end-time').value = draftDeal.endTime || '23:00';
+      document.getElementById('avail-no-end-date').checked = !!draftDeal.noEndDate;
+      document.getElementById('avail-end-date').value = draftDeal.endDate || '';
+      document.getElementById('avail-end-date').disabled = !!draftDeal.noEndDate;
+      document.getElementById('avail-end-date').hidden = !!draftDeal.noEndDate;
+      document.getElementById('avail-time-row').hidden = !!draftDeal.allDay;
+      updateNextDayNote();
+      renderStep2Dishes();
+      renderChoiceGroups();
+      renderDaysChips();
+    }
+
+    function updateDraftField(field, val) {
+      draftDeal[field] = val;
+      draftDirty = true;
+      if (field === 'name' && val.trim()) document.getElementById('err-deal-name').hidden = true;
+      if (field === 'price' && val > 0) document.getElementById('err-deal-price').hidden = true;
+      renderPreview();
+    }
+
+    function renderStep2Dishes() {
+      var list = document.getElementById('step2-dishes-list');
+      list.innerHTML = ON_SALE_DISHES.map(function (dish) {
+        var existing = draftDeal.items.find(function (it) { return it.name === dish.name; });
+        var qty = existing ? existing.qty : 0;
+        var lineTotal = qty * dish.price;
+        return '<div class="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">' +
+          '<div class="min-w-0">' +
+            '<p class="font-title text-title-md text-admin-charcoal">' + dish.name + '</p>' +
+            '<p class="font-body text-body-md text-admin-muted tabular-nums">' + formatPKR(dish.price) + (qty > 0 ? ' · Line total ' + formatPKR(lineTotal) : '') + '</p>' +
+          '</div>' +
+          '<div class="flex items-center gap-gutter-xs shrink-0">' +
+            '<button type="button" aria-label="Decrease ' + dish.name + '" onclick="changeDishQty(\'' + dish.name + '\', ' + dish.price + ', -1)" class="min-w-[48px] min-h-[48px] rounded-md border border-admin-border-strong bg-admin-cream hover:bg-admin-hover font-title text-title-lg text-admin-charcoal">-</button>' +
+            '<span class="w-8 text-center font-title text-title-md text-admin-charcoal tabular-nums">' + qty + '</span>' +
+            '<button type="button" aria-label="Increase ' + dish.name + '" onclick="changeDishQty(\'' + dish.name + '\', ' + dish.price + ', 1)" class="min-w-[48px] min-h-[48px] rounded-md border border-admin-border-strong bg-admin-cream hover:bg-admin-hover font-title text-title-lg text-admin-charcoal">+</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function changeDishQty(name, price, delta) {
+      draftDirty = true;
+      var idx = draftDeal.items.findIndex(function (it) { return it.name === name; });
+      if (idx === -1 && delta > 0) {
+        draftDeal.items.push({ name: name, qty: delta, unitPrice: price });
+      } else if (idx !== -1) {
+        draftDeal.items[idx].qty += delta;
+        if (draftDeal.items[idx].qty <= 0) draftDeal.items.splice(idx, 1);
+      }
+      var totalCount = draftDeal.items.reduce(function (sum, it) { return sum + it.qty; }, 0);
+      if (totalCount >= 2) document.getElementById('err-deal-dishes').hidden = true;
+      renderStep2Dishes();
+      renderPreview();
+    }
+
+    function addChoiceGroup() {
+      draftDirty = true;
+      draftDeal.choiceGroups.push({
+        id: 'cg-' + Date.now(),
+        name: 'Choose 1 drink',
+        chooseCount: 1,
+        options: [
+          { name: 'Mint Margarita', unitPrice: 350 }
+        ]
+      });
+      renderChoiceGroups();
+      renderPreview();
+    }
+
+    function removeChoiceGroup(idx) {
+      draftDirty = true;
+      draftDeal.choiceGroups.splice(idx, 1);
+      renderChoiceGroups();
+      renderPreview();
+    }
+
+    function isChoiceGroupValid(g) {
+      return g.options.length >= 2 && g.options.length > (g.chooseCount || 1);
+    }
+
+    function updateChoiceGroupField(idx, field, val) {
+      draftDirty = true;
+      draftDeal.choiceGroups[idx][field] = val;
+      var errEl = document.getElementById('err-choice-group-' + idx);
+      if (errEl && isChoiceGroupValid(draftDeal.choiceGroups[idx])) errEl.hidden = true;
+      renderPreview();
+    }
+
+    function toggleChoiceOption(gIdx, dishName, price, checked) {
+      draftDirty = true;
+      var opts = draftDeal.choiceGroups[gIdx].options;
+      var existingIdx = opts.findIndex(function (o) { return o.name === dishName; });
+      if (checked && existingIdx === -1) opts.push({ name: dishName, unitPrice: price });
+      if (!checked && existingIdx !== -1) opts.splice(existingIdx, 1);
+      var errEl = document.getElementById('err-choice-group-' + gIdx);
+      if (errEl && isChoiceGroupValid(draftDeal.choiceGroups[gIdx])) errEl.hidden = true;
+      renderPreview();
+    }
+
+    function renderChoiceGroups() {
+      var container = document.getElementById('choice-groups-container');
+      if (draftDeal.choiceGroups.length === 0) {
+        container.innerHTML = '<div class="p-gutter-md rounded-md bg-admin-cream border border-admin-border text-admin-muted font-body text-body-md">No customer choice groups yet. Add one if customers can pick between dishes.</div>';
+        return;
+      }
+      container.innerHTML = draftDeal.choiceGroups.map(function (g, gIdx) {
+        var optsHTML = ON_SALE_DISHES.map(function (d) {
+          var isChecked = g.options.some(function (o) { return o.name === d.name; });
+          return '<label class="min-h-[48px] px-gutter-sm rounded-md bg-light-surface-container-lowest border border-admin-border inline-flex items-center gap-gutter-xs cursor-pointer">' +
+            '<input type="checkbox" ' + (isChecked ? 'checked' : '') + ' onchange="toggleChoiceOption(' + gIdx + ', \'' + d.name + '\', ' + d.price + ', this.checked)" class="w-4 h-4 rounded text-admin-maroon focus:ring-admin-maroon">' +
+            '<span class="font-body text-body-md text-admin-charcoal">' + d.name + ' (' + formatPKR(d.price) + ')</span>' +
+          '</label>';
+        }).join('');
+        return '<div class="p-gutter-md rounded-md bg-admin-cream border border-admin-border flex flex-col gap-gutter-sm">' +
+          '<div class="flex items-center justify-between gap-gutter-sm">' +
+            '<span class="font-title text-title-md text-admin-charcoal">Choice group ' + (gIdx + 1) + '</span>' +
+            '<button type="button" onclick="removeChoiceGroup(' + gIdx + ')" class="min-h-[48px] px-gutter-sm rounded-md text-admin-red hover:bg-admin-red-container font-title text-title-md">Remove</button>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">' +
+            '<div class="sm:col-span-2 flex flex-col gap-1">' +
+              '<label class="font-label text-label-lg text-admin-muted">Group name</label>' +
+              '<input type="text" value="' + g.name + '" oninput="updateChoiceGroupField(' + gIdx + ', \'name\', this.value)" class="min-h-[48px] px-gutter-sm rounded-md bg-light-surface-container-lowest border border-admin-border-strong font-body text-body-lg">' +
+            '</div>' +
+            '<div class="flex flex-col gap-1">' +
+              '<label class="font-label text-label-lg text-admin-muted">How many to choose</label>' +
+              '<input type="number" min="1" max="5" value="' + g.chooseCount + '" oninput="updateChoiceGroupField(' + gIdx + ', \'chooseCount\', Math.max(1, Number(this.value)))" class="min-h-[48px] px-gutter-sm rounded-md bg-light-surface-container-lowest border border-admin-border-strong font-body text-body-lg tabular-nums">' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex flex-wrap gap-gutter-xs">' + optsHTML + '</div>' +
+          '<p id="err-choice-group-' + gIdx + '" hidden class="font-body text-body-md text-admin-red flex items-center gap-1">' +
+            '<span class="material-symbols-outlined text-body-md" aria-hidden="true">error</span>' +
+            '<span>Select at least 2 options and more options than the number to choose</span>' +
+          '</p>' +
+        '</div>';
+      }).join('');
+    }
+
+    function toggleDraftBranch(branch, checked) {
+      draftDirty = true;
+      var idx = draftDeal.branches.indexOf(branch);
+      if (checked && idx === -1) draftDeal.branches.push(branch);
+      if (!checked && idx !== -1) draftDeal.branches.splice(idx, 1);
+      if (draftDeal.branches.length > 0) document.getElementById('err-deal-branches').hidden = true;
+      renderPreview();
+    }
+
+    function renderDaysChips() {
+      var container = document.getElementById('avail-days-chips');
+      container.innerHTML = DAYS_LIST.map(function (day) {
+        var active = draftDeal.days.indexOf(day) !== -1;
+        var cls = active
+          ? 'min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md'
+          : 'min-h-[48px] px-gutter-md rounded-md bg-admin-cream border border-admin-border-strong text-admin-charcoal hover:bg-admin-hover font-body text-body-md';
+        return '<button type="button" onclick="toggleDraftDay(\'' + day + '\')" class="' + cls + '">' + day + '</button>';
+      }).join('');
+    }
+
+    function toggleDraftDay(day) {
+      draftDirty = true;
+      var idx = draftDeal.days.indexOf(day);
+      if (idx === -1) draftDeal.days.push(day);
+      else draftDeal.days.splice(idx, 1);
+      if (draftDeal.days.length > 0) document.getElementById('err-deal-days').hidden = true;
+      renderDaysChips();
+      renderPreview();
+    }
+
+    function toggleDraftAllDay(checked) {
+      draftDirty = true;
+      draftDeal.allDay = checked;
+      document.getElementById('avail-time-row').hidden = checked;
+      updateNextDayNote();
+      renderPreview();
+    }
+
+    function updateDraftTime(field, val) {
+      draftDirty = true;
+      draftDeal[field] = val;
+      updateNextDayNote();
+      renderPreview();
+    }
+
+    function updateNextDayNote() {
+      var note = document.getElementById('avail-next-day-note');
+      if (!draftDeal.allDay && draftDeal.startTime && draftDeal.endTime && draftDeal.endTime <= draftDeal.startTime) {
+        note.hidden = false;
+      } else {
+        note.hidden = true;
+      }
+    }
+
+    function toggleDraftNoEndDate(checked) {
+      draftDirty = true;
+      draftDeal.noEndDate = checked;
+      var input = document.getElementById('avail-end-date');
+      input.disabled = checked;
+      input.hidden = checked;
+      if (checked) document.getElementById('err-deal-end-date').hidden = true;
+      renderPreview();
+    }
+
+    function updateDraftEndDate(val) {
+      draftDirty = true;
+      draftDeal.endDate = val;
+      if (!val || val >= '2026-12-24') document.getElementById('err-deal-end-date').hidden = true;
+      renderPreview();
+    }
+
+    function clearStepErrors() {
+      ['err-deal-name', 'err-deal-price', 'err-deal-dishes', 'err-deal-branches', 'err-deal-days', 'err-deal-end-date'].forEach(function (id) {
+        document.getElementById(id).hidden = true;
+      });
+      (draftDeal && draftDeal.choiceGroups ? draftDeal.choiceGroups : []).forEach(function (_, gIdx) {
+        var el = document.getElementById('err-choice-group-' + gIdx);
+        if (el) el.hidden = true;
+      });
+    }
+
+    function validateStep(step) {
+      clearStepErrors();
+      if (step === 1) {
+        var ok = true;
+        if (!draftDeal.name || !draftDeal.name.trim()) {
+          document.getElementById('err-deal-name').hidden = false;
+          ok = false;
+        }
+        if (!draftDeal.price || draftDeal.price <= 0) {
+          document.getElementById('err-deal-price').hidden = false;
+          ok = false;
+        }
+        return ok;
+      }
+      if (step === 2) {
+        var totalCount = draftDeal.items.reduce(function (s, it) { return s + it.qty; }, 0);
+        if (totalCount < 2) {
+          document.getElementById('err-deal-dishes').hidden = false;
+          return false;
+        }
+        return true;
+      }
+      if (step === 3) {
+        var cgValid = true;
+        (draftDeal.choiceGroups || []).forEach(function (g, gIdx) {
+          if (!isChoiceGroupValid(g)) {
+            var el = document.getElementById('err-choice-group-' + gIdx);
+            if (el) el.hidden = false;
+            cgValid = false;
+          }
+        });
+        return cgValid;
+      }
+      if (step === 4) {
+        var valid = true;
+        if (draftDeal.branches.length === 0) {
+          document.getElementById('err-deal-branches').hidden = false;
+          valid = false;
+        }
+        if (draftDeal.days.length === 0) {
+          document.getElementById('err-deal-days').hidden = false;
+          valid = false;
+        }
+        if (!draftDeal.noEndDate && draftDeal.endDate && draftDeal.endDate < '2026-12-24') {
+          document.getElementById('err-deal-end-date').hidden = false;
+          valid = false;
+        }
+        return valid;
+      }
+      return true;
+    }
+
+    function jumpToStep(target) {
+      if (target > editorStep && !validateStep(editorStep)) return;
+      editorStep = target;
+      renderEditorStep();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function prevStep() {
+      if (editorStep > 1) {
+        editorStep--;
+        renderEditorStep();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function nextStep() {
+      if (!validateStep(editorStep)) return;
+      if (editorStep < 4) {
+        editorStep++;
+        renderEditorStep();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        saveDealDraft();
+      }
+    }
+
+    function renderEditorStep() {
+      var labels = ['1. Basics', '2. Dishes', '3. Customer choices', '4. Availability'];
+      document.getElementById('editor-step-badge').textContent = 'Step ' + editorStep + ' of 4';
+      document.getElementById('mobile-step-label').textContent = 'Step ' + editorStep + ' of 4';
+
+      [1, 2, 3, 4].forEach(function (s) {
+        document.getElementById('step-panel-' + s).hidden = s !== editorStep;
+        var tab = document.querySelector('[data-step-tab="' + s + '"]');
+        var active = s === editorStep;
+        tab.className = active
+          ? 'min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md flex items-center gap-gutter-xs'
+          : 'min-h-[48px] px-gutter-md rounded-md bg-light-surface-container-lowest border border-admin-border text-admin-charcoal hover:bg-admin-hover font-body text-body-md flex items-center gap-gutter-xs';
+        tab.textContent = labels[s - 1];
+      });
+
+      document.getElementById('desktop-back-btn').disabled = editorStep === 1;
+      document.getElementById('mobile-back-btn').disabled = editorStep === 1;
+      document.getElementById('desktop-next-btn').textContent = editorStep === 4 ? 'Finish & save draft' : 'Next';
+      document.getElementById('mobile-next-btn').textContent = editorStep === 4 ? 'Finish' : 'Next';
+    }
+
+    function toggleMobilePreview() {
+      mobilePreviewOpen = !mobilePreviewOpen;
+      var aside = document.getElementById('preview-aside');
+      aside.classList.toggle('hidden', !mobilePreviewOpen);
+      aside.classList.toggle('flex', mobilePreviewOpen);
+      document.getElementById('mobile-preview-chevron').style.transform = mobilePreviewOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    function renderPreview() {
+      document.getElementById('preview-name').textContent = draftDeal.name && draftDeal.name.trim() ? draftDeal.name : 'Untitled deal';
+      document.getElementById('preview-price').textContent = formatPKR(draftDeal.price || 0);
+      document.getElementById('preview-desc').textContent = draftDeal.description && draftDeal.description.trim() ? draftDeal.description : 'Add a short description for customers.';
+
+      var itemsList = document.getElementById('preview-items-list');
+      var lines = (draftDeal.items || []).map(function (it) {
+        return '<div class="flex justify-between"><span>' + it.qty + ' × ' + it.name + '</span><span class="tabular-nums text-admin-muted">' + formatPKR(it.qty * it.unitPrice) + '</span></div>';
+      });
+      (draftDeal.choiceGroups || []).forEach(function (g) {
+        var opts = (g.options || []).slice().sort(function (a, b) { return a.unitPrice - b.unitPrice; });
+        var minPrice = opts.length ? opts[0].unitPrice : 0;
+        lines.push('<div class="flex justify-between"><span>' + g.name + ' (' + g.chooseCount + ')</span><span class="tabular-nums text-admin-muted">from ' + formatPKR(g.chooseCount * minPrice) + '</span></div>');
+      });
+      itemsList.innerHTML = lines.length ? lines.join('') : '<span class="text-admin-muted">No dishes added yet.</span>';
+
+      var dayText = draftDeal.days.length === 7 ? 'Daily' : draftDeal.days.join(', ');
+      var timeText = draftDeal.allDay ? 'All day' : (draftDeal.startTime + ' to ' + draftDeal.endTime + (draftDeal.endTime <= draftDeal.startTime ? ' (next day)' : ''));
+      document.getElementById('preview-schedule').textContent = (draftDeal.branches.join(', ') || 'No branch') + ' · ' + (dayText || 'No days') + ' · ' + timeText;
+
+      var sep = computeSeparately(draftDeal);
+      var dealPrice = draftDeal.price || 0;
+      document.getElementById('savings-separately').textContent = formatPKR(sep);
+      document.getElementById('savings-deal-price').textContent = formatPKR(dealPrice);
+
+      var badge = document.getElementById('preview-savings-badge');
+      var panel = document.getElementById('savings-panel');
+      var summary = document.getElementById('savings-summary-row');
+
+      if (sep === 0) {
+        badge.className = 'px-gutter-sm py-0.5 rounded-md bg-admin-cream border border-admin-border text-admin-muted font-label text-label-lg';
+        badge.textContent = 'Add dishes to see the saving';
+        panel.className = 'rounded-md border border-admin-border bg-admin-cream p-gutter-md flex flex-col gap-gutter-xs';
+        summary.className = 'pt-gutter-xs border-t border-admin-border flex items-center gap-gutter-xs font-body text-body-md text-admin-muted';
+        summary.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">info</span><span>Add dishes to see the saving</span>';
+      } else if (dealPrice > sep) {
+        var extra = dealPrice - sep;
+        badge.className = 'px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums';
+        badge.textContent = 'Costs ' + formatPKR(extra) + ' more';
+        panel.className = 'rounded-md border border-admin-red bg-admin-red-container p-gutter-md flex flex-col gap-gutter-xs';
+        summary.className = 'pt-gutter-xs border-t border-admin-red/30 flex items-center gap-gutter-xs font-title text-title-md text-admin-red';
+        summary.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">warning</span><span>Costs ' + formatPKR(extra) + ' more than the dishes separately</span>';
+      } else {
+        var save = Math.max(0, sep - dealPrice);
+        var pct = sep > 0 ? Math.round((save / sep) * 100) : 0;
+        badge.className = 'px-gutter-sm py-0.5 rounded-md bg-success-container text-on-success-container font-label text-label-lg tabular-nums';
+        badge.textContent = 'Save ' + formatPKR(save) + ' (' + pct + '%)';
+        panel.className = 'rounded-md border border-admin-border bg-admin-cream p-gutter-md flex flex-col gap-gutter-xs';
+        summary.className = 'pt-gutter-xs border-t border-admin-border flex items-center gap-gutter-xs font-title text-title-md text-on-success-container';
+        summary.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">savings</span><span>Customer saves ' + formatPKR(save) + ' (' + pct + '%)</span>';
+      }
+    }
+
+    function saveDealDraft() {
+      if (!validateStep(1)) { editorStep = 1; renderEditorStep(); return; }
+      if (!validateStep(2)) { editorStep = 2; renderEditorStep(); return; }
+      if (!validateStep(3)) { editorStep = 3; renderEditorStep(); return; }
+      if (!validateStep(4)) { editorStep = 4; renderEditorStep(); return; }
+
+      draftDeal.status = 'Draft';
+      draftDeal.liveNow = 'No, not approved yet';
+
+      if (editingDealId) {
+        var idx = DEALS.findIndex(function (d) { return d.id === editingDealId; });
+        if (idx !== -1) DEALS[idx] = draftDeal;
+      } else {
+        DEALS.unshift(draftDeal);
+      }
+
+      closeEditorView();
+      renderDealsList();
+      announceAction('Saved "' + draftDeal.name + '" as Draft');
+    }
+
+    function requestCancelEditor() {
+      if (!draftDirty) {
+        closeEditorView();
+        return;
+      }
+      showConfirmModal(
+        'Discard unsaved changes?',
+        'You have unsaved changes to this deal. Leaving now will discard them.',
+        'Discard changes',
+        function () {
+          closeEditorView();
+        },
+        'Keep editing'
+      );
+    }
+
+    function closeEditorView() {
+      document.getElementById('deal-editor-view').hidden = true;
+      document.getElementById('mobile-editor-bar').hidden = true;
+      document.getElementById('deals-list-view').hidden = false;
+      document.getElementById('mobile-new-deal-bar').hidden = false;
+    }
+
+    function setViewState(state) {
+      var ids = ['state-normal', 'state-loading', 'state-empty', 'state-error', 'state-offline'];
+      ids.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.hidden = (id !== 'state-' + state);
+      });
+    }
+
+    function openPinModal() {
+      var prof = document.getElementById('profile-menu-panel');
+      if (prof) prof.hidden = true;
+      var mobProf = document.getElementById('mobile-profile-menu-panel');
+      if (mobProf) mobProf.hidden = true;
+      var modal = document.getElementById('change-pin-modal');
+      if (!modal) return;
+      document.getElementById('pin-current').value = '';
+      document.getElementById('pin-new').value = '';
+      document.getElementById('pin-confirm').value = '';
+      document.getElementById('pin-current-error').hidden = true;
+      document.getElementById('pin-new-error').hidden = true;
+      document.getElementById('pin-confirm-error').hidden = true;
+      modal.hidden = false;
+      document.getElementById('pin-current').focus();
+    }
+
+    function closePinModal() {
+      var modal = document.getElementById('change-pin-modal');
+      if (modal) modal.hidden = true;
+    }
+
+    function submitPinForm(e) {
+      e.preventDefault();
+      var cur = document.getElementById('pin-current').value.trim();
+      var nw = document.getElementById('pin-new').value.trim();
+      var cf = document.getElementById('pin-confirm').value.trim();
+      var valid = true;
+      document.getElementById('pin-current-error').hidden = true;
+      document.getElementById('pin-new-error').hidden = true;
+      document.getElementById('pin-confirm-error').hidden = true;
+
+      if (!/^\d{4}$/.test(cur)) {
+        document.getElementById('pin-current-error').hidden = false;
+        valid = false;
+      }
+      if (!/^\d{4}$/.test(nw)) {
+        document.getElementById('pin-new-error').hidden = false;
+        valid = false;
+      }
+      if (cf !== nw || !/^\d{4}$/.test(cf)) {
+        document.getElementById('pin-confirm-error').hidden = false;
+        valid = false;
+      }
+      if (!valid) return;
+      closePinModal();
+      showToast('PIN updated for Bilal Khan');
+    }
+
+    function openLogoutModal() {
+      var prof = document.getElementById('profile-menu-panel');
+      if (prof) prof.hidden = true;
+      var mobProf = document.getElementById('mobile-profile-menu-panel');
+      if (mobProf) mobProf.hidden = true;
+      var modal = document.getElementById('logout-confirm-modal');
+      if (modal) modal.hidden = false;
+    }
+
+    function closeLogoutModal() {
+      var modal = document.getElementById('logout-confirm-modal');
+      if (modal) modal.hidden = true;
+    }
+
+    function confirmLogout() {
+      closeLogoutModal();
+      showToast('Signed out of Urban Tandoor · Staff');
+    }
+
+    document.addEventListener('click', function (e) {
+      if (openDealMenuId && !e.target.closest('.deal-row-menu-wrap')) {
+        openDealMenuId = null;
+        renderDealsList();
+      }
+      var profPanel = document.getElementById('profile-menu-panel');
+      if (profPanel && !profPanel.hidden && !e.target.closest('#profile-menu-btn') && !e.target.closest('#profile-menu-panel')) {
+        profPanel.hidden = true;
+        document.getElementById('profile-menu-btn').setAttribute('aria-expanded', 'false');
+      }
+      var mobProfPanel = document.getElementById('mobile-profile-menu-panel');
+      if (mobProfPanel && !mobProfPanel.hidden && !e.target.closest('#mobile-profile-menu-btn') && !e.target.closest('#mobile-profile-menu-panel')) {
+        mobProfPanel.hidden = true;
+        document.getElementById('mobile-profile-menu-btn').setAttribute('aria-expanded', 'false');
+      }
+      var confirmModal = document.getElementById('confirm-modal');
+      if (confirmModal && !confirmModal.hidden && e.target === confirmModal) {
+        closeConfirmModal();
+      }
+      var pinModal = document.getElementById('change-pin-modal');
+      if (pinModal && !pinModal.hidden && e.target === pinModal) {
+        closePinModal();
+      }
+      var logoutModal = document.getElementById('logout-confirm-modal');
+      if (logoutModal && !logoutModal.hidden && e.target === logoutModal) {
+        closeLogoutModal();
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === '1') { e.preventDefault(); setViewState('loading'); return; }
+        if (e.key === '2') { e.preventDefault(); setViewState('empty'); return; }
+        if (e.key === '3') { e.preventDefault(); setViewState('error'); return; }
+        if (e.key === '4') { e.preventDefault(); setViewState('offline'); return; }
+        if (e.key === '0') { e.preventDefault(); setViewState('normal'); return; }
+      }
+      if (e.key !== 'Escape') return;
+      var confirmModal = document.getElementById('confirm-modal');
+      if (confirmModal && !confirmModal.hidden) closeConfirmModal();
+      var pinModal = document.getElementById('change-pin-modal');
+      if (pinModal && !pinModal.hidden) closePinModal();
+      var logoutModal = document.getElementById('logout-confirm-modal');
+      if (logoutModal && !logoutModal.hidden) closeLogoutModal();
+      if (openDealMenuId) {
+        openDealMenuId = null;
+        renderDealsList();
+      }
+      var profPanel = document.getElementById('profile-menu-panel');
+      if (profPanel && !profPanel.hidden) {
+        profPanel.hidden = true;
+        document.getElementById('profile-menu-btn').setAttribute('aria-expanded', 'false');
+      }
+      var mobProfPanel = document.getElementById('mobile-profile-menu-panel');
+      if (mobProfPanel && !mobProfPanel.hidden) {
+        mobProfPanel.hidden = true;
+        document.getElementById('mobile-profile-menu-btn').setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    renderDealsList();
+  </script>
+
+  <!-- Change PIN Modal -->
+  <div id="change-pin-modal" hidden class="fixed inset-0 z-50 bg-admin-charcoal/50 flex items-center justify-center p-gutter-md" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
+    <div class="w-full max-w-md bg-light-surface-container-lowest rounded-md border border-admin-border p-gutter-lg space-y-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <h2 id="pin-modal-title" class="font-title text-title-lg text-admin-charcoal">Change staff PIN</h2>
+        <button type="button" onclick="closePinModal()" aria-label="Close PIN modal" class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-md text-admin-muted hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <form onsubmit="submitPinForm(event)" novalidate class="space-y-gutter-md">
+        <div>
+          <label for="pin-current" class="block font-label text-label-lg text-admin-charcoal mb-1">Current 4-digit PIN</label>
+          <input id="pin-current" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" class="w-full min-h-[44px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest font-body text-body-md text-admin-charcoal tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <p id="pin-current-error" hidden class="mt-1 font-body text-body-md text-admin-red">Enter your current 4-digit PIN using numbers 0–9.</p>
+        </div>
+        <div>
+          <label for="pin-new" class="block font-label text-label-lg text-admin-charcoal mb-1">New 4-digit PIN</label>
+          <input id="pin-new" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" class="w-full min-h-[44px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest font-body text-body-md text-admin-charcoal tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <p id="pin-new-error" hidden class="mt-1 font-body text-body-md text-admin-red">Choose a 4-digit PIN using numbers 0–9.</p>
+        </div>
+        <div>
+          <label for="pin-confirm" class="block font-label text-label-lg text-admin-charcoal mb-1">Confirm new PIN</label>
+          <input id="pin-confirm" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" class="w-full min-h-[44px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest font-body text-body-md text-admin-charcoal tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <p id="pin-confirm-error" hidden class="mt-1 font-body text-body-md text-admin-red">Re-enter the exact same 4-digit PIN to confirm.</p>
+        </div>
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+          <button type="button" onclick="closePinModal()" class="min-h-[44px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest text-admin-charcoal hover:bg-admin-hover font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Cancel</button>
+          <button type="submit" class="min-h-[44px] px-gutter-md rounded-md bg-admin-maroon hover:bg-admin-maroon-hover text-light-on-primary font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Update PIN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Log out Confirmation Modal -->
+  <div id="logout-confirm-modal" hidden class="fixed inset-0 z-50 bg-admin-charcoal/50 flex items-center justify-center p-gutter-md" role="dialog" aria-modal="true" aria-labelledby="logout-modal-title">
+    <div class="w-full max-w-sm bg-light-surface-container-lowest rounded-md border border-admin-border p-gutter-lg space-y-gutter-md">
+      <div class="space-y-gutter-xs">
+        <h2 id="logout-modal-title" class="font-title text-title-lg text-admin-charcoal">Log out of staff session?</h2>
+        <p class="font-body text-body-md text-admin-muted">You will need your 4-digit staff PIN to sign back in at this terminal.</p>
+      </div>
+      <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <button type="button" onclick="closeLogoutModal()" class="min-h-[44px] px-gutter-md rounded-md border border-admin-border-strong bg-light-surface-container-lowest text-admin-charcoal hover:bg-admin-hover font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Stay signed in</button>
+        <button type="button" onclick="confirmLogout()" class="min-h-[44px] px-gutter-md rounded-md border border-admin-red-border bg-light-surface-container-lowest text-admin-red hover:bg-admin-red-container font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-red">Log out</button>
+      </div>
+    </div>
+  </div>
+</body></html>

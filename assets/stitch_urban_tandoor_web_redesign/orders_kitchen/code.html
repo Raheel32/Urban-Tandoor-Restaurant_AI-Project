@@ -1,0 +1,1294 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Orders - Kitchen</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#5E1700',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#7C2D12',
+        'light-on-primary-container': '#FFDBD0',
+        'light-secondary': '#9B4500',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFDBCA',
+        'light-on-secondary-container': '#532200',
+        'light-tertiary': '#00334F',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#CBE6FF',
+        'light-on-tertiary-container': '#001E30',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FBF9F4',
+        'light-on-background': '#1B1C19',
+        'light-surface': '#FBF9F4',
+        'light-surface-dim': '#DBDAD5',
+        'light-surface-bright': '#FBF9F4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3EE',
+        'light-surface-container': '#F0EEE9',
+        'light-surface-container-high': '#EAE8E3',
+        'light-surface-container-highest': '#E4E2DD',
+        'light-on-surface': '#1B1C19',
+        'light-surface-variant': '#F9DCD4',
+        'light-on-surface-variant': '#55423D',
+        'light-outline': '#89726C',
+        'light-outline-variant': '#DCC1B9',
+        'light-inverse-surface': '#30312E',
+        'light-inverse-on-surface': '#F2F1EC',
+        'light-inverse-primary': '#FFB59E',
+        'dark-primary': '#FFB59E',
+        'dark-on-primary': '#5E1700',
+        'dark-primary-container': '#7C2D12',
+        'dark-on-primary-container': '#FFDBD0',
+        'dark-secondary': '#FFB68E',
+        'dark-on-secondary': '#532200',
+        'dark-secondary-container': '#763300',
+        'dark-on-secondary-container': '#FFDBCA',
+        'dark-tertiary': '#97CCF9',
+        'dark-on-tertiary': '#003450',
+        'dark-tertiary-container': '#004B71',
+        'dark-on-tertiary-container': '#CBE6FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#131411',
+        'dark-on-background': '#E4E2DD',
+        'dark-surface': '#131411',
+        'dark-surface-dim': '#131411',
+        'dark-surface-bright': '#393936',
+        'dark-surface-container-lowest': '#0E0E0C',
+        'dark-surface-container-low': '#1B1C19',
+        'dark-surface-container': '#1F201D',
+        'dark-surface-container-high': '#2A2A27',
+        'dark-surface-container-highest': '#343532',
+        'dark-on-surface': '#E4E2DD',
+        'dark-surface-variant': '#55423D',
+        'dark-on-surface-variant': '#DCC1B9',
+        'dark-outline': '#A48B85',
+        'dark-outline-variant': '#55423D',
+        'dark-inverse-surface': '#E4E2DD',
+        'dark-inverse-on-surface': '#30312E',
+        'dark-inverse-primary': '#9B4427',
+        'admin-cream': '#FBF7F4',
+        'admin-maroon': '#8E2A1E',
+        'admin-maroon-hover': '#742117',
+        'admin-charcoal': '#1C1917',
+        'admin-muted': '#57534E',
+        'admin-border': '#E7DDD6',
+        'admin-border-strong': '#D6CBC4',
+        'admin-hover': '#F5EFEA',
+        'admin-red': '#991B1B',
+        'admin-red-border': '#B91C1C',
+        'admin-red-container': '#FEE2E2',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Playfair"', 'sans-serif'],
+        'headline': ['"Playfair"', 'sans-serif'],
+        'title': ['"Bricolage Grotesque"', 'sans-serif'],
+        'body': ['"Bricolage Grotesque"', 'sans-serif'],
+        'label': ['"Bricolage Grotesque"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '62px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-admin-cream text-admin-charcoal font-body text-body-lg antialiased">
+  <div class="min-h-[1024px] w-full flex flex-col md:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Compact Mobile Header (< 768px): Matching Home (Admin) Mobile 390 -->
+    <header class="md:hidden sticky top-0 z-30 bg-light-surface-container-lowest border-b border-admin-border px-gutter-md py-gutter-sm flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="relative flex items-center flex-1 min-w-0">
+          <label for="mobile-branch-selector" class="sr-only">Active branch</label>
+          <span class="material-symbols-outlined text-title-lg text-admin-maroon absolute left-2.5 pointer-events-none" aria-hidden="true">location_on</span>
+          <select id="mobile-branch-selector" onchange="switchBranch(this.value)" class="min-h-[48px] w-full pl-9 pr-8 py-gutter-xs rounded-md bg-admin-cream border border-admin-border-strong text-admin-charcoal font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <option value="PECHS" selected>PECHS</option>
+            <option value="Gulshan-e-Iqbal">Gulshan-e-Iqbal</option>
+          </select>
+        </div>
+
+        <button type="button" aria-label="Notifications: 5 unread" onclick="announceAction(&#39;Opened 5 priority notifications&#39;)" class="min-w-[48px] min-h-[48px] px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center justify-center text-admin-charcoal shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+          <span class="ml-1 px-1.5 py-0.5 rounded-md bg-admin-maroon text-light-on-primary font-label text-label-lg tabular-nums">5</span>
+        </button>
+
+        <div class="relative shrink-0">
+          <button id="mobile-profile-menu-btn" type="button" aria-label="Peter, Admin profile menu" aria-expanded="false" onclick="toggleMobileProfileMenu()" class="min-w-[48px] min-h-[48px] rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center justify-center text-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">account_circle</span>
+          </button>
+
+          <div id="mobile-profile-menu-panel" hidden class="absolute right-0 mt-gutter-sm w-64 rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-gutter-md flex flex-col gap-gutter-sm shadow-lg z-40">
+            <p class="font-title text-title-md text-admin-charcoal px-gutter-xs" data-design-text-token="title-md">Peter, Admin</p>
+            <div class="border-t border-admin-border"></div>
+            <div class="flex items-center justify-between min-h-[48px] px-gutter-xs">
+              <span class="font-body text-body-lg text-admin-charcoal">Auto-refresh</span>
+              <button type="button" role="switch" aria-checked="true" aria-label="Toggle auto-refresh" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon rounded-md">
+                <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                  <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                </span>
+              </button>
+            </div>
+            <div class="flex items-center justify-between min-h-[48px] px-gutter-xs gap-gutter-xs">
+              <span class="font-body text-body-lg text-admin-charcoal">Sound</span>
+              <div class="flex items-center gap-gutter-xs">
+                <button type="button" onclick="announceAction(&#39;Played order alert sound&#39;)" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-border-strong font-label text-label-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Test</button>
+                <button type="button" role="switch" aria-checked="true" aria-label="Toggle sound" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon rounded-md">
+                  <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                    <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="border-t border-admin-border my-gutter-xs"></div>
+            <button type="button" onclick="openPinModal()" class="min-h-[48px] px-gutter-xs rounded-md text-left font-body text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Change PIN</button>
+            <button type="button" onclick="openLogoutModal()" class="min-h-[48px] px-gutter-xs rounded-md text-left font-title text-title-md text-admin-red border border-admin-red-border hover:bg-admin-red-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Log out</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Second Row: Taking orders + Day open since 15:03 -->
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <button type="button" onclick="toggleOrdersStatus(this)" class="min-h-[48px] px-gutter-sm py-gutter-xs rounded-md bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+          <span data-design-text-token="title-md">Taking orders</span>
+        </button>
+
+        <div class="min-h-[48px] px-gutter-sm py-gutter-xs rounded-md bg-admin-cream border border-admin-border inline-flex items-center gap-gutter-xs font-body text-body-md text-admin-charcoal">
+          <span class="material-symbols-outlined text-title-md text-admin-muted" aria-hidden="true">schedule</span>
+          <span data-design-text-token="body-md">Day open since 15:03</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Full Labelled Collapsible Sidebar (200px on Tablet, 288px on Desktop; hidden on Phone) -->
+    <aside id="staff-sidebar" class="hidden md:flex md:sticky top-0 left-0 z-20 md:w-[200px] xl:w-72 shrink-0 min-h-[1024px] bg-light-surface-container-lowest border-r border-admin-border flex-col p-gutter-sm xl:p-gutter-md gap-gutter-sm xl:gap-gutter-md" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-gutter-sm px-gutter-xs xl:px-gutter-sm pt-gutter-xs pb-gutter-sm border-b border-admin-border">
+        <span class="w-9 h-9 xl:w-10 xl:h-10 rounded-md bg-admin-maroon text-light-on-primary inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">local_fire_department</span>
+        </span>
+        <div class="min-w-0">
+          <p class="font-title text-title-md text-admin-charcoal" data-design-text-token="title-md">Urban Tandoor<span class="hidden xl:inline"> · Staff</span></p>
+          <p class="font-body text-body-md text-admin-muted" data-design-text-token="body-md"><span class="xl:hidden">Staff · Admin</span><span class="hidden xl:inline">Admin workspace</span></p>
+        </div>
+      </div>
+
+      <!-- Ordered Collapsible Navigation Groups -->
+      <nav aria-label="Staff navigation" class="flex flex-col gap-gutter-xs">
+
+        <!-- 1. Home -->
+        <a href="#top" onclick="announceAction(&#39;Navigated to Home&#39;)" class="min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+          <span class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">home</span>
+            <span data-design-text-token="body-lg">Home</span>
+          </span>
+        </a>
+
+        <!-- 2. Orders (Expanded, active group) -->
+        <div>
+          <button type="button" aria-expanded="true" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-maroon shrink-0" aria-hidden="true">receipt_long</span>
+              <span data-design-text-token="title-md">Orders</span>
+            </span>
+            <span class="flex items-center gap-gutter-xs xl:gap-gutter-sm shrink-0">
+              <span class="px-1.5 xl:px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums" data-design-text-token="label-lg">5</span>
+              <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted transition-transform duration-state-change" style="transform: rotate(180deg);" aria-hidden="true">expand_more</span>
+            </span>
+          </button>
+          <div class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened New orders&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">New orders (3)</button>
+            <a href="#top" aria-current="page" id="sidebar-kitchen-link" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm rounded-md bg-admin-maroon text-light-on-primary flex items-center font-title text-title-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Kitchen (2 late)</a>
+            <button type="button" onclick="announceAction(&#39;Opened Pickup &amp; delivery&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Pickup &amp; delivery</button>
+            <button type="button" onclick="announceAction(&#39;Opened Today log&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Today log</button>
+          </div>
+        </div>
+
+        <!-- 3. Front of house (Collapsed) -->
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">table_restaurant</span>
+              <span data-design-text-token="body-lg">Front of house</span>
+            </span>
+            <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Floor plan&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Floor plan</button>
+            <button type="button" onclick="announceAction(&#39;Opened Reservations&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Reservations</button>
+          </div>
+        </div>
+
+        <!-- 4. Money (Collapsed) -->
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">payments</span>
+              <span data-design-text-token="body-lg">Money</span>
+            </span>
+            <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Bills&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Bills</button>
+            <button type="button" onclick="announceAction(&#39;Opened Day Close&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Day close</button>
+          </div>
+        </div>
+
+        <!-- 5. Customers (Collapsed, count badge 3) -->
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">forum</span>
+              <span data-design-text-token="body-lg">Customers</span>
+            </span>
+            <span class="flex items-center gap-gutter-xs xl:gap-gutter-sm shrink-0">
+              <span class="px-1.5 xl:px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums" data-design-text-token="label-lg">3</span>
+              <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+            </span>
+          </button>
+          <div hidden class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Live chats&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Live chats (2)</button>
+            <button type="button" onclick="announceAction(&#39;Opened Complaints &amp; ratings&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Complaints (1)</button>
+            <button type="button" onclick="announceAction(&#39;Opened Loyalty &amp; leads&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Loyalty &amp; leads</button>
+          </div>
+        </div>
+
+        <!-- 6. Stock (Collapsed, count badge 4) -->
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">inventory_2</span>
+              <span data-design-text-token="body-lg">Stock</span>
+            </span>
+            <span class="flex items-center gap-gutter-xs xl:gap-gutter-sm shrink-0">
+              <span class="px-1.5 xl:px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums" data-design-text-token="label-lg">4</span>
+              <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+            </span>
+          </button>
+          <div hidden class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Stock levels&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Stock levels (4)</button>
+            <button type="button" onclick="announceAction(&#39;Opened Purchasing&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Purchasing</button>
+            <button type="button" onclick="announceAction(&#39;Opened Stock count&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Stock count</button>
+          </div>
+        </div>
+
+        <!-- 7. Reports (Collapsed) -->
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">analytics</span>
+              <span data-design-text-token="body-lg">Reports</span>
+            </span>
+            <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Sales &amp; pairings&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Sales &amp; pairings</button>
+            <button type="button" onclick="announceAction(&#39;Opened Ask AI&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Ask AI</button>
+          </div>
+        </div>
+
+        <!-- 8. Store settings (Collapsed) -->
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">storefront</span>
+              <span data-design-text-token="body-lg">Store settings</span>
+            </span>
+            <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Menu &amp; deals&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Menu &amp; deals</button>
+            <button type="button" onclick="announceAction(&#39;Opened Hours &amp; delivery areas&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Hours &amp; areas</button>
+            <button type="button" onclick="announceAction(&#39;Opened Printing&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Printing</button>
+          </div>
+        </div>
+
+        <!-- 9. Admin (Collapsed) -->
+        <div>
+          <button type="button" aria-expanded="false" onclick="toggleNavGroup(this)" class="w-full min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md text-admin-charcoal hover:bg-admin-hover flex items-center justify-between gap-gutter-xs xl:gap-gutter-sm font-body text-body-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted shrink-0" aria-hidden="true">admin_panel_settings</span>
+              <span data-design-text-token="body-lg">Admin</span>
+            </span>
+            <span class="nav-chevron hidden xl:inline-block material-symbols-outlined text-title-lg text-admin-muted shrink-0 transition-transform duration-state-change" aria-hidden="true">expand_more</span>
+          </button>
+          <div hidden class="pl-8 xl:pl-11 pr-gutter-xs xl:pr-gutter-sm py-gutter-xs flex flex-col gap-gutter-xs">
+            <button type="button" onclick="announceAction(&#39;Opened Staff &amp; PINs&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Staff &amp; PINs</button>
+            <button type="button" onclick="announceAction(&#39;Opened Branches&#39;)" class="min-h-[48px] px-gutter-xs xl:px-gutter-sm text-left rounded-md font-body text-body-md xl:text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Branches</button>
+          </div>
+        </div>
+
+      </nav>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div id="top" class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar (Tablet: 2 tidy rows; Desktop 1280px+: 1 single row) -->
+      <header class="hidden md:flex sticky top-0 z-30 bg-light-surface-container-lowest border-b border-admin-border px-gutter-md min-[1400px]:px-gutter-lg py-gutter-sm flex-col xl:flex-row xl:items-center xl:justify-between gap-gutter-sm">
+
+        <!-- Left / Row 1: Branch Selector, Taking Orders, Day Open Since -->
+        <div class="flex items-center justify-between xl:justify-start gap-gutter-sm">
+          <div class="relative flex items-center shrink-0">
+            <label for="branch-selector" class="sr-only">Active branch</label>
+            <span class="material-symbols-outlined text-title-lg text-admin-maroon absolute left-2.5 xl:left-3 pointer-events-none" aria-hidden="true">location_on</span>
+            <select id="branch-selector" onchange="switchBranch(this.value)" class="min-h-[48px] pl-9 xl:pl-10 pr-8 py-gutter-xs xl:py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong text-admin-charcoal font-title text-title-md whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+              <option value="PECHS" selected>PECHS</option>
+              <option value="Gulshan-e-Iqbal">Gulshan-e-Iqbal</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button type="button" onclick="toggleOrdersStatus(this)" class="min-h-[48px] px-gutter-sm xl:px-gutter-md py-gutter-xs xl:py-gutter-sm rounded-md bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs xl:gap-gutter-sm font-title text-title-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+              <span class="material-symbols-outlined text-title-md xl:text-title-lg" aria-hidden="true">check_circle</span>
+              <span data-design-text-token="title-md">Taking orders</span>
+            </button>
+
+            <div class="min-h-[48px] px-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md bg-admin-cream border border-admin-border inline-flex items-center gap-gutter-xs xl:gap-gutter-sm text-admin-charcoal font-body text-body-md xl:text-body-lg whitespace-nowrap shrink-0">
+              <span class="material-symbols-outlined text-title-md xl:text-title-lg text-admin-muted" aria-hidden="true">schedule</span>
+              <span>Day open since 15:03</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right / Row 2: Search, Notifications Bell, Profile Menu -->
+        <div class="flex items-center justify-between xl:justify-end gap-gutter-sm">
+          <div class="relative flex-1 xl:flex-none">
+            <label for="top-search" class="sr-only">Search orders, tables, or customers</label>
+            <span class="material-symbols-outlined text-title-lg text-admin-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+            <input id="top-search" type="search" oninput="filterKitchen(this.value)" placeholder="Search orders" class="min-h-[48px] w-full xl:w-44 min-[1400px]:w-56 pl-10 pr-gutter-sm py-gutter-xs xl:py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal placeholder:text-admin-muted focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          </div>
+
+          <button type="button" aria-label="Notifications: 5 unread" onclick="announceAction(&#39;Opened 5 priority notifications&#39;)" class="relative min-w-[48px] min-h-[48px] px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center justify-center text-admin-charcoal hover:bg-admin-hover shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+            <span class="ml-1.5 px-1.5 xl:px-gutter-sm py-0.5 rounded-md bg-admin-maroon text-light-on-primary font-label text-label-lg tabular-nums">5</span>
+          </button>
+
+          <!-- Profile Menu Button (Closed by default) -->
+          <div class="relative shrink-0">
+            <button id="profile-menu-btn" type="button" aria-expanded="false" aria-haspopup="true" onclick="toggleProfileMenu()" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong inline-flex items-center gap-gutter-sm font-title text-title-md text-admin-charcoal whitespace-nowrap hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+              <span class="material-symbols-outlined text-title-lg text-admin-maroon" aria-hidden="true">account_circle</span>
+              <span data-design-text-token="title-md">Peter, Admin</span>
+              <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">expand_more</span>
+            </button>
+
+            <!-- Closed Profile Popover -->
+            <div id="profile-menu-panel" hidden class="absolute right-0 mt-gutter-sm w-72 rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-gutter-md flex flex-col gap-gutter-sm shadow-lg z-40">
+              <div class="flex items-center justify-between min-h-[48px] px-gutter-sm">
+                <span class="flex items-center gap-gutter-sm font-body text-body-lg text-admin-charcoal">
+                  <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">sync</span>
+                  <span>Auto-refresh</span>
+                </span>
+                <button type="button" role="switch" aria-checked="true" aria-label="Toggle auto-refresh" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon rounded-md">
+                  <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                    <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                  </span>
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between min-h-[48px] px-gutter-sm gap-gutter-sm">
+                <span class="flex items-center gap-gutter-sm font-body text-body-lg text-admin-charcoal">
+                  <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">volume_up</span>
+                  <span>Sound</span>
+                </span>
+                <div class="flex items-center gap-gutter-sm">
+                  <button type="button" onclick="announceAction(&#39;Played order alert sound&#39;)" class="min-h-[48px] px-gutter-sm rounded-md border border-admin-border-strong font-label text-label-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Test</button>
+                  <button type="button" role="switch" aria-checked="true" aria-label="Toggle sound alerts" onclick="toggleSwitch(this)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon rounded-md">
+                    <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                      <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="border-t border-admin-border my-gutter-xs"></div>
+
+              <button type="button" onclick="openPinModal()" class="min-h-[48px] px-gutter-sm rounded-md text-left flex items-center gap-gutter-sm font-body text-body-lg text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">pin</span>
+                <span>Change PIN</span>
+              </button>
+
+              <button type="button" onclick="openLogoutModal()" class="min-h-[48px] px-gutter-sm rounded-md text-left flex items-center gap-gutter-sm font-title text-title-md text-admin-red border border-admin-red-border hover:bg-admin-red-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                <span class="material-symbols-outlined text-title-lg" aria-hidden="true">logout</span>
+                <span>Log out</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 p-gutter-md pb-28 md:p-gutter-md md:pb-gutter-lg xl:p-gutter-xl flex flex-col gap-gutter-lg">
+
+        <!-- Live Feedback Toast -->
+        <div id="action-banner" hidden role="status" class="px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-admin-maroon flex items-center justify-between gap-gutter-md">
+          <span id="action-banner-text" class="font-body text-body-lg text-admin-charcoal"></span>
+          <button type="button" onclick="document.getElementById(&#39;action-banner&#39;).hidden=true" class="min-h-[48px] px-gutter-sm rounded-md font-title text-title-md text-admin-maroon hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Dismiss</button>
+        </div>
+
+        <div id="state-normal" class="flex flex-col gap-gutter-lg">
+        <!-- Page Header + Settings Popover -->
+        <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 class="font-title text-headline-md text-admin-charcoal" data-design-text-token="headline-md">Kitchen</h1>
+            <p id="kitchen-subtitle" class="font-body text-body-lg text-admin-muted">6 cooking (2 late) · 2 ready, sorted by lateness</p>
+          </div>
+
+          <!-- Printer Station & Auto-Print Settings Popover -->
+          <div class="relative">
+            <button id="printer-settings-btn" type="button" aria-expanded="false" aria-haspopup="true" onclick="togglePrinterPopover()" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-admin-border-strong inline-flex items-center gap-gutter-sm font-title text-title-md text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+              <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">print</span>
+              <span>Printer settings</span>
+              <span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">expand_more</span>
+            </button>
+
+            <div id="printer-settings-panel" hidden class="absolute right-0 mt-gutter-sm w-72 rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-gutter-md flex flex-col gap-gutter-md shadow-lg z-40">
+              <div class="flex flex-col gap-gutter-xs">
+                <label for="printer-station" class="font-label text-label-lg text-admin-charcoal">Printer station</label>
+                <select id="printer-station" onchange="announceAction(&#39;Printer station set to &#39; + this.value)" class="min-h-[48px] px-gutter-sm py-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+                  <option value="Main Kitchen" selected>Main Kitchen</option>
+                  <option value="Tandoor &amp; Grill">Tandoor &amp; Grill</option>
+                  <option value="Drinks &amp; Dessert">Drinks &amp; Dessert</option>
+                </select>
+              </div>
+
+              <div class="flex items-center justify-between min-h-[48px]">
+                <span class="font-body text-body-lg text-admin-charcoal">Auto-print new orders</span>
+                <button type="button" role="switch" aria-checked="true" aria-label="Toggle auto-print new orders" onclick="toggleSwitch(this); announceAction(&#39;Updated auto-print setting&#39;)" class="min-w-[48px] min-h-[44px] inline-flex items-center justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon rounded-md">
+                  <span class="switch-track w-12 h-7 rounded-md bg-admin-maroon p-gutter-xs flex items-center justify-end">
+                    <span class="w-5 h-5 rounded-md bg-light-surface-container-lowest"></span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- "Still to make" Summary Bar (Dynamic totals across Cooking orders) -->
+        <section aria-labelledby="still-to-make-heading" class="bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h2 id="still-to-make-heading" class="font-title text-title-md text-admin-charcoal inline-flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-lg text-admin-maroon" aria-hidden="true">skillet</span>
+              <span>Still to make</span>
+            </h2>
+            <span id="still-to-make-total" class="font-body text-body-md text-admin-muted tabular-nums">31 items across 6 cooking orders</span>
+          </div>
+          <div id="still-to-make-pills" class="flex flex-wrap gap-gutter-sm">
+          </div>
+        </section>
+
+        <!-- Phone Tabs (Cooking / Ready) -->
+        <div class="md:hidden grid grid-cols-2 gap-gutter-sm bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-xs" role="tablist" aria-label="Kitchen columns">
+          <button id="tab-cooking" type="button" role="tab" aria-selected="true" onclick="switchMobileTab(&#39;cooking&#39;)" class="min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md inline-flex items-center justify-center gap-gutter-sm">
+            <span>Cooking</span>
+            <span id="tab-cooking-count" class="px-gutter-sm py-0.5 rounded-md bg-light-surface-container-lowest/20 font-label text-label-lg tabular-nums">6</span>
+          </button>
+          <button id="tab-ready" type="button" role="tab" aria-selected="false" onclick="switchMobileTab(&#39;ready&#39;)" class="min-h-[48px] px-gutter-md rounded-md text-admin-charcoal hover:bg-admin-hover font-title text-title-md inline-flex items-center justify-center gap-gutter-sm">
+            <span>Ready</span>
+            <span id="tab-ready-count" class="px-gutter-sm py-0.5 rounded-md bg-success-container text-on-success-container font-label text-label-lg tabular-nums">2</span>
+          </button>
+        </div>
+
+        <!-- Two Columns: Cooking (3-4 cards/row desktop, 2/row tablet, 1/row phone) & Ready -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-start">
+
+          <!-- Column 1: Cooking -->
+          <section id="col-cooking" aria-labelledby="cooking-heading" class="xl:col-span-9 flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 id="cooking-heading" class="font-title text-title-lg text-admin-charcoal inline-flex items-center gap-gutter-sm">
+                <span>Cooking</span>
+                <span id="cooking-count-badge" class="px-gutter-sm py-0.5 rounded-md bg-warning-container text-on-warning-container font-label text-label-lg tabular-nums">6</span>
+              </h2>
+            </div>
+            <div id="cooking-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-md items-stretch">
+            </div>
+          </section>
+
+          <!-- Column 2: Ready -->
+          <section id="col-ready" aria-labelledby="ready-heading" class="xl:col-span-3 flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 id="ready-heading" class="font-title text-title-lg text-admin-charcoal inline-flex items-center gap-gutter-sm">
+                <span>Ready</span>
+                <span id="ready-count-badge" class="px-gutter-sm py-0.5 rounded-md bg-success-container text-on-success-container font-label text-label-lg tabular-nums">2</span>
+              </h2>
+            </div>
+            <div id="ready-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-gutter-md items-stretch">
+            </div>
+          </section>
+
+        </div>
+        </div>
+
+        <!-- Loading Skeleton State -->
+        <div id="state-loading" hidden class="flex flex-col gap-gutter-lg" aria-busy="true" aria-label="Loading kitchen orders">
+          <div class="h-10 w-64 rounded-md bg-admin-hover animate-pulse"></div>
+          <div class="h-24 rounded-md bg-light-surface-container-lowest border border-admin-border p-gutter-md animate-pulse"></div>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-md">
+            <div class="h-64 rounded-md bg-light-surface-container-lowest border border-admin-border p-gutter-md animate-pulse"></div>
+            <div class="h-64 rounded-md bg-light-surface-container-lowest border border-admin-border p-gutter-md animate-pulse"></div>
+            <div class="h-64 rounded-md bg-light-surface-container-lowest border border-admin-border p-gutter-md animate-pulse"></div>
+          </div>
+        </div>
+
+        <!-- Empty State -->
+        <section id="state-empty" hidden class="bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md max-w-lg mx-auto my-gutter-lg">
+          <span class="w-12 h-12 rounded-md bg-admin-cream border border-admin-border inline-flex items-center justify-center text-admin-muted">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">skillet</span>
+          </span>
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-lg text-admin-charcoal">No orders in the kitchen</h2>
+            <p class="font-body text-body-lg text-admin-muted">Accepted orders will appear here automatically as tickets arrive.</p>
+          </div>
+          <button type="button" onclick="setScreenState(&#39;normal&#39;)" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md hover:bg-admin-maroon-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Back to kitchen</button>
+        </section>
+
+        <!-- Error State -->
+        <section id="state-error" hidden class="bg-light-surface-container-lowest border border-admin-red-border rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md max-w-lg mx-auto my-gutter-lg">
+          <span class="w-12 h-12 rounded-md bg-admin-red-container text-admin-red inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">error</span>
+          </span>
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-lg text-admin-charcoal">Could not load kitchen tickets</h2>
+            <p class="font-body text-body-lg text-admin-muted">The kitchen display could not reach the server. Check your connection and retry.</p>
+          </div>
+          <button type="button" onclick="setScreenState(&#39;normal&#39;)" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md hover:bg-admin-maroon-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Retry</button>
+        </section>
+
+        <!-- Offline State -->
+        <section id="state-offline" hidden class="bg-light-surface-container-lowest border border-warning rounded-md p-gutter-xl flex flex-col items-center text-center gap-gutter-md max-w-lg mx-auto my-gutter-lg">
+          <span class="w-12 h-12 rounded-md bg-warning-container text-on-warning-container inline-flex items-center justify-center">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">wifi_off</span>
+          </span>
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-title text-title-lg text-admin-charcoal">You are offline</h2>
+            <p class="font-body text-body-lg text-admin-muted">Kitchen updates are paused until the branch reconnects to the network.</p>
+          </div>
+          <button type="button" onclick="setScreenState(&#39;normal&#39;)" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md hover:bg-admin-maroon-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Try again</button>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Fixed Mobile Bottom Navigation (< 768px): Matching Home (Admin) Mobile 390 with Orders active -->
+    <nav aria-label="Mobile bottom navigation" class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-light-surface-container-lowest border-t border-admin-border px-gutter-xs py-gutter-xs grid grid-cols-5 gap-gutter-xs">
+      <button type="button" onclick="announceAction(&#39;Opened Home&#39;)" class="min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+        <span>Home</span>
+      </button>
+
+      <a href="#top" aria-current="page" class="relative min-h-[48px] rounded-md bg-admin-maroon text-light-on-primary flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">receipt_long</span>
+        <span>Orders</span>
+        <span class="absolute top-1 right-2 px-1.5 rounded-md bg-warning-container text-on-warning-container text-label-lg font-label tabular-nums">5</span>
+      </a>
+
+      <button type="button" onclick="announceAction(&#39;Opened Floor&#39;)" class="min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">table_restaurant</span>
+        <span>Floor</span>
+      </button>
+
+      <button type="button" onclick="announceAction(&#39;Opened Bills (2)&#39;)" class="relative min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">payments</span>
+        <span>Bills</span>
+        <span class="absolute top-1 right-2 px-1.5 rounded-md bg-warning-container text-on-warning-container text-label-lg font-label tabular-nums">2</span>
+      </button>
+
+      <button type="button" onclick="announceAction(&#39;Opened More menu&#39;)" class="min-h-[48px] rounded-md text-admin-charcoal hover:bg-admin-hover flex flex-col items-center justify-center gap-0.5 py-gutter-xs font-label text-label-lg">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+        <span>More</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Cancel Order Confirmation Dialog -->
+  <div id="cancel-dialog-backdrop" hidden class="fixed inset-0 z-50 bg-admin-charcoal/50 flex items-center justify-center p-gutter-md">
+    <div role="dialog" aria-modal="true" aria-labelledby="cancel-dialog-title" class="w-full max-w-md bg-light-surface-container-lowest border border-admin-border-strong rounded-md p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
+      <div class="flex items-start gap-gutter-sm">
+        <span class="w-10 h-10 rounded-md bg-admin-red-container text-admin-red inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">warning</span>
+        </span>
+        <div>
+          <h2 id="cancel-dialog-title" class="font-title text-title-lg text-admin-charcoal">Cancel order <span id="cancel-order-label" class="tabular-nums">#0005</span>?</h2>
+          <p class="font-body text-body-md text-admin-muted mt-gutter-xs">This will remove the order from the kitchen queue and notify the front desk.</p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <button type="button" onclick="closeCancelDialog()" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md border border-admin-border-strong font-title text-title-md text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          Keep order
+        </button>
+        <button type="button" onclick="confirmCancelOrder()" class="min-h-[48px] px-gutter-lg py-gutter-sm rounded-md border border-admin-red-border bg-light-surface-container-lowest text-admin-red font-title text-title-md hover:bg-admin-red-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2">
+          Cancel order
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Change PIN Modal -->
+  <div id="change-pin-modal" hidden onclick="if(event.target===this) closePinModal()" class="fixed inset-0 z-50 bg-admin-charcoal/50 flex items-center justify-center p-gutter-md">
+    <div role="dialog" aria-modal="true" aria-labelledby="change-pin-title" class="w-full max-w-md bg-light-surface-container-lowest border border-admin-border-strong rounded-md p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
+      <div class="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-admin-border">
+        <h2 id="change-pin-title" class="font-title text-title-lg text-admin-charcoal">Change PIN</h2>
+        <button type="button" aria-label="Close dialog" onclick="closePinModal()" class="min-w-[48px] min-h-[48px] rounded-md inline-flex items-center justify-center text-admin-muted hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <form id="change-pin-form" novalidate onsubmit="savePinChange(event)" class="flex flex-col gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <label for="current-pin-input" class="font-label text-label-lg text-admin-charcoal">Current PIN</label>
+          <input id="current-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="4 to 6 digits" class="min-h-[48px] w-full px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal tabular-nums focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <p id="current-pin-error" hidden class="font-body text-body-md text-admin-red">Enter your current 4 to 6 digit PIN.</p>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <label for="new-pin-input" class="font-label text-label-lg text-admin-charcoal">New PIN</label>
+          <input id="new-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="4 to 6 digits" class="min-h-[48px] w-full px-gutter-sm rounded-md bg-admin-cream border border-admin-border-strong font-body text-body-lg text-admin-charcoal tabular-nums focus:border-admin-maroon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">
+          <p id="new-pin-error" hidden class="font-body text-body-md text-admin-red">Enter a new 4 to 6 digit numeric PIN.</p>
+        </div>
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+          <button type="button" onclick="closePinModal()" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md border border-admin-border-strong font-title text-title-md text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Cancel</button>
+          <button type="submit" class="min-h-[48px] px-gutter-lg py-gutter-sm rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md hover:bg-admin-maroon-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Save PIN</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Log Out Confirmation Modal -->
+  <div id="logout-confirm-modal" hidden onclick="if(event.target===this) closeLogoutModal()" class="fixed inset-0 z-50 bg-admin-charcoal/50 flex items-center justify-center p-gutter-md">
+    <div role="dialog" aria-modal="true" aria-labelledby="logout-confirm-title" class="w-full max-w-md bg-light-surface-container-lowest border border-admin-border-strong rounded-md p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
+      <div class="flex items-start gap-gutter-sm">
+        <span class="w-10 h-10 rounded-md bg-admin-red-container text-admin-red inline-flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">logout</span>
+        </span>
+        <div>
+          <h2 id="logout-confirm-title" class="font-title text-title-lg text-admin-charcoal">Log out of Urban Tandoor?</h2>
+          <p class="font-body text-body-md text-admin-muted mt-gutter-xs">You will need your staff PIN to sign back in on this device.</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <button type="button" onclick="closeLogoutModal()" class="min-h-[48px] px-gutter-md py-gutter-sm rounded-md border border-admin-border-strong font-title text-title-md text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Stay signed in</button>
+        <button type="button" onclick="confirmLogout()" class="min-h-[48px] px-gutter-lg py-gutter-sm rounded-md border border-admin-red-border bg-light-surface-container-lowest text-admin-red font-title text-title-md hover:bg-admin-red-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Log out</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var cookingOrders = [
+      {
+        id: '#0005',
+        area: 'Gulshan Delivery',
+        elapsedMin: 32,
+        estimateMin: 20,
+        payment: 'Cash on delivery',
+        items: [
+          { qty: 2, name: 'Mutton Karahi' },
+          { qty: 4, name: 'Garlic Naan' },
+          { qty: 2, name: 'Mint Margarita' }
+        ]
+      },
+      {
+        id: '#0007',
+        area: 'Table 4',
+        elapsedMin: 25,
+        estimateMin: 20,
+        payment: 'Card paid',
+        items: [
+          { qty: 2, name: 'Chicken Biryani' },
+          { qty: 1, name: 'Seekh Kabab' },
+          { qty: 2, name: 'Gulab Jamun' }
+        ]
+      },
+      {
+        id: '#0009',
+        area: 'PECHS Block 2',
+        elapsedMin: 18,
+        estimateMin: 20,
+        payment: 'Online paid',
+        items: [
+          { qty: 1, name: 'Beef Nihari' },
+          { qty: 2, name: 'Garlic Naan' },
+          { qty: 1, name: 'Malai Boti' }
+        ]
+      },
+      {
+        id: '#0010',
+        area: 'Table 9',
+        elapsedMin: 16,
+        estimateMin: 20,
+        payment: 'Unpaid · Cash',
+        items: [
+          { qty: 1, name: 'Mutton Karahi' },
+          { qty: 2, name: 'Chicken Biryani' },
+          { qty: 2, name: 'Mint Margarita' }
+        ]
+      },
+      {
+        id: '#0011',
+        area: 'Pickup · Counter',
+        elapsedMin: 9,
+        estimateMin: 20,
+        payment: 'Online paid',
+        items: [
+          { qty: 2, name: 'Seekh Kabab' },
+          { qty: 2, name: 'Malai Boti' },
+          { qty: 2, name: 'Garlic Naan' }
+        ]
+      },
+      {
+        id: '#0012',
+        area: 'Table 2',
+        elapsedMin: 4,
+        estimateMin: 15,
+        payment: 'Card paid',
+        items: [
+          { qty: 1, name: 'Beef Nihari' },
+          { qty: 2, name: 'Gulab Jamun' }
+        ]
+      }
+    ];
+
+    var readyOrders = [
+      {
+        id: '#0003',
+        area: 'Table 7',
+        elapsedMin: 18,
+        estimateMin: 20,
+        payment: 'Card paid',
+        items: [
+          { qty: 1, name: 'Mutton Karahi' },
+          { qty: 2, name: 'Garlic Naan' },
+          { qty: 1, name: 'Mint Margarita' }
+        ]
+      },
+      {
+        id: '#0004',
+        area: 'PECHS Block 4',
+        elapsedMin: 17,
+        estimateMin: 20,
+        payment: 'Cash on delivery',
+        items: [
+          { qty: 2, name: 'Chicken Biryani' },
+          { qty: 1, name: 'Seekh Kabab' }
+        ]
+      }
+    ];
+
+    var searchTerm = '';
+    var mobileTab = 'cooking';
+    var openMenuOrderId = null;
+    var pendingCancelId = null;
+    var pendingCancelColumn = null;
+
+    function getTimerState(order) {
+      var diff = order.elapsedMin - order.estimateMin;
+      if (diff > 0) {
+        return {
+          key: 'late',
+          cardClass: 'border border-admin-border border-l-4 border-l-admin-red-border',
+          badgeClass: 'bg-admin-red-container text-admin-red',
+          icon: 'warning',
+          label: 'Late by ' + diff + ' min',
+          subTimer: order.elapsedMin + ' of ' + order.estimateMin + ' min'
+        };
+      }
+      if (order.estimateMin - order.elapsedMin <= 4) {
+        return {
+          key: 'nearly',
+          cardClass: 'border border-warning',
+          badgeClass: 'bg-warning-container text-on-warning-container',
+          icon: 'schedule',
+          label: (order.estimateMin - order.elapsedMin) + ' min left',
+          subTimer: order.elapsedMin + ' of ' + order.estimateMin + ' min'
+        };
+      }
+      return {
+        key: 'ontime',
+        cardClass: 'border border-admin-border',
+        badgeClass: 'bg-success-container text-on-success-container',
+        icon: 'check_circle',
+        label: 'On time',
+        subTimer: order.elapsedMin + ' of ' + order.estimateMin + ' min'
+      };
+    }
+
+    function renderStillToMake() {
+      var counts = {};
+      var orderList = [];
+      var totalItems = 0;
+
+      cookingOrders.forEach(function (o) {
+        o.items.forEach(function (it) {
+          if (!counts[it.name]) {
+            counts[it.name] = 0;
+            orderList.push(it.name);
+          }
+          counts[it.name] += it.qty;
+          totalItems += it.qty;
+        });
+      });
+
+      var container = document.getElementById('still-to-make-pills');
+      var totalEl = document.getElementById('still-to-make-total');
+      totalEl.textContent = totalItems + ' items across ' + cookingOrders.length + ' cooking orders';
+
+      if (orderList.length === 0) {
+        container.innerHTML = '<span class="font-body text-body-md text-admin-muted">No dishes currently cooking.</span>';
+        return;
+      }
+
+      container.innerHTML = orderList.map(function (name) {
+        return '<span class="px-gutter-sm py-gutter-xs rounded-md bg-admin-cream border border-admin-border inline-flex items-center gap-gutter-xs font-body text-body-md text-admin-charcoal">'
+          + '<strong class="font-title text-title-md text-admin-maroon tabular-nums">' + counts[name] + 'x</strong>'
+          + '<span>' + name + '</span>'
+          + '</span>';
+      }).join('');
+    }
+
+    function renderCard(o, column) {
+      var timer = getTimerState(o);
+      var isReady = column === 'ready';
+      var cardBorder = isReady ? 'border border-success' : timer.cardClass;
+      var badgeHtml = isReady
+        ? '<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md bg-success-container text-on-success-container font-label text-label-lg"><span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span><span>Ready</span></span>'
+        : '<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md ' + timer.badgeClass + ' font-label text-label-lg tabular-nums"><span class="material-symbols-outlined text-title-md" aria-hidden="true">' + timer.icon + '</span><span>' + timer.label + '</span></span>';
+
+      var itemsHtml = o.items.map(function (it) {
+        return '<li class="py-gutter-xs border-b border-admin-border/60 last:border-b-0 font-body text-body-lg text-admin-charcoal">'
+          + '<strong class="font-title tabular-nums">' + it.qty + 'x</strong> ' + it.name
+          + '</li>';
+      }).join('');
+
+      var menuOpen = openMenuOrderId === o.id;
+      var primaryBtn = isReady
+        ? '<button type="button" onclick="markServed(\'' + o.id + '\')" class="w-full min-h-[48px] px-gutter-md py-gutter-sm rounded-md border border-admin-border-strong font-title text-title-md text-admin-charcoal hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">Mark served</button>'
+        : '<button type="button" onclick="markOrderReady(\'' + o.id + '\')" class="w-full min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md inline-flex items-center justify-center gap-gutter-sm hover:bg-admin-maroon-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">check</span><span>Mark ready</span></button>';
+
+      return '<article class="relative bg-light-surface-container-lowest ' + cardBorder + ' rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">'
+        + '<div class="flex flex-col gap-gutter-sm">'
+          + '<div class="flex items-start justify-between gap-gutter-sm">'
+            + '<div>'
+              + '<span class="font-title text-headline-md text-admin-charcoal tabular-nums">' + o.id + '</span>'
+              + '<p class="font-body text-body-md text-admin-muted">' + o.area + '</p>'
+            + '</div>'
+            + '<div class="relative flex items-center gap-gutter-xs">'
+              + '<button type="button" aria-label="More actions for ' + o.id + '" aria-expanded="' + menuOpen + '" onclick="event.stopPropagation(); toggleCardMenu(\'' + o.id + '\')" class="min-w-[48px] min-h-[48px] rounded-md inline-flex items-center justify-center text-admin-muted hover:bg-admin-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon">'
+                + '<span class="material-symbols-outlined text-title-lg" aria-hidden="true">more_vert</span>'
+              + '</button>'
+              + (menuOpen ? '<div class="card-overflow-menu absolute right-0 top-12 w-48 rounded-md bg-light-surface-container-lowest border border-admin-border-strong p-gutter-xs shadow-lg z-30 flex flex-col">'
+                + '<button type="button" onclick="printAgain(\'' + o.id + '\')" class="min-h-[48px] px-gutter-sm rounded-md text-left flex items-center gap-gutter-sm font-body text-body-lg text-admin-charcoal hover:bg-admin-hover"><span class="material-symbols-outlined text-title-lg text-admin-muted" aria-hidden="true">print</span><span>Print again</span></button>'
+                + '<button type="button" onclick="openCancelDialog(\'' + o.id + '\', \'' + column + '\')" class="min-h-[48px] px-gutter-sm rounded-md text-left flex items-center gap-gutter-sm font-title text-title-md text-admin-red hover:bg-admin-red-container"><span class="material-symbols-outlined text-title-lg" aria-hidden="true">cancel</span><span>Cancel order</span></button>'
+              + '</div>' : '')
+            + '</div>'
+          + '</div>'
+          + '<div class="flex flex-wrap items-center justify-between gap-gutter-xs">'
+            + badgeHtml
+            + '<span class="font-body text-body-md text-admin-muted tabular-nums">' + timer.subTimer + '</span>'
+          + '</div>'
+          + '<ul class="flex flex-col mt-gutter-xs">' + itemsHtml + '</ul>'
+        + '</div>'
+        + '<div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-admin-border">'
+          + '<div class="flex items-center justify-between gap-gutter-sm font-body text-body-md text-admin-muted">'
+            + '<span>Payment</span>'
+            + '<span class="font-label text-label-lg text-admin-charcoal">' + o.payment + '</span>'
+          + '</div>'
+          + primaryBtn
+        + '</div>'
+      + '</article>';
+    }
+
+    function matchesSearch(o) {
+      if (!searchTerm) return true;
+      var q = searchTerm.toLowerCase();
+      return o.id.toLowerCase().indexOf(q) !== -1
+        || o.area.toLowerCase().indexOf(q) !== -1
+        || o.items.some(function (it) { return it.name.toLowerCase().indexOf(q) !== -1; });
+    }
+
+    function renderKitchen() {
+      var sortedCooking = cookingOrders.slice().sort(function (a, b) {
+        return (b.elapsedMin - b.estimateMin) - (a.elapsedMin - a.estimateMin);
+      });
+
+      var filteredCooking = sortedCooking.filter(matchesSearch);
+      var filteredReady = readyOrders.filter(matchesSearch);
+
+      var lateCount = cookingOrders.filter(function (o) { return o.elapsedMin > o.estimateMin; }).length;
+      document.getElementById('kitchen-subtitle').textContent = cookingOrders.length + ' cooking (' + lateCount + ' late) · ' + readyOrders.length + ' ready, sorted by lateness';
+      document.getElementById('cooking-count-badge').textContent = String(cookingOrders.length);
+      document.getElementById('ready-count-badge').textContent = String(readyOrders.length);
+      document.getElementById('tab-cooking-count').textContent = String(cookingOrders.length);
+      document.getElementById('tab-ready-count').textContent = String(readyOrders.length);
+
+      var sidebarLink = document.getElementById('sidebar-kitchen-link');
+      if (sidebarLink) sidebarLink.textContent = 'Kitchen (' + lateCount + ' late)';
+
+      renderStillToMake();
+
+      var cookingGrid = document.getElementById('cooking-grid');
+      cookingGrid.innerHTML = filteredCooking.length
+        ? filteredCooking.map(function (o) { return renderCard(o, 'cooking'); }).join('')
+        : '<div class="col-span-full bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-lg text-center font-body text-body-lg text-admin-muted">No cooking orders right now.</div>';
+
+      var readyGrid = document.getElementById('ready-grid');
+      readyGrid.innerHTML = filteredReady.length
+        ? filteredReady.map(function (o) { return renderCard(o, 'ready'); }).join('')
+        : '<div class="col-span-full bg-light-surface-container-lowest border border-admin-border rounded-md p-gutter-lg text-center font-body text-body-lg text-admin-muted">No ready orders waiting.</div>';
+
+      applyMobileTabVisibility();
+    }
+
+    function applyMobileTabVisibility() {
+      var colCooking = document.getElementById('col-cooking');
+      var colReady = document.getElementById('col-ready');
+      if (window.innerWidth < 768) {
+        colCooking.hidden = mobileTab !== 'cooking';
+        colReady.hidden = mobileTab !== 'ready';
+      } else {
+        colCooking.hidden = false;
+        colReady.hidden = false;
+      }
+    }
+
+    function switchMobileTab(tab) {
+      mobileTab = tab;
+      var btnCooking = document.getElementById('tab-cooking');
+      var btnReady = document.getElementById('tab-ready');
+      if (tab === 'cooking') {
+        btnCooking.setAttribute('aria-selected', 'true');
+        btnCooking.className = 'min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md inline-flex items-center justify-center gap-gutter-sm';
+        btnReady.setAttribute('aria-selected', 'false');
+        btnReady.className = 'min-h-[48px] px-gutter-md rounded-md text-admin-charcoal hover:bg-admin-hover font-title text-title-md inline-flex items-center justify-center gap-gutter-sm';
+      } else {
+        btnReady.setAttribute('aria-selected', 'true');
+        btnReady.className = 'min-h-[48px] px-gutter-md rounded-md bg-admin-maroon text-light-on-primary font-title text-title-md inline-flex items-center justify-center gap-gutter-sm';
+        btnCooking.setAttribute('aria-selected', 'false');
+        btnCooking.className = 'min-h-[48px] px-gutter-md rounded-md text-admin-charcoal hover:bg-admin-hover font-title text-title-md inline-flex items-center justify-center gap-gutter-sm';
+      }
+      applyMobileTabVisibility();
+    }
+
+    function markOrderReady(orderId) {
+      var idx = cookingOrders.findIndex(function (o) { return o.id === orderId; });
+      if (idx === -1) return;
+      var order = cookingOrders.splice(idx, 1)[0];
+      readyOrders.unshift(order);
+      openMenuOrderId = null;
+      renderKitchen();
+      announceAction('Marked ' + orderId + ' ready for pickup');
+    }
+
+    function markServed(orderId) {
+      readyOrders = readyOrders.filter(function (o) { return o.id !== orderId; });
+      openMenuOrderId = null;
+      renderKitchen();
+      announceAction('Completed handoff for ' + orderId);
+    }
+
+    function toggleCardMenu(orderId) {
+      openMenuOrderId = openMenuOrderId === orderId ? null : orderId;
+      renderKitchen();
+    }
+
+    function printAgain(orderId) {
+      var station = document.getElementById('printer-station').value;
+      openMenuOrderId = null;
+      renderKitchen();
+      announceAction('Sent ' + orderId + ' ticket to ' + station);
+    }
+
+    function openCancelDialog(orderId, column) {
+      pendingCancelId = orderId;
+      pendingCancelColumn = column;
+      openMenuOrderId = null;
+      renderKitchen();
+      document.getElementById('cancel-order-label').textContent = orderId;
+      document.getElementById('cancel-dialog-backdrop').hidden = false;
+    }
+
+    function closeCancelDialog() {
+      pendingCancelId = null;
+      pendingCancelColumn = null;
+      document.getElementById('cancel-dialog-backdrop').hidden = true;
+    }
+
+    function confirmCancelOrder() {
+      if (!pendingCancelId) return;
+      var id = pendingCancelId;
+      if (pendingCancelColumn === 'ready') {
+        readyOrders = readyOrders.filter(function (o) { return o.id !== id; });
+      } else {
+        cookingOrders = cookingOrders.filter(function (o) { return o.id !== id; });
+      }
+      closeCancelDialog();
+      renderKitchen();
+      announceAction('Cancelled order ' + id);
+    }
+
+    function togglePrinterPopover() {
+      var btn = document.getElementById('printer-settings-btn');
+      var panel = document.getElementById('printer-settings-panel');
+      var isOpen = !panel.hidden;
+      panel.hidden = isOpen;
+      btn.setAttribute('aria-expanded', String(!isOpen));
+    }
+
+    function filterKitchen(val) {
+      searchTerm = val.trim();
+      renderKitchen();
+    }
+
+    function toggleNavGroup(btn) {
+      var expanded = btn.getAttribute('aria-expanded') === 'true';
+      var nextState = !expanded;
+      btn.setAttribute('aria-expanded', String(nextState));
+      var panel = btn.nextElementSibling;
+      var chevron = btn.querySelector('.nav-chevron');
+      if (panel) panel.hidden = !nextState;
+      if (chevron) chevron.style.transform = nextState ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
+    function toggleProfileMenu() {
+      var btn = document.getElementById('profile-menu-btn');
+      var panel = document.getElementById('profile-menu-panel');
+      var isOpen = !panel.hidden;
+      panel.hidden = isOpen;
+      btn.setAttribute('aria-expanded', String(!isOpen));
+    }
+
+    function toggleMobileProfileMenu() {
+      var btn = document.getElementById('mobile-profile-menu-btn');
+      var panel = document.getElementById('mobile-profile-menu-panel');
+      var isOpen = !panel.hidden;
+      panel.hidden = isOpen;
+      btn.setAttribute('aria-expanded', String(!isOpen));
+    }
+
+    function toggleSwitch(btn) {
+      var checked = btn.getAttribute('aria-checked') === 'true';
+      var next = !checked;
+      btn.setAttribute('aria-checked', String(next));
+      var track = btn.querySelector('.switch-track') || btn;
+      if (next) {
+        track.classList.remove('bg-admin-border-strong', 'justify-start');
+        track.classList.add('bg-admin-maroon', 'justify-end');
+      } else {
+        track.classList.remove('bg-admin-maroon', 'justify-end');
+        track.classList.add('bg-admin-border-strong', 'justify-start');
+      }
+    }
+
+    function openPinModal() {
+      var pPanel = document.getElementById('profile-menu-panel');
+      if (pPanel) pPanel.hidden = true;
+      var mpPanel = document.getElementById('mobile-profile-menu-panel');
+      if (mpPanel) mpPanel.hidden = true;
+      document.getElementById('current-pin-error').hidden = true;
+      document.getElementById('new-pin-error').hidden = true;
+      document.getElementById('change-pin-form').reset();
+      document.getElementById('change-pin-modal').hidden = false;
+    }
+
+    function closePinModal() {
+      document.getElementById('change-pin-modal').hidden = true;
+    }
+
+    function savePinChange(e) {
+      e.preventDefault();
+      var cur = document.getElementById('current-pin-input').value.trim();
+      var nw = document.getElementById('new-pin-input').value.trim();
+      var curErr = document.getElementById('current-pin-error');
+      var newErr = document.getElementById('new-pin-error');
+      var valid = true;
+      if (!/^\d{4,6}$/.test(cur)) { curErr.hidden = false; valid = false; } else { curErr.hidden = true; }
+      if (!/^\d{4,6}$/.test(nw)) { newErr.hidden = false; valid = false; } else { newErr.hidden = true; }
+      if (!valid) return;
+      closePinModal();
+      announceAction('Updated staff PIN');
+    }
+
+    function openLogoutModal() {
+      var pPanel = document.getElementById('profile-menu-panel');
+      if (pPanel) pPanel.hidden = true;
+      var mpPanel = document.getElementById('mobile-profile-menu-panel');
+      if (mpPanel) mpPanel.hidden = true;
+      document.getElementById('logout-confirm-modal').hidden = false;
+    }
+
+    function closeLogoutModal() {
+      document.getElementById('logout-confirm-modal').hidden = true;
+    }
+
+    function confirmLogout() {
+      closeLogoutModal();
+      announceAction('Signed out of Urban Tandoor');
+    }
+
+    function setScreenState(state) {
+      ['normal', 'loading', 'empty', 'error', 'offline'].forEach(function (s) {
+        var el = document.getElementById('state-' + s);
+        if (el) el.hidden = s !== state;
+      });
+    }
+
+    function toggleOrdersStatus(btn) {
+      var label = btn.querySelector('span:last-child');
+      var icon = btn.querySelector('.material-symbols-outlined');
+      if (label.textContent.trim() === 'Taking orders') {
+        label.textContent = 'Orders paused';
+        icon.textContent = 'pause_circle';
+        btn.className = 'min-h-[48px] px-gutter-sm xl:px-gutter-md py-gutter-xs xl:py-gutter-sm rounded-md bg-warning-container text-on-warning-container inline-flex items-center gap-gutter-xs xl:gap-gutter-sm font-title text-title-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2';
+      } else {
+        label.textContent = 'Taking orders';
+        icon.textContent = 'check_circle';
+        btn.className = 'min-h-[48px] px-gutter-sm xl:px-gutter-md py-gutter-xs xl:py-gutter-sm rounded-md bg-success-container text-on-success-container inline-flex items-center gap-gutter-xs xl:gap-gutter-sm font-title text-title-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-admin-maroon focus-visible:ring-offset-2';
+      }
+    }
+
+    function switchBranch(branch) {
+      announceAction('Switched active branch to ' + branch);
+    }
+
+    function announceAction(message) {
+      var banner = document.getElementById('action-banner');
+      var text = document.getElementById('action-banner-text');
+      text.textContent = message;
+      banner.hidden = false;
+    }
+
+    document.addEventListener('click', function (e) {
+      var pBtn = document.getElementById('profile-menu-btn');
+      var pPanel = document.getElementById('profile-menu-panel');
+      if (pPanel && pBtn && !pPanel.hidden && !pBtn.contains(e.target) && !pPanel.contains(e.target)) {
+        pPanel.hidden = true;
+        pBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      var mpBtn = document.getElementById('mobile-profile-menu-btn');
+      var mpPanel = document.getElementById('mobile-profile-menu-panel');
+      if (mpPanel && mpBtn && !mpPanel.hidden && !mpBtn.contains(e.target) && !mpPanel.contains(e.target)) {
+        mpPanel.hidden = true;
+        mpBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      var prBtn = document.getElementById('printer-settings-btn');
+      var prPanel = document.getElementById('printer-settings-panel');
+      if (prPanel && prBtn && !prPanel.hidden && !prBtn.contains(e.target) && !prPanel.contains(e.target)) {
+        prPanel.hidden = true;
+        prBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      if (openMenuOrderId && !e.target.closest('.card-overflow-menu')) {
+        openMenuOrderId = null;
+        renderKitchen();
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closeCancelDialog();
+        closePinModal();
+        closeLogoutModal();
+        var pPanel = document.getElementById('profile-menu-panel');
+        var pBtn = document.getElementById('profile-menu-btn');
+        if (pPanel && !pPanel.hidden) { pPanel.hidden = true; if (pBtn) pBtn.setAttribute('aria-expanded', 'false'); }
+        var mpPanel = document.getElementById('mobile-profile-menu-panel');
+        var mpBtn = document.getElementById('mobile-profile-menu-btn');
+        if (mpPanel && !mpPanel.hidden) { mpPanel.hidden = true; if (mpBtn) mpBtn.setAttribute('aria-expanded', 'false'); }
+        var prPanel = document.getElementById('printer-settings-panel');
+        var prBtn = document.getElementById('printer-settings-btn');
+        if (prPanel && !prPanel.hidden) { prPanel.hidden = true; if (prBtn) prBtn.setAttribute('aria-expanded', 'false'); }
+      }
+      if (e.altKey && e.key === '1') setScreenState('loading');
+      if (e.altKey && e.key === '2') setScreenState('empty');
+      if (e.altKey && e.key === '3') setScreenState('error');
+      if (e.altKey && e.key === '4') setScreenState('offline');
+      if (e.altKey && e.key === '0') setScreenState('normal');
+    });
+
+    window.addEventListener('resize', applyMobileTabVisibility);
+    renderKitchen();
+  </script>
+
+
+</body></html>
