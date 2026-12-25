@@ -28,6 +28,7 @@ from .routers.customers import router as customers_router
 from .routers.whatsapp import router as whatsapp_router
 from .routers.riders import router as riders_router
 from .routers.site import router as site_router
+from .routers.dash import router as dash_router
 
 log = logging.getLogger("api")
 
@@ -53,6 +54,8 @@ CRUD API for the **Urban Tandoor** restaurant data stored in MongoDB.
 * `/chat` and `/customer` are the public API of the customer app (React): chat, cart buttons, checkout, live order
   tracking, the menu with pictures, and customer accounts (phone + PIN). `/customers` lets staff reset a customer's PIN.
   See docs/APP_API.md.
+* `/dash` is what the staff dashboard (React, `staff/`) uses: one address per screen and per button. See
+  docs/STAFF_DASHBOARD.md.
 """
 
 
@@ -119,6 +122,7 @@ app.include_router(customers_router)
 app.include_router(whatsapp_router)
 app.include_router(riders_router)
 app.include_router(site_router)
+app.include_router(dash_router)
 
 # The customer app runs on another address (Vite: http://localhost:5173, later Vercel), so browsers need CORS permission.
 # Only the addresses in APP_CORS_ORIGINS are allowed. No cookies are used: logins travel in the Authorization header.
