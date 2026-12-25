@@ -1,0 +1,203 @@
+// The building blocks of every screen (docs/STAFF_DASHBOARD.md): buttons, cards, small labels, forms, tables, windows.
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { Row } from "./api";
+import { Icon, type IconName } from "./icons";
+import { Messages, useMay, useShared } from "./state";
+
+export type Tone = "plain" | "ok" | "warn" | "bad" | "info";
+
+export function Button({ children, icon, kind = "plain", busy, wide, ...rest }: {
+  children?: ReactNode; icon?: IconName; kind?: "main" | "plain" | "danger" | "quiet"; busy?: boolean; wide?: boolean;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" {...rest} disabled={rest.disabled || busy} aria-busy={busy || undefined}
+      className={`btn ${kind}${wide ? " wide" : ""}${children ? "" : " square"} ${rest.className ?? ""}`}>
+      {icon && <Icon name={icon} />}{children && <span>{children}</span>}
+    </button>
+  );
+}
+
+export const Pill = ({ tone = "plain", icon, children }: { tone?: Tone; icon?: IconName; children: ReactNode }) =>
+  <span className={`pill ${tone}`}>{icon && <Icon name={icon} size={16} />}{children}</span>;
+
+export const Card = ({ children, tone, className = "", ...rest }: { children: ReactNode; tone?: Tone } & React.HTMLAttributes<HTMLDivElement>) =>
+  <div {...rest} className={`card ${tone ? `edge-${tone}` : ""} ${className}`}>{children}</div>;
+
+export function Page({ title, sub, actions, children }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <header className="page-head">
+        <div><h1>{title}</h1>{sub && <p className="muted">{sub}</p>}</div>
+        {actions && <div className="actions">{actions}</div>}
+      </header>
+      {children}
+    </>
+  );
+}
+
+export function Stat({ label, value, note, tone, icon, onClick }: {
+  label: string; value: ReactNode; note?: ReactNode; tone?: Tone; icon?: IconName; onClick?: () => void;
+}) {
+  const inside = (
+    <>
+      <span className="stat-top">{tone && tone !== "plain" ? <Pill tone={tone} icon={icon}>{label}</Pill> : <span className="muted">{icon && <Icon name={icon} size={18} />}{label}</span>}
+        {onClick && <Icon name="arrow" size={18} />}</span>
+      <strong className={`stat-n ${tone ?? ""}`}>{value}</strong>
+      {note && <span className="muted small">{note}</span>}
+    </>
+  );
+  return onClick ? <button type="button" className="card stat link" onClick={onClick}>{inside}</button> : <div className="card stat">{inside}</div>;
+}
+
+export function Tabs<T extends string>({ value, onChange, options, label }: {
+  value: T; onChange: (v: T) => void; options: [T, string, number?][]; label: string;
+}) {
+  return (
+    <div className="tabs" role="group" aria-label={label}>
+      {options.map(([v, text, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{text}{n !== undefined && <b>{n}</b>}</button>)}
+    </div>
+  );
+}
+
+// ---- forms
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return <label className="field"><span>{label}</span>{children}{hint && <small className="muted">{hint}</small>}</label>;
+}
+type InputProps = { label: string; hint?: ReactNode; value: string | number; onChange: (v: string) => void } &
+  Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "value">;
+export const Text = ({ label, hint, value, onChange, ...rest }: InputProps) =>
+  <Field label={label} hint={hint}><input type="text" autoComplete="off" {...rest} value={value} onChange={(e) => onChange(e.target.value)} /></Field>;
+export const Num = (p: InputProps) => <Text type="number" inputMode="decimal" min={0} step="any" onWheel={(e) => e.currentTarget.blur()} {...p} />;
+export function Select({ label, value, onChange, options, hint, ...rest }: {
+  label: string; value: string; onChange: (v: string) => void; options: ([string, string] | string)[]; hint?: ReactNode;
+} & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "onChange" | "value">) {
+  return (
+    <Field label={label} hint={hint}>
+      <select {...rest} value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return <option key={v} value={v}>{t}</option>; })}
+      </select>
+    </Field>
+  );
+}
+export const Area = ({ label, hint, value, onChange, ...rest }: { label: string; hint?: ReactNode; value: string; onChange: (v: string) => void } &
+  Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value">) =>
+  <Field label={label} hint={hint}><textarea rows={3} {...rest} value={value} onChange={(e) => onChange(e.target.value)} /></Field>;
+
+export function Toggle({ label, on, onChange, disabled, hint }: { label: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean; hint?: ReactNode }) {
+  return (
+    <label className="toggle">
+      <span><b>{label}</b>{hint && <small className="muted">{hint}</small>}</span>
+      <input type="checkbox" role="switch" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+export const Check = ({ label, on, onChange }: { label: ReactNode; on: boolean; onChange: (v: boolean) => void }) =>
+  <label className="tick"><input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /><span>{label}</span></label>;
+export function Many({ label, value, onChange, options }: { label: string; value: string[]; onChange: (v: string[]) => void; options: [string, string][] }) {
+  return (
+    <fieldset className="many"><legend>{label}</legend>
+      {options.map(([v, t]) => <Check key={v} label={t} on={value.includes(v)} onChange={(on) => onChange(on ? [...value, v] : value.filter((x) => x !== v))} />)}
+    </fieldset>
+  );
+}
+
+/** Small form state: const [f, set] = useForm({ name: "" });  set("name")(value) */
+export function useForm<T extends Row>(start: T) {
+  const [f, setAll] = useState<T>(start);
+  const set = <K extends keyof T>(key: K) => (value: T[K]) => setAll((x) => ({ ...x, [key]: value }));
+  return [f, set, setAll] as const;
+}
+
+/** "A manager must approve": nothing to type for somebody who may approve, else the manager's username and PIN. */
+export function Approval({ permission, f, set }: { permission: string; f: Row; set: (key: any) => (v: any) => void }) {
+  const may = useMay(), { me } = useShared();
+  if (may(permission)) return <p className="muted small"><Icon name="circle" size={16} /> Approved by you ({me.user.name}).</p>;
+  return (
+    <div className="approval"><p className="small"><Icon name="lock" size={16} /> A manager must approve. Ask them to type their own username and PIN.</p>
+      <div className="row two"><Text label="Manager username" value={f.manager ?? ""} onChange={set("manager")} autoCapitalize="none" />
+        <Text label="Manager PIN" type="password" autoComplete="new-password" value={f.manager_pin ?? ""} onChange={set("manager_pin")} /></div>
+    </div>
+  );
+}
+
+// ---- messages and states
+export const Note = ({ tone = "info", children, icon }: { tone?: Tone; children: ReactNode; icon?: IconName }) =>
+  <div className={`note ${tone}`}><Icon name={icon ?? (tone === "ok" ? "circle" : tone === "bad" ? "late" : tone === "warn" ? "warn" : "info")} /><div>{children}</div></div>;
+export const Empty = ({ title, children, icon = "circle" }: { title: string; children?: ReactNode; icon?: IconName }) =>
+  <div className="card empty"><span><Icon name={icon} size={28} /></span><h2>{title}</h2>{children && <p className="muted">{children}</p>}</div>;
+
+/** Shows grey boxes while loading, the problem if there is one, and then the screen. */
+export function Loaded<T>({ of, children }: { of: { data: T | null; error: string | null; reload: () => void }; children: (data: T) => ReactNode }) {
+  if (!of.data) return of.error
+    ? <Empty title="This could not be loaded" icon="warn">{of.error}<br /><Button onClick={of.reload}>Try again</Button></Empty>
+    : <div className="grid three" aria-busy="true" aria-label="Loading">{[1, 2, 3].map((i) => <div key={i} className="card ghost" />)}</div>;
+  return <>{of.error && <Note tone="warn">{of.error} You see the last numbers.</Note>}{children(of.data)}</>;
+}
+
+export interface Column { key: string; label: string; right?: boolean; show?: (row: Row) => ReactNode; main?: boolean }
+/** A table on wide screens; on a phone every row becomes a small card (the `main` column is its title). */
+export function Table({ columns, rows, empty = "Nothing here.", onRow }: { columns: Column[]; rows: Row[]; empty?: string; onRow?: (r: Row) => void }) {
+  if (!rows.length) return <p className="card muted">{empty}</p>;
+  return (
+    <div className="card table"><table>
+      <thead><tr>{columns.map((c) => <th key={c.key} className={c.right ? "right" : ""}>{c.label}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => (
+        <tr key={r.id ?? r.no ?? i} className={onRow ? "link" : ""} onClick={onRow && (() => onRow(r))}>
+          {columns.map((c, j) => <td key={c.key} data-label={c.label} className={`${c.right ? "right" : ""}${c.main || (j === 0 && !columns.some((x) => x.main)) ? " main" : ""}`}>
+            {c.show ? c.show(r) : r[c.key] ?? "–"}</td>)}
+        </tr>))}</tbody>
+    </table></div>
+  );
+}
+
+/** A window on top of the page. Escape and the cross close it; the browser keeps the keyboard inside. */
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null), id = useId(), messages = useContext(Messages);
+  const before = useRef(messages[messages.length - 1]?.id ?? 0);
+  const problem = [...messages].reverse().find((m) => m.tone === "bad" && m.id > before.current);   // the page's messages are behind this window
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
+  return (
+    <dialog ref={ref} className={wide ? "wide" : ""} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onMouseDown={(e) => e.target === ref.current && onClose()}>
+      <div className="dialog-body"><header><h2 id={id}>{title}</h2><Button icon="close" kind="quiet" aria-label="Close" onClick={onClose} /></header>{problem && <div role="alert"><Note tone="bad">{problem.text}</Note></div>}{children}</div>
+    </dialog>
+  );
+}
+
+/** The ⋮ button with a short list of things to do. */
+export function More({ label, items }: { label: string; items: ([string, () => void] | false | undefined)[] }) {
+  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", away);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", away); };
+  }, [open]);
+  const shown = items.filter(Boolean) as [string, () => void][];
+  if (!shown.length) return null;
+  return (
+    <div className="more" ref={box}><Button icon="more" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)} />
+      {open && <div className="more-list">{shown.map(([t, f]) => <button key={t} type="button" onClick={() => { setOpen(false); f(); }}>{t}</button>)}</div>}</div>
+  );
+}
+
+/** Bars with their value on top. One colour; the highest one is darker. */
+export function Bars({ rows, money, label }: { rows: [string, number][]; money?: boolean; label: string }) {
+  const top = Math.max(1, ...rows.map((r) => r[1]));
+  const text = (n: number) => (money && n >= 1000 ? `${Math.round(n / 1000)}k` : n.toLocaleString("en-US"));
+  return (
+    <div className="bars" role="img" aria-label={`${label}: ${rows.map(([k, v]) => `${k} ${v}`).join(", ")}`}>
+      {rows.map(([k, v], i) => <div key={i} title={`${k}: ${v.toLocaleString("en-US")}`}><small>{text(v)}</small>
+        <i className={v === top ? "top" : ""} style={{ height: `${Math.max(v > 0 ? 3 : 0, (v / top) * 100)}%` }} /><span>{k}</span></div>)}
+    </div>
+  );
+}
+export const Search = ({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) =>
+  <div className="search"><Icon name="search" /><input type="search" aria-label={placeholder} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} /></div>;
+
+/** Waits until the person stops typing before the search is sent. */
+export function useSlow<T>(value: T, ms = 350): T {
+  const [slow, set] = useState(value);
+  useEffect(() => { const t = setTimeout(() => set(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return slow;
+}
