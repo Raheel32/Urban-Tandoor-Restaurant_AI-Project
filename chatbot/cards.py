@@ -15,7 +15,7 @@ from app.availability import branch_stock, max_portions, status_for
 
 KINDS = ("menu", "review", "order")
 STATUS_TEXT = {"AVAILABLE": None, "LOW": "Only a few left", "OUT_OF_STOCK": "Sold out", "DISABLED": "Coming soon",
-               "NO_RECIPE": None, "NOT_HERE": "Not at this branch"}
+               "NO_RECIPE": None, "NOT_HERE": "Not at this branch", "PAUSED": "Not available right now"}
 
 
 # ---------------------------------------------------------------- which card does this answer get?
@@ -89,6 +89,8 @@ def menu_sections(catalog, db, branch_id: str | None) -> list:
             status = status_for(offer.get("enabled_for_order"), max_portions(item.get("recipe", []), stock))
         elif str(item.get("catalog_status") or "Active") != "Active":
             status = "DISABLED"
+        elif item.get("branches") and all(b.get("enabled_for_order") == "Paused" for b in item["branches"]):
+            status = "PAUSED"                           # switched off everywhere
         else:
             status = "AVAILABLE"
         if hide_soon and status == "DISABLED":

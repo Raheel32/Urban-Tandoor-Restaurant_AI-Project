@@ -8,6 +8,8 @@ import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Se
 import { TYPE } from "./orders";
 
 const DISCOUNTS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"];
+/** The bill exactly, then the next round amounts a guest is likely to hand over: 3,240 -> 3,500, 4,000, 5,000 */
+const roundUps = (n: number) => [...new Set([500, 1000, 5000].map((s) => Math.ceil(n / s) * s))].filter((x) => x > n);
 const VOIDS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"];
 
 export function Bills({ part }: { part: string }) {
@@ -80,6 +82,7 @@ function Pay({ b }: { b: Row }) {
       <div className="row two"><Num label="Amount towards the bill (PKR)" max={b.balance} value={f.amount} onChange={set("amount")} />
         <Select label="Tip" value={f.tip} onChange={set("tip")} options={[["0", "No tip"], ...me.tips.map((t) => [String(t), `${t}%`] as [string, string]), ["other", "Other amount"]]} /></div>
       {f.tip === "other" && <Num label="Tip (PKR)" value={f.other} onChange={set("other")} />}
+      {cash && all > 0 && <div className="buttons quick" role="group" aria-label="Cash the guest gave">{[all, ...roundUps(all)].map((n) => <Button key={n} aria-pressed={Number(f.received) === n} onClick={() => set("received")(String(n))}>{n === all ? "Exact" : num(n)}</Button>)}</div>}
       {cash ? <div className="row two end"><Num label="Cash received (PKR)" value={f.received} onChange={set("received")} />
         <div className={`total card${change < 0 ? " edge-bad" : ""}`} style={{ flexDirection: "row", padding: "10px 14px" }}><span>{change < 0 ? "Missing" : "Change due"}</span><strong>{pkr(Math.abs(change))}</strong></div></div>
         : <Text label="Card slip or transfer number (optional)" value={f.reference} onChange={set("reference")} />}
@@ -130,7 +133,7 @@ function Void({ b, onClose }: { b: Row; onClose: () => void }) {
 // ---------------------------------------------------------------- Day close
 export function DayClose() {
   const [counted, setCounted] = useState<number | null>(null), screen = useScreen("day", { counted }, 30), { act, busy } = useAct();
-  const [count, setCount] = useState(""), [cash, setCash] = useState<string | null>(null), [move, setMove] = useState(false);
+  const [count, setCount] = useState(""), [notes, setNotes] = useState<Row | null>(null), [cash, setCash] = useState<string | null>(null), [move, setMove] = useState(false);
   const step = (n: number, text: string, on: boolean) => <button key={n} type="button" aria-pressed={on} disabled>{n} {text}</button>;
   return (
     <Loaded of={screen}>{(d) => (
@@ -145,17 +148,29 @@ export function DayClose() {
           {d.with_riders.length > 0 && <Note tone="warn" icon="bike">Cash still with riders, not in the drawer: {d.with_riders.map((r: Row) => `${r.name} ${pkr(r.cash)}`).join(", ")}. Receive it under Riders before you count.</Note>}
           <Card><div className="tabs" aria-label="Steps">{step(1, "Count cash", !d.count)}{step(2, "Check and close", !!d.count)}</div>
             {!d.count ? <div className="narrow stack"><p className="muted">Count all the cash in the drawer, the opening cash too. What the system expects is shown only after your count.</p>
-              <Num label="Cash counted (PKR)" value={count} onChange={setCount} /><Button kind="main" disabled={count === ""} onClick={() => setCounted(Number(count))}>Submit count</Button></div>
-              : <CloseForm key={d.count.counted} c={d.count} back={() => setCounted(null)} />}</Card>
+              <Tabs label="How to count" value={notes ? "notes" : "total"} onChange={(v) => { setNotes(v === "notes" ? {} : null); setCount(""); }} options={[["total", "Type the total"], ["notes", "Count by notes"]]} />
+              {notes ? <Notes list={d.notes} value={notes} onChange={(n, total) => { setNotes(n); setCount(String(total)); }} /> : <Num label="Cash counted (PKR)" value={count} onChange={setCount} />}
+              <Button kind="main" disabled={count === ""} onClick={() => setCounted(Number(count))}>Submit count</Button></div>
+              : <CloseForm key={d.count.counted} c={d.count} notes={notes} back={() => { setCounted(null); setNotes(null); setCount(""); }} />}</Card>
           {d.moves.length > 0 && <><h2>Cash in and out today</h2><Table rows={d.moves} columns={[{ key: "reason", label: "Reason" }, { key: "at", label: "Time", show: (m) => clock(m.at) }, { key: "kind", label: "Kind", show: (m) => (m.kind === "IN" ? "Put in" : "Taken out") }, { key: "by", label: "By" }, { key: "approved_by", label: "Approved by" }, { key: "amount", label: "Amount", right: true, show: (m) => pkr(m.amount) }]} /></>}
         </>}
-        {d.history.length > 0 && <><h2>Past days</h2><Table rows={d.history} columns={[{ key: "date", label: "Date", show: (h) => day(h.date) }, { key: "by", label: "Closed by" }, { key: "net_sales", label: "Net sales", right: true, show: (h) => pkr(h.net_sales) }, { key: "expected", label: "Expected", right: true, show: (h) => pkr(h.expected) }, { key: "counted", label: "Counted", right: true, show: (h) => pkr(h.counted) },
+        {d.history.length > 0 && <><h2>Past days</h2><Table rows={d.history} columns={[{ key: "date", label: "Date", show: (h) => day(h.date) }, { key: "by", label: "Closed by" }, { key: "net_sales", label: "Net sales", right: true, show: (h) => pkr(h.net_sales) }, { key: "expected", label: "Expected", right: true, show: (h) => pkr(h.expected) }, { key: "counted", label: "Counted", right: true, show: (h) => <>{pkr(h.counted)}{h.notes && <small className="muted"><br />{Object.entries(h.notes as Row).sort((a, b) => Number(b[0]) - Number(a[0])).map(([v, n]) => (v === "1" ? `coins ${num(n)}` : `${num(v)} × ${n}`)).join(", ")}</small>}</> },
           { key: "over_short", label: "Difference", show: (h) => <><Pill tone={h.over_short === 0 ? "ok" : "bad"}>{h.over_short === 0 ? "Matches" : `${h.over_short < 0 ? "Short" : "Over"} ${pkr(Math.abs(h.over_short))}`}</Pill>{h.note && <small className="muted"><br />{h.note}</small>}</> }, { key: "to_bank", label: "To bank", right: true, show: (h) => pkr(h.to_bank) }]} /></>}
         {move && <CashMove onClose={() => setMove(false)} />}
       </Page>)}</Loaded>
   );
 }
-function CloseForm({ c, back }: { c: Row; back: () => void }) {
+/** How many of each note; the total adds itself up. Coins are typed as one amount. */
+function Notes({ list, value, onChange }: { list: number[]; value: Row; onChange: (notes: Row, total: number) => void }) {
+  const shown = list.filter((n) => n >= 10 && n !== 75), add = (v: Row) => Object.entries(v).reduce((s, [k, n]) => s + Number(k) * (Number(n) || 0), 0);
+  const set = (k: number, v: string) => { const next = { ...value, [k]: Math.max(0, Math.floor(Number(v)) || 0) || "" }; onChange(next, add(next)); };
+  return (
+    <div className="notes">{shown.map((n) => <label key={n}><b>{num(n)}</b><span className="muted">×</span><input type="number" inputMode="numeric" min={0} step={1} aria-label={`How many ${num(n)} rupee notes`} value={value[n] ?? ""} onChange={(e) => set(n, e.target.value)} onWheel={(e) => e.currentTarget.blur()} /><span className="right">{num(n * (Number(value[n]) || 0))}</span></label>)}
+      <label><b>Coins</b><span /><input type="number" inputMode="numeric" min={0} step={1} aria-label="All coins together, in rupees" value={value[1] ?? ""} onChange={(e) => set(1, e.target.value)} onWheel={(e) => e.currentTarget.blur()} /><span className="right">{num(value[1] || 0)}</span></label>
+      <div className="total big"><b>Counted</b><strong>{pkr(add(value))}</strong></div></div>
+  );
+}
+function CloseForm({ c, notes, back }: { c: Row; notes: Row | null; back: () => void }) {
   const { act, busy } = useAct(), [f, set] = useForm({ float_left: String(c.float_left), note: "" });
   return (
     <div className="stack">
@@ -163,7 +178,7 @@ function CloseForm({ c, back }: { c: Row; back: () => void }) {
       <p className="muted small">Expected = opening cash + cash sales + cash tips − cash refunds + cash in − cash out.</p>
       <div className="narrow stack"><Num label="Cash to leave in the drawer for the next day (PKR)" max={c.counted} value={f.float_left} onChange={set("float_left")} />
         <Text label={c.note_needed ? "Note (required: the drawer does not match)" : "Note (optional)"} value={f.note} onChange={set("note")} />
-        <Button kind="main" icon="lock" busy={!!busy} disabled={c.note_needed && !f.note.trim()} onClick={async () => { if (await act("day.close", { counted: c.counted, float_left: Number(f.float_left), note: f.note })) back(); }}>Close day</Button></div>
+        <Button kind="main" icon="lock" busy={!!busy} disabled={c.note_needed && !f.note.trim()} onClick={async () => { if (await act("day.close", { counted: c.counted, float_left: Number(f.float_left), note: f.note, notes: notes ? Object.fromEntries(Object.entries(notes).filter(([, n]) => Number(n))) : undefined })) back(); }}>Close day</Button><Button icon="back" disabled={!!busy} onClick={back}>Count again</Button></div>
     </div>
   );
 }

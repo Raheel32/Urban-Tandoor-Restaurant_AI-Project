@@ -25,6 +25,7 @@ import inspect
 import json
 import logging
 import re
+import secrets
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -654,6 +655,40 @@ class ManagerAssistant:
                      ref=tools.drafts[0] if len(tools.drafts) == 1 else None)
         return AssistantReply(answer, tools.lookups, r.error, seconds, questions_left(self.db, self.user, self.now_fn),
                               tools.drafts, unchecked, r.tool_log)
+
+
+# ---------------------------------------------------------------- recent questions and "Helpful / Not helpful"
+QUESTIONS = "assistant_questions"
+KEEP_QUESTIONS, KEEP_DAYS = 20, 30
+
+
+def remember(db, user: dict, branch_id, question: str, reply: AssistantReply, now_fn=now_pkt) -> str:
+    """Keep the person's last questions (their own only), so they can read an answer again without using up a question."""
+    now, who = now_fn(), user.get("username") or "-"
+    qid = secrets.token_hex(12)
+    db[QUESTIONS].insert_one({"_id": qid, "username": who, "branch_id": branch_id, "question": clean(question, 2000),
+                              "answer": reply.text[:6000], "looked_at": [str(x.get("title") or "") for x in reply.lookups][:12],
+                              "at": now.isoformat(timespec="microseconds"), "helpful": None})
+    db[QUESTIONS].delete_many({"at": {"$lt": (now - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds")}})
+    old = [q["_id"] for q in db[QUESTIONS].find({"username": who}, {"_id": 1}).sort("at", -1).skip(KEEP_QUESTIONS)]
+    if old:
+        db[QUESTIONS].delete_many({"_id": {"$in": old}})
+    return qid
+
+
+def recent(db, user: dict, branch_id, limit: int = 10) -> list:
+    rows = db[QUESTIONS].find({"username": user.get("username") or "-", "branch_id": branch_id}).sort("at", -1).limit(limit)
+    return [{"id": q["_id"], **{k: q.get(k) for k in ("question", "answer", "looked_at", "at", "helpful")}} for q in rows]
+
+
+def vote(db, user: dict, question_id, helpful: bool, now_fn=now_pkt) -> None:
+    q = db[QUESTIONS].find_one_and_update({"_id": str(question_id or ""), "username": user.get("username") or "-"},
+                                          {"$set": {"helpful": bool(helpful)}})
+    if q is None:
+        raise AssistantError("This question is no longer kept.", 404)
+    if q.get("helpful") is not bool(helpful):
+        activity.log(db, "assistant.helpful" if helpful else "assistant.not_helpful", by=user.get("name"),
+                     branch_id=q.get("branch_id"), now=now_fn(), detail=q["question"][:200])
 
 
 def build_assistant(db, user: dict, *, home_branch=None, llm=None) -> ManagerAssistant:

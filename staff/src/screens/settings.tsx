@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { Row } from "../api";
 import { download } from "../device";
-import { clock, day, pkr, today, when } from "../format";
+import { clock, day, pkr, plural, today, when } from "../format";
 import { useAct, useScreen, useShared } from "../state";
 import { Button, Card, Check, Dialog, Loaded, Many, More, Note, Num, Page, Pill, Search, Select, Table, Tabs, Text, Toggle, useForm } from "../ui";
 
@@ -10,20 +10,53 @@ const Two = <T extends string>({ here, options }: { here: T; options: [T, string
 
 // ---------------------------------------------------------------- Menu
 export function Menu() {
-  const screen = useScreen("menu"), { act, busy } = useAct(), [search, setSearch] = useState("");
+  const screen = useScreen("menu"), { act, busy } = useAct(), [show, setShow] = useState<"sale" | "soon">("sale"), [search, setSearch] = useState(""), [category, setCategory] = useState(""), [id, setId] = useState<string | null>(null), { branch } = useShared();
   return (
-    <Page title="Menu" sub="Dishes that are still being set up, and whether customers see them" actions={<Two here="menu" options={[["menu", "Menu"], ["deals", "Deals"]]} />}>
-      <Loaded of={screen}>{(d) => { const w = search.trim().toLowerCase(), rows = d.soon.filter((r: Row) => !w || `${r.name} ${r.category}`.toLowerCase().includes(w)); return (<>
-        <Card><Toggle label="Show Coming soon dishes to customers" hint="On the website, in the app, on WhatsApp and in the AI chat. They can see these dishes but can't order them. Takes up to 30 seconds." on={d.show_soon} disabled={!!busy} onChange={(on) => act("menu.soon", { on })} /></Card>
-        <div className="row"><h2>Coming soon <Pill tone="warn">{d.soon.length}</Pill></h2><Search value={search} onChange={setSearch} placeholder="Search dish or category" /></div>
-        <Table rows={rows} empty="No dishes are waiting to go on sale." columns={[{ key: "name", label: "Dish" }, { key: "category", label: "Category" }, { key: "price", label: "Price", right: true, show: (r) => (r.price ? pkr(r.price) : "–") }, { key: "status", label: "Status", show: (r) => <Pill tone="warn">{r.status}</Pill> }]} /></>); }}</Loaded>
+    <Page title="Menu" sub={`Prices and dishes on sale at ${branch.name}`} actions={<Two here="menu" options={[["menu", "Menu"], ["deals", "Deals"]]} />}>
+      <Loaded of={screen}>{(d) => {
+        const w = search.trim().toLowerCase(), all = d.dishes.filter((r: Row) => r.draft === (show === "soon")), one = d.dishes.find((r: Row) => r.id === id);
+        const rows = all.filter((r: Row) => (!category || r.category === category) && (!w || `${r.name} ${r.category}`.toLowerCase().includes(w))), n = (draft: boolean) => d.dishes.filter((r: Row) => r.draft === draft).length;
+        return (<>
+          <Tabs label="Which dishes" value={show} onChange={(v) => { setShow(v); setCategory(""); }} options={[["sale", "On the menu", n(false)], ["soon", "Coming soon", n(true)]]} />
+          {show === "soon" && <Card><Toggle label="Show Coming soon dishes to customers" hint="On the website, in the app, on WhatsApp and in the AI chat. They can see these dishes but can't order them. Takes up to 30 seconds." on={d.show_soon} disabled={!!busy} onChange={(on) => act("menu.soon", { on })} /></Card>}
+          <div className="row"><Search value={search} onChange={setSearch} placeholder="Search dish or category" /><select aria-label="Category" style={{ width: "auto", maxWidth: "100%" }} value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{[...new Set(all.map((r: Row) => r.category as string))].map((c) => <option key={c as string}>{c as string}</option>)}</select></div>
+          <Table rows={rows} empty={all.length ? "No dish matches." : "No dishes here."} columns={[{ key: "name", label: "Dish", show: (r) => <>{r.name}{r.sizes.length > 1 && <small className="muted"><br />{plural(r.sizes.filter((s: Row) => s.on).length, "size")} of {r.sizes.length} on sale</small>}</> }, { key: "category", label: "Category" }, { key: "price", label: "Price", right: true, show: (r) => (r.price ? pkr(r.price) : "–") },
+            show === "soon" ? { key: "recipe", label: "Recipe", show: (r) => (r.recipe ? <Pill tone="ok">Ready</Pill> : <Pill tone="warn">Missing</Pill>) } : { key: "on", label: "On sale", show: (r) => <span className="row"><input type="checkbox" role="switch" aria-label={`${r.name} on sale`} checked={r.on} disabled={!!busy} onChange={(e) => act("dish.switch", { id: r.id, on: e.target.checked, without_recipe: true }, r.id)} /><span className={r.on ? "" : "bad-text"}>{r.on ? "On" : "Off"}</span></span> },
+            { key: "do", label: "", right: true, show: (r) => <Button aria-label={`Change ${r.name}`} onClick={() => setId(r.id)}>{show === "soon" ? "Put on sale" : "Change"}</Button> }]} />
+          {one && <Dish key={one.id} r={one} d={d} onClose={() => setId(null)} />}</>); }}</Loaded>
     </Page>
+  );
+}
+function Dish({ r, d, onClose }: { r: Row; d: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), { branch } = useShared(), others = d.branches.filter((b: Row) => b.id !== branch.id && b.id in r.prices), many = d.all_branches && others.length > 0;
+  const [price, setPrice] = useState(String(r.price ?? "")), [every, setEvery] = useState(false), [everyOn, setEveryOn] = useState(false), [plain, setPlain] = useState(false);
+  return (
+    <Dialog title={r.name} onClose={onClose}>
+      <p className="muted small">{r.category}{others.length > 0 && ` · ${others.map((b: Row) => `${b.name}: ${r.prices[b.id] ? pkr(r.prices[b.id]) : "no price"}`).join(" · ")}`}</p>
+      <section className="card soft"><h3>Price</h3><Num label={`Price at ${branch.name} (PKR)`} value={price} onChange={setPrice} />
+        {many && <Check label="The same price at every branch" on={every} onChange={setEvery} />}
+        <Button kind={r.draft ? "plain" : "main"} busy={busy === "dish.price"} disabled={!Number(price) || (Number(price) === r.price && !every)} onClick={() => act("dish.price", { id: r.id, price: Number(price), everywhere: every })}>Save price</Button>
+        <p className="muted small">New orders cost the new price. Orders already placed keep theirs.</p></section>
+      {r.sizes.length > 1 && <section className="card soft"><h3>Sizes</h3><p className="muted small">Sizes are the same at every branch. The normal size costs the price above.{!d.all_branches && " Only somebody who works at all branches can change them."}</p>{r.sizes.map((s: Row) => <Size key={`${s.id}${s.price}${s.on}`} dish={r.id} s={s} locked={!d.all_branches} />)}</section>}
+      <section className="card soft"><h3>{r.draft ? "Put this dish on sale" : r.on ? "Customers can order this dish" : "This dish is switched off"}</h3>
+        {!r.recipe && (r.draft ? <><Note tone="warn">There is no recipe for this dish yet. The stock will not go down when it is sold, and the app can't see when it runs out.</Note><Check label="Sell it without a recipe" on={plain} onChange={setPlain} /></> : <p className="muted small">No recipe: the stock does not go down when it is sold.</p>)}
+        <p className="muted small">{r.on ? "Switched off, customers still see it as “Not available right now” but can't order it. The AI says the same." : "Customers can order it within 30 seconds."}</p>
+        {many && <Check label="Do this at every branch" on={everyOn} onChange={setEveryOn} />}
+        <Button kind={r.on ? "danger" : "main"} busy={busy === "dish.switch"} disabled={r.draft && !r.recipe && !plain} onClick={async () => { if (await act("dish.switch", { id: r.id, on: !r.on, everywhere: everyOn, without_recipe: plain || !r.draft })) onClose(); }}>{r.on ? "Switch off" : r.draft ? "Put on sale" : "Switch on"}</Button></section>
+    </Dialog>
+  );
+}
+function Size({ dish, s, locked }: { dish: string; s: Row; locked: boolean }) {
+  const { act, busy } = useAct(), [price, setPrice] = useState(String(s.price ?? ""));
+  return (
+    <div className="stack" style={{ gap: 8 }}><Toggle label={s.name} hint={s.normal ? `${pkr(s.price)} · normal size` : undefined} on={s.on} disabled={locked || !!busy} onChange={(on) => act("dish.size", { id: dish, size: s.id, on })} />
+      {!s.normal && !locked && <div className="row end"><div style={{ flex: "1 1 140px" }}><Num label={`Price of ${s.name} (PKR)`} value={price} onChange={setPrice} /></div><Button busy={!!busy} disabled={!Number(price) || Number(price) === s.price} onClick={() => act("dish.size", { id: dish, size: s.id, price: Number(price) })}>Save</Button></div>}</div>
   );
 }
 
 // ---------------------------------------------------------------- Deals
-export function Deals() {
-  const screen = useScreen("deals"), { act, busy } = useAct(), [show, setShow] = useState("All"), [edit, setEdit] = useState<Row | null>(null), [gone, setGone] = useState<Row | null>(null);
+export function Deals({ part }: { part: string }) {
+  const screen = useScreen("deals"), { act, busy } = useAct(), [show, setShow] = useState("All"), [edit, setEdit] = useState<Row | null>(null), [gone, setGone] = useState<Row | null>(null), { go } = useShared();
   return (
     <Page title="Deals" sub="Only approved deals can be ordered, and only when every dish in them can be" actions={<><Two here="deals" options={[["menu", "Menu"], ["deals", "Deals"]]} /><Button kind="main" icon="add" onClick={() => setEdit({})}>New deal</Button></>}>
       <Loaded of={screen}>{(d) => (<>
@@ -34,16 +67,20 @@ export function Deals() {
           { key: "can_order", label: "Can be ordered now", show: (r) => (r.can_order ? "Yes" : `No: ${r.why_not}`) }, { key: "sold", label: "Sold in 30 days", right: true },
           { key: "do", label: "", right: true, show: (r) => <More label={`More for ${r.name}`} items={[["Change this deal", () => setEdit(r)], ...d.statuses.filter((s: string) => s !== r.status).map((s: string) => [/approved/i.test(s) ? "Approve (on offer)" : /paused/i.test(s) ? "Pause" : `Back to ${s.toLowerCase()}`, () => { void act("deal.status", { id: r.id, status: s }); }] as [string, () => void]), ["Delete", () => setGone(r)]]} /> }]} />
         {edit && <DealForm key={edit.id ?? "new"} r={edit} d={d} onClose={() => setEdit(null)} />}
+        {part && !edit && <DealForm key={part} r={fromPair(part, d)} d={d} onClose={() => go("deals")} />}
         {gone && <Dialog title={`Delete ${gone.name}?`} onClose={() => setGone(null)}><p>Customers can no longer order it. This cannot be undone; pausing it can.</p><div className="buttons"><Button onClick={() => setGone(null)}>Keep it</Button><Button kind="danger" busy={!!busy} onClick={async () => { if (await act("deal.delete", { id: gone.id })) setGone(null); }}>Delete deal</Button></div></Dialog>}</>)}</Loaded>
     </Page>
   );
 }
+/** #/deals/MENU001+MENU029 (the button under Pairings) opens a new deal with these dishes in it. */
+const fromPair = (part: string, d: Row): Row => { const dishes = part.split("+").map((id) => d.dishes.find((x: Row) => x.id === id)).filter(Boolean); return { name: dishes.map((x) => x.name).join(" + ").slice(0, 60), items: dishes.map((x) => ({ menu_id: x.id, qty: 1 })) }; };
 function DealForm({ r, d, onClose }: { r: Row; d: Row; onClose: () => void }) {
   const { act, busy } = useAct(), dishes: [string, string][] = d.dishes.map((x: Row) => [x.id, x.name]), nameOf = Object.fromEntries(dishes), [start = "", end = ""] = String(r.window ?? "").includes("-") ? r.window.split("-").map((x: string) => x.trim()) : [];
   const listed = String(r.branches ?? "Both"), every = /^(both|all)?$/i.test(listed);
   const [f, set] = useForm({ name: r.name ?? "", price: String(r.price ?? ""), description: r.description ?? "", items: (r.items?.length ? r.items : [{ menu_id: "", qty: 1 }]) as Row[], groups: [0, 1].map((i) => r.groups?.[i] ?? { label: "", qty: 1, options: [] }) as Row[],
     branches: (every ? d.branches : d.branches.filter((b: string) => listed.toLowerCase().split(",").map((x) => x.trim()).includes(b.toLowerCase()))) as string[], days: (r.days ?? []) as string[], start, end, valid_until: r.valid_until ?? "", status: r.status ?? "Draft" });
   const item = (i: number, x: Row) => set("items")(f.items.map((o, j) => (j === i ? { ...o, ...x } : o))), group = (i: number, x: Row) => set("groups")(f.groups.map((o, j) => (j === i ? { ...o, ...x } : o)));
+  const alone = f.items.reduce((s, i) => s + (d.dishes.find((x: Row) => x.id === i.menu_id)?.price ?? 0) * (Number(i.qty) || 0), 0), saves = alone - Number(f.price), chooses = f.groups.some((g) => g.options.length);
   const save = async () => { const all = !f.branches.length || f.branches.length === d.branches.length; if (await act("deal.save", { ...f, id: r.id, price: Number(f.price), branches: all ? "Both" : f.branches.join(", ") })) onClose(); };
   return (
     <Dialog title={r.id ? `Change ${r.name}` : "New deal"} onClose={onClose} wide>
@@ -51,6 +88,7 @@ function DealForm({ r, d, onClose }: { r: Row; d: Row; onClose: () => void }) {
       <Text label="Description (customers see it)" value={f.description} onChange={set("description")} maxLength={200} />
       <h3>Always in the deal</h3>{f.items.map((x, i) => <div key={i} className="row end"><div style={{ flex: "1 1 200px" }}><Select label="Dish" value={x.menu_id} onChange={(v) => item(i, { menu_id: v })} options={[["", "Choose…"], ...dishes]} /></div><div style={{ flex: "0 0 90px" }}><Num label="How many" min={1} max={20} step={1} value={x.qty} onChange={(v) => item(i, { qty: Number(v) || 1 })} /></div><Button icon="close" aria-label="Take this dish out" onClick={() => set("items")(f.items.filter((_, j) => j !== i))} /></div>)}
       <Button icon="add" onClick={() => set("items")([...f.items, { menu_id: "", qty: 1 }])}>Add a dish</Button>
+      {alone > 0 && <Note tone={Number(f.price) && saves <= 0 && !chooses ? "warn" : "info"}>These dishes cost {pkr(alone)} one by one{chooses && " (without what the customer chooses)"}. {!Number(f.price) ? "Choose a lower price for the deal." : saves > 0 ? `The customer saves ${pkr(saves)} (${Math.round((saves / alone) * 100)}%).` : !chooses && "The deal is not cheaper."}</Note>}
       <details open={f.groups.some((g) => g.options.length)}><summary>The customer chooses (for example which drink)</summary><div className="stack">{f.groups.map((g, i) => <div key={i} className="card soft"><div className="row two"><Text label={`Choice ${i + 1}`} value={g.label} onChange={(v) => group(i, { label: v })} placeholder="Drink" /><Num label="How many" min={1} max={20} step={1} value={g.qty} onChange={(v) => group(i, { qty: Number(v) || 1 })} /></div>
         <div className="pills">{g.options.map((o: string) => <Pill key={o}>{nameOf[o] ?? o}<button type="button" className="link-btn" style={{ padding: 0, minHeight: 0 }} aria-label={`Take ${nameOf[o]} out`} onClick={() => group(i, { options: g.options.filter((y: string) => y !== o) })}>×</button></Pill>)}</div>
         <Select label="Add an option" value="" onChange={(v) => v && !g.options.includes(v) && group(i, { options: [...g.options, v] })} options={[["", "Choose a dish…"], ...dishes]} /></div>)}</div></details>

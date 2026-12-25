@@ -55,6 +55,7 @@ PERMISSIONS = {
     "reports.view": "See reports",
     "activity.view": "See the activity log",
     "staff.manage": "Add staff, reset PINs, change roles and permissions",
+    "branches.manage": "Branches: change a branch's address, add tables",
     # Phase 5: inventory and purchasing (docs/INVENTORY.md)
     "inventory.view": "See stock levels, deliveries and purchase orders",
     "inventory.receive": "Receive supplier deliveries into stock",
@@ -70,7 +71,7 @@ PERMISSIONS = {
     "customers.manage": "See customer app accounts, reset a customer's PIN, delete an account",
     # Delivery areas, opening hours and deals (docs/DELIVERY.md)
     "store.manage": "Change delivery areas and fees, opening hours, close a branch for now, deals, and the menu "
-                    "(show or hide coming-soon dishes)",
+                    "(prices, switch dishes on or off, coming-soon dishes)",
     # Talk to staff in the chat (docs/LIVE_CHAT.md)
     "chats.reply": "Answer customers who asked to talk to staff (Live chats)",
     "chats.view": "Read past customer chats (Chat history)",
@@ -92,7 +93,7 @@ ALL = tuple(PERMISSIONS)
 PHASE4_PERMISSIONS = tuple(ALL[:ALL.index("staff.manage") + 1])
 ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
-    "manager": ("Manager", tuple(p for p in ALL if p != "staff.manage")),
+    "manager": ("Manager", tuple(p for p in ALL if p not in ("staff.manage", "branches.manage"))),
     "cashier": ("Cashier", ("orders.view", "orders.handover", "bills.manage", "day.start", "chats.reply",
                             "complaints.manage")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),

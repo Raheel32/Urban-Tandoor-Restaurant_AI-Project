@@ -54,6 +54,22 @@ All colours, sizes and corners have a name at the top of `staff/src/styles.css`.
 | 768 to 1000 px | narrower menu, each table row becomes a card |
 | up to 767 px | a bar at the bottom with the role's most used screens and **More**; one column |
 
+## Where to find it
+
+| Feature | Where |
+|---|---|
+| Find an order of any day at this branch | **Find an order** in the top bar: the last digits of the number, a name or a phone number |
+| Quick cash buttons | Bills → Payment method → Cash |
+| Count by notes | Day close → *Count by notes*. The notes are kept under Past days |
+| Create a deal from a pairing | Sales & pairings → Pairings → *Create deal*. It starts as a Draft: approve it under Deals |
+| Up or down, sales by order type | Sales & pairings → Sales by day. Compared with the same number of days just before |
+| What a customer spent, points, addresses, last orders | Customer list |
+| Prices, dishes on and off | Menu & deals ([MENU.md](MENU.md)) |
+| Branches: address, tables | Admin → Branches. Only admins (`branches.manage`) |
+| Your last AI questions, Helpful / Not helpful | Ask AI. Kept 30 days, only you see your own; a vote goes to the Activity log |
+
+A **new branch** is not made here: it also needs menu prices, stock, delivery areas and staff, so it starts in the data files.
+
 ## Good to know
 
 - **Blind counts:** Day close hides the cash sales and the expected amount until a count is sent. The stock count never sends

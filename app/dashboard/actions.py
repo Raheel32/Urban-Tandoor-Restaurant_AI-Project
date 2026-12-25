@@ -10,8 +10,9 @@ from datetime import timedelta
 
 from chatbot.catalog import Catalog
 
-from .. import bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
-from .. import hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt, menu_settings as mnu
+from .. import assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
+from .. import hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt, menu_admin as mad
+from .. import menu_settings as mnu
 from .. import orders as svc, pairings as prs, print_settings as pst, reports as rpt, reservations as rsv, riders as rdr
 from .. import staff as stf, tickets as tkt
 from . import DashError
@@ -259,7 +260,7 @@ def day_move(c: Ctx) -> dict:
 
 def day_close(c: Ctx) -> dict:
     d = dys.close_day(c.db, branch_id=c.branch_id, counted_cash=c.q.get("counted"), float_left=c.q.get("float_left"),
-                      note=c.q.get("note"), by=c.by)
+                      note=c.q.get("note"), notes=c.q.get("notes"), by=c.by)
     return {"message": f"Day {d['day_no']} closed. Over/short: PKR {d['over_short']:,}. To bank: PKR {d['to_bank']:,}."}
 
 
@@ -419,6 +420,73 @@ def make_csv(c: Ctx) -> dict:
 def menu_soon(c: Ctx) -> dict:
     on = mnu.set_show_coming_soon(c.db, bool(c.q.get("on")), by=c.by)
     return {"message": f"Coming soon dishes are now {'shown to' if on else 'hidden from'} customers."}
+
+
+def _which_branches(c: Ctx) -> list:
+    """This branch, or every branch when the box is ticked (only for somebody who works at all branches)."""
+    if not c.q.get("everywhere"):
+        return [c.branch_id]
+    if c.me.get("branch_ids"):
+        raise DashError("Your account is not set up for all branches.", 403)
+    return list(c.my_branches())
+
+
+def dish_price(c: Ctx) -> dict:
+    where = _which_branches(c)
+    d = mad.set_price(c.db, c.q.get("id"), where, c.q.get("price"), by=c.by)
+    mad.refresh_search(c.db)
+    price = next(b["price_pkr"] for b in d["branches"] if b["branch_id"] == c.branch_id)
+    return {"message": f"{d['item_name']} now costs PKR {price:,}" + (" at every branch." if len(where) > 1 else " at this branch.")}
+
+
+def dish_size(c: Ctx) -> dict:
+    if c.me.get("branch_ids"):                                       # a size is the same at every branch
+        raise DashError("Sizes count for every branch: only somebody who works at all branches may change them.", 403)
+    price, on = c.q.get("price"), c.q.get("on")
+    d = mad.set_size(c.db, c.q.get("id"), c.q.get("size"), price=price if price not in (None, "") else None,
+                     on=bool(on) if on is not None else None, by=c.by)
+    mad.refresh_search(c.db)
+    return {"message": f"{d['item_name']}: size saved."}
+
+
+def dish_switch(c: Ctx) -> dict:
+    on, where = bool(c.q.get("on")), _which_branches(c)
+    d = mad.set_on_sale(c.db, c.q.get("id"), where, on, without_recipe=bool(c.q.get("without_recipe")), by=c.by)
+    mad.refresh_search(c.db)
+    return {"message": f"{d['item_name']} is {'on sale' if on else 'off'}" + (" at every branch." if len(where) > 1 else " at this branch.")
+            + " Customers see it within 30 seconds."}
+
+
+def branch_address(c: Ctx) -> dict:
+    mad.set_address(c.db, _branch(c), c.q.get("address"), by=c.by)
+    mad.refresh_search(c.db)
+    return {"message": "Address saved. Customers see it within 30 seconds."}
+
+
+def _branch(c: Ctx) -> str:
+    branch = c.q.get("branch_id") or c.branch_id
+    if branch not in c.my_branches():
+        raise DashError("Your account is not set up for that branch.", 403)
+    return branch
+
+
+def table_add(c: Ctx) -> dict:
+    t = rsv.add_table(c.db, _branch(c), seats=c.q.get("seats") or 4, area=c.q.get("area"), by=c.by)
+    return {"message": f"{t['label']} added with {t['seats']} seats."}
+
+
+def table_save(c: Ctx) -> dict:
+    t = c.db["tables"].find_one({"_id": str(c.q.get("table_id") or "")})
+    if t is None or t["branch_id"] not in c.my_branches():
+        raise DashError("This table was not found.", 404)
+    t = rsv.update_table(c.db, t["_id"], seats=c.q.get("seats"), label=c.q.get("label"), area=c.q.get("area"),
+                         active=c.q.get("active"), by=c.by)
+    return {"message": f"{t['label']} saved."}
+
+
+def ask_vote(c: Ctx) -> dict:
+    ast.vote(c.db, c.me, c.q.get("id"), bool(c.q.get("helpful")))
+    return {"message": "Thank you, noted." if c.q.get("helpful") else "Thank you. It is in the activity log, so it can be improved."}
 
 
 def deal_save(c: Ctx) -> dict:
@@ -593,7 +661,11 @@ ACTIONS = {
     "customer.pin": (customer_pin, ("customers.manage",)), "customer.delete": (customer_delete, ("customers.manage",)),
     "leads.export": (leads_export, ("leads.export",)), "pairings.count": (pairings_count, ("reports.view",)),
     "csv": (make_csv, ("reports.view",)),
-    "menu.soon": (menu_soon, ("store.manage",)), "deal.save": (deal_save, ("store.manage",)),
+    "menu.soon": (menu_soon, ("store.manage",)), "dish.price": (dish_price, ("store.manage",)),
+    "dish.size": (dish_size, ("store.manage",)), "dish.switch": (dish_switch, ("store.manage",)),
+    "branch.address": (branch_address, ("branches.manage",)), "table.add": (table_add, ("branches.manage",)),
+    "table.save": (table_save, ("branches.manage", "tables.edit")), "ask.vote": (ask_vote, ("assistant.use",)),
+    "deal.save": (deal_save, ("store.manage",)),
     "deal.status": (deal_status, ("store.manage",)), "deal.delete": (deal_delete, ("store.manage",)),
     "zone.save": (zone_save, ("store.manage",)), "zone.switch": (zone_switch, ("store.manage",)),
     "zone.delete": (zone_delete, ("store.manage",)), "zone.export": (zone_export, ("store.manage",)),

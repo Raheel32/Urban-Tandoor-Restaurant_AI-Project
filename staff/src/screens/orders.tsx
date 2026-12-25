@@ -40,7 +40,7 @@ function Reason({ order, status, title, onClose }: { order: Row; status: string;
   );
 }
 
-function OrderCard({ o, tone, top, children, riders }: { o: Row; tone?: Tone; top: ReactNode; children?: ReactNode; riders?: Row[] }) {
+export function OrderCard({ o, tone, top, children, riders }: { o: Row; tone?: Tone; top: ReactNode; children?: ReactNode; riders?: Row[] }) {
   const may = useMay(), { act, busy } = useAct();
   const [type, icon] = TYPE[o.type] ?? [o.type, "bag"];
   const place = o.type === "dine_in" ? `Table ${o.table_no}` : o.type === "pickup" ? (o.pickup_at ? `Ready by ${clock(o.pickup_at)}` : "At the counter") : o.area;

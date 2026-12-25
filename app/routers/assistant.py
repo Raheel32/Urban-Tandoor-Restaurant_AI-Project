@@ -56,6 +56,7 @@ def ask(body: AskIn, user: dict = Depends(need("assistant.use")), db: Database =
         reply = bot.ask(body.question)
     except svc.AssistantError as exc:
         raise HTTPException(exc.status, str(exc))
-    return {"answer": reply.text, "sources": reply.sources, "lookups": reply.lookups, "drafts": reply.drafts,
+    kept = svc.remember(db, user, home, body.question, reply) if not reply.error else None
+    return {"id": kept, "answer": reply.text, "sources": reply.sources, "lookups": reply.lookups, "drafts": reply.drafts,
             "unchecked_numbers": reply.unchecked_numbers, "questions_left": reply.questions_left,
             "seconds": reply.seconds, "error": reply.error}

@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Row } from "../api";
 import { clock, day, plural, today, when } from "../format";
 import { useAct, useScreen } from "../state";
-import { Button, Check, Dialog, Loaded, Many, Note, Page, Pill, Search, Select, Table, Tabs, Text, Toggle, useForm } from "../ui";
+import { Button, Card, Check, Dialog, Loaded, Many, Note, Num, Page, Pill, Search, Select, Stat, Table, Tabs, Text, Toggle, useForm } from "../ui";
 
 export function Staff() {
   const screen = useScreen("staff"), [tab, setTab] = useState<"people" | "roles">("people"), [search, setSearch] = useState(""), [role, setRole] = useState(""), [edit, setEdit] = useState<Row | null>(null);
@@ -47,7 +47,41 @@ function RoleForm({ r, all }: { r: Row; all: Record<string, string> }) {
   );
 }
 
-const GROUPS: [string, string][] = [["", "Everything"], ["orders", "Orders"], ["bookings", "Bookings and tables"], ["bills", "Bills and payments"], ["days", "Day close"], ["stock", "Stock and purchasing"], ["staff", "Logins and staff"], ["ai", "Ask AI"], ["accounts", "Customer accounts"], ["chats", "Customer chats"], ["complaints", "Complaints"], ["ratings", "Ratings"], ["loyalty", "Loyalty points"], ["riders", "Riders"], ["leads", "Leads downloads"]];
+const GROUPS: [string, string][] = [["", "Everything"], ["orders", "Orders"], ["bookings", "Bookings and tables"], ["bills", "Bills and payments"], ["days", "Day close"], ["stock", "Stock and purchasing"], ["staff", "Logins and staff"], ["ai", "Ask AI"], ["accounts", "Customer accounts"], ["chats", "Customer chats"], ["complaints", "Complaints"], ["ratings", "Ratings"], ["loyalty", "Loyalty points"], ["riders", "Riders"], ["leads", "Leads downloads"], ["menu", "Menu and branches"]];
+// ---------------------------------------------------------------- Branches
+export function Branches() {
+  const screen = useScreen("branches", {}, 30), [address, setAddress] = useState<Row | null>(null), [tables, setTables] = useState<string | null>(null);
+  return (
+    <Page title="Branches" sub="Every branch at a glance, its address and its tables">
+      <Loaded of={screen}>{(d) => { const one = d.rows.find((b: Row) => b.id === tables); return (<>
+        <div className="grid two branches">{d.rows.map((b: Row) => <Card key={b.id}>
+          <div className="row between"><h2>{b.name}</h2><Pill tone={b.accepting ? "ok" : "bad"} icon={b.accepting ? "circle" : "pause"}>{b.accepting ? "Taking orders" : "Not taking orders"}</Pill></div>
+          <p>{b.address || "No address yet"}</p><p className="muted small">{b.hours} {b.day_open ? "The day is started." : "The day is not started."}</p>
+          <div className="grid three stats"><Stat label="Orders today" value={b.orders_today} /><Stat label="Dishes on sale" value={b.on_sale} /><Stat label="Tables" value={b.table_count} note={`${b.seats} seats`} /><Stat label="Delivery areas" value={b.areas} /><Stat label="Staff" value={b.staff} /></div>
+          <div className="buttons"><Button icon="chair" onClick={() => setTables(b.id)}>Tables</Button><Button icon="pin" onClick={() => setAddress(b)}>Change address</Button></div></Card>)}</div>
+        <Note>Prices, opening hours and delivery areas are under Store settings: choose the branch at the top first.</Note>
+        {address && <Address b={address} onClose={() => setAddress(null)} />}
+        {one && <BranchTables b={one} onClose={() => setTables(null)} />}</>); }}</Loaded>
+    </Page>
+  );
+}
+function Address({ b, onClose }: { b: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), [text, setText] = useState(b.address ?? "");
+  return <Dialog title={`Address of ${b.name}`} onClose={onClose}><Text label="Address" hint="Customers see it on the website, in the app and in the chat." value={text} onChange={setText} maxLength={200} /><Button kind="main" busy={!!busy} disabled={text.trim().length < 8 || text === b.address} onClick={async () => { if (await act("branch.address", { branch_id: b.id, address: text })) onClose(); }}>Save address</Button></Dialog>;
+}
+function BranchTables({ b, onClose }: { b: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), [edit, setEdit] = useState<string | null>(null), [f, set, all] = useForm<Row>({ label: "", seats: "4", area: "", active: true }), [add, addSet] = useForm<Row>({ seats: "4", area: "Main hall" });
+  const open = (t: Row) => { setEdit(edit === t.table_id ? null : t.table_id); all({ label: t.label, seats: String(t.seats), area: t.area ?? "", active: t.active }); };
+  return (
+    <Dialog title={`Tables at ${b.name}`} onClose={onClose}>
+      <section className="card soft"><h3>Add a table</h3><div className="row two end"><Num label="Seats" min={1} max={30} step={1} value={add.seats} onChange={addSet("seats")} /><Text label="Area" value={add.area} onChange={addSet("area")} maxLength={40} /></div><Button icon="add" busy={busy === "table.add"} disabled={!Number(add.seats)} onClick={() => act("table.add", { branch_id: b.id, seats: Number(add.seats), area: add.area })}>Add table</Button></section>
+      <div className="list">{b.tables.map((t: Row) => <div key={t.table_id}><button type="button" className="list-row" aria-expanded={edit === t.table_id} onClick={() => open(t)}><span><b>{t.label}</b> <small className="muted">{t.area}</small></span><span>{t.active ? `${t.seats} seats` : <Pill tone="warn">Not in use</Pill>}</span></button>
+        {edit === t.table_id && <div className="card soft"><div className="row three"><Text label="Name" value={f.label} onChange={set("label")} maxLength={40} /><Num label="Seats" min={1} max={30} step={1} value={f.seats} onChange={set("seats")} /><Text label="Area" value={f.area} onChange={set("area")} maxLength={40} /></div><Toggle label="In use" hint="Off: nobody can be seated or booked here." on={f.active} onChange={set("active")} />
+          <Button kind="main" busy={busy === "table.save"} disabled={!Number(f.seats)} onClick={async () => { if (await act("table.save", { table_id: t.table_id, ...f, seats: Number(f.seats) })) setEdit(null); }}>Save table</Button></div>}</div>)}</div>
+    </Dialog>
+  );
+}
+
 export function Activity() {
   const [date, setDate] = useState(today()), [group, setGroup] = useState(""), [who, setWho] = useState(""), screen = useScreen("activity", { day: date, group });
   return (

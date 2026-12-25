@@ -90,22 +90,27 @@ def sales(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -
     start, end = period(date_from, date_to, now_fn)
     window = {"$gte": start, "$lt": f"{end}T99"}
     bills = db["bills"].find(_branch({"$or": [{"payments.at": window}, {"refunds.at": window}, {"paid_at": window}]}, branch_id))
+    kinds: dict = {}                                  # the same money again, by dine-in / pickup / delivery
     day = {d: {"date": d, "bills_paid": 0, **{m: money(0) for m in METHODS}, "refunds": money(0), "tips": money(0),
                "discounts": money(0), "points": money(0)} for d in _days(start, end)}
     for b in bills:
+        kind = kinds.setdefault(" + ".join(b.get("order_types") or []) or "unknown", {"bills_paid": 0, "net_sales": money(0)})
         for p in b.get("payments", []):
             if _in(p["at"], start, end):
                 row = day[p["at"][:10]]
                 row[p["method"]] += money(p["amount"])
+                kind["net_sales"] += money(p["amount"])
                 row["tips"] += money(p.get("tip", 0))
         for r in b.get("refunds", []):
             if _in(r["at"], start, end):
                 row = day[r["at"][:10]]
                 row["refunds"] += money(r["amount"])
+                kind["net_sales"] -= money(r["amount"])
                 row["tips"] -= money(r.get("tip", 0))
         if b["status"] == "PAID" and _in(b.get("paid_at"), start, end):
             row = day[b["paid_at"][:10]]
             row["bills_paid"] += 1
+            kind["bills_paid"] += 1
             row["discounts"] += money((b.get("discount") or {}).get("amount", 0))
             row["points"] += bill_points(b)
     rows = []
@@ -119,7 +124,9 @@ def sales(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -
     paid_days = [r for r in rows if r["bills_paid"]]
     totals["average_bill"] = out(money(totals["net_sales"]) / totals["bills_paid"]) if totals["bills_paid"] else 0
     totals["best_day"] = max(paid_days, key=lambda r: r["net_sales"])["date"] if paid_days else None
-    return {"from": start, "to": end, "rows": rows, "totals": totals}
+    by_type = [{"type": k.replace("_", "-").capitalize(), "bills_paid": v["bills_paid"], "net_sales": out(v["net_sales"])}
+               for k, v in sorted(kinds.items(), key=lambda x: -x[1]["net_sales"]) if v["bills_paid"] or v["net_sales"]]
+    return {"from": start, "to": end, "rows": rows, "totals": totals, "by_type": by_type}
 
 
 # ---------------------------------------------------------------- items and orders

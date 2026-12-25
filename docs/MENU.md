@@ -1,4 +1,23 @@
-# Menu settings: show or hide "Coming soon" dishes
+# The menu: prices, dishes on sale, and "Coming soon"
+
+## Change a price or switch a dish off (React dashboard → Store settings → Menu & deals)
+
+Needs the **store.manage** permission (managers and admins). Choose the branch at the top first.
+
+| What you do | What happens |
+|---|---|
+| **Change → Save price** | this branch's price. Tick *The same price at every branch* to change all of them |
+| the **On sale** switch | off = customers see the dish as *Not available right now* and can't order it |
+| **Change → Sizes** | the price of another size (Half, Large ...), and whether it can be ordered. Sizes are the same at every branch |
+| **Coming soon → Put on sale** | customers can order the dish. Without a recipe you must tick a box, because the stock then does not go down |
+
+- Customers see a change within about 30 seconds. Orders that were already placed keep their price.
+- Somebody who works at one branch can only change that branch, and no sizes.
+- Every change is in the **Activity** log under *Menu and branches*.
+- `python -m app.ingest` writes your data files into the database again. The changes staff made are kept in `staff_changes`
+  and are put back at the end of the import. So to change such a price later, use this screen, not the data file.
+
+## "Coming soon" dishes
 
 Some dishes are on the menu list but can't be ordered yet: they are still being set up (their catalog status is not
 **Active**). Customers see them as **Coming soon**. The restaurant can choose to hide them.
@@ -18,14 +37,9 @@ Some dishes are on the menu list but can't be ordered yet: they are still being 
 The starting value, before anyone uses the switch, is `MENU_SHOW_COMING_SOON=true` in `.env`. Once someone uses the
 switch, the database remembers the choice (`menu_settings` collection) and `.env` no longer matters.
 
-## Putting a dish on sale
-
-A dish stops being "coming soon" when its catalog status is **Active** and the branch has switched it on for ordering
-(`enabled_for_order: "Yes"` for that branch). Both are changed through the data API (`PATCH /menu-items/{id}`, needs
-**catalog.edit**) or in the data files before `python -m app.ingest`.
-
 ## Where it is in the code
 
+- `app/menu_admin.py`: prices, sizes, on and off, and putting the changes back after an import (tests: `tests/test_dash_extras.py`).
 - `app/menu_settings.py`: the rule (`is_coming_soon`), reading and saving the switch.
 - `chatbot/catalog.py`: `Catalog.show_coming_soon()` (cached with the menu).
 - `chatbot/cards.py` `menu_sections`: leaves the dishes out of every customer menu when hidden.
