@@ -1,0 +1,558 @@
+"""
+What each screen of the staff dashboard shows. One function per screen: (Ctx) -> a dict the React app draws.
+SCREENS at the bottom connects the name in the address to the function and the permission it needs.
+"""
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from chatbot.catalog import Catalog
+from chatbot.clock import now_pkt
+
+from .. import activity, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls
+from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
+from .. import menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, ratings as rtg
+from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
+from ..money import money, out
+from . import DashError
+
+ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table."), "bills": ("bill.",), "days": ("day.",),
+                   "stock": ("inventory.", "po."), "staff": ("staff.",), "ai": ("assistant.",), "accounts": ("customer.",),
+                   "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
+                   "riders": ("rider.",), "leads": ("leads.",)}
+
+
+@dataclass
+class Ctx:
+    """Everything a screen or a button needs: the database, who is asking, at which branch, and what they sent."""
+    db: object
+    me: dict
+    branch_id: str
+    q: dict = field(default_factory=dict)
+    now: datetime = field(default_factory=now_pkt)
+
+    @property
+    def by(self) -> str:
+        return self.me.get("name") or "staff"
+
+    def may(self, *permissions: str) -> bool:
+        return any(stf.can(self.db, self.me, p, self.branch_id) for p in permissions)
+
+    def my_branches(self) -> dict:
+        return {b["_id"]: b["branch_name"] for b in self.db["branches"].find({}, {"branch_name": 1}).sort("_id")
+                if stf.can_use_branch(self.me, b["_id"])}
+
+
+# ---------------------------------------------------------------- orders
+def order_out(c: Ctx, o: dict) -> dict:
+    """One order for a card. Chosen fields only: nothing internal (chat ids, network addresses) leaves the server."""
+    accepted = next((h["at"] for h in reversed(o.get("status_history", [])) if h["status"] == svc.CONFIRMED), None)
+    sent = next((h["at"] for h in reversed(o.get("status_history", [])) if h["status"] == svc.OUT_FOR_DELIVERY), None)
+    drop, pay, call = o.get("delivery") or {}, o.get("payment") or {}, o.get("call_to_confirm") or {}
+    lines = [{"qty": ln["qty"], "name": ln["item_name"] + svc.size_suffix(ln.get("size")),
+              "extras": [a["name"] for a in ln.get("add_ons") or []], "note": ln.get("notes"),
+              "parts": [{"qty": p["qty"] * ln["qty"], "name": p["item_name"]} for p in ln.get("parts") or []]}
+             for ln in o["lines"]]
+    return {"no": o["order_no"], "status": o["status"], "status_text": svc.status_label(o), "type": o["order_type"],
+            "source": o.get("source"), "created_at": o.get("created_at"),
+            "age": svc.minutes_since(o.get("created_at"), c.now), "cooking": svc.minutes_since(accepted, c.now),
+            "on_road": svc.minutes_since(sent, c.now), "estimate": o.get("estimated_minutes"),
+            "customer": o["customer"]["name"], "phone": o["customer"].get("phone"), "table_no": o.get("table_no"),
+            "address": drop.get("address"), "landmark": drop.get("landmark"), "instructions": drop.get("instructions"),
+            "area": drop.get("area"), "ride_minutes": o.get("delivery_minutes"), "pickup_at": o.get("pickup_at"),
+            "lines": lines, "note": o.get("note"), "subtotal": o["subtotal_pkr"], "total": o["total_pkr"],
+            "fee": o.get("delivery_fee_pkr"), "points": (o.get("points") or {}).get("used"),
+            "payment": pay.get("method", ""), "needs_transfer": bool(svc.needs_transfer(o)),
+            "transfer_by": (pay.get("transfer") or {}).get("received_by"),
+            "call_reasons": call.get("reasons") if o["status"] == svc.PENDING and svc.needs_call(o) else None,
+            "called_by": call.get("confirmed_by"), "rider": o.get("rider"), "printed": bool(o.get("kitchen_printed_at"))}
+
+
+def _orders(c: Ctx, *statuses, **kw) -> list:
+    return [order_out(c, o) for o in svc.list_orders(c.db, branch_id=c.branch_id, statuses=list(statuses) or None,
+                                                     oldest_first=True, **kw)]
+
+
+def _riders(c: Ctx) -> list:
+    return [{"phone": r["phone"], "name": r["name"]} for r in rdr.list_riders(c.db, c.branch_id)]
+
+
+def _to_make(orders: list) -> list:
+    n = Counter()
+    for o in orders:
+        for ln in o["lines"]:
+            n[ln["name"]] += ln["qty"]
+    return [{"name": k, "qty": v} for k, v in n.most_common()]
+
+
+def new_orders(c: Ctx) -> dict:
+    return {"day_ready": dys.ready_for_orders(c.db, c.branch_id), "orders": _orders(c, svc.PENDING)}
+
+
+def kitchen(c: Ctx) -> dict:
+    s = pst.get(c.db, c.branch_id)
+    cooking = _orders(c, svc.CONFIRMED)
+    return {"cooking": cooking, "ready": _orders(c, svc.READY), "to_make": _to_make(cooking),
+            "stations": pst.station_names(s), "auto_print": s["auto_print_kitchen"], "paper_mm": s["paper_mm"]}
+
+
+def handover(c: Ctx) -> dict:
+    return {"ready": _orders(c, svc.READY), "out": _orders(c, svc.OUT_FOR_DELIVERY), "riders": _riders(c)}
+
+
+def today(c: Ctx) -> dict:
+    rows = svc.list_orders(c.db, branch_id=c.branch_id, business_date=c.now.date().isoformat(), limit=500)
+    done = [o for o in rows if o["status"] == svc.COMPLETED]
+    return {"orders": len(rows), "completed": len(done), "sales": sum(o["total_pkr"] for o in done),
+            "stopped": sum(o["status"] in (svc.REJECTED, svc.CANCELLED) for o in rows),
+            "rows": [order_out(c, o) for o in rows]}
+
+
+def riders(c: Ctx) -> dict:
+    road = Counter((o.get("rider") or {}).get("name") or "No rider chosen" for o in
+                   svc.list_orders(c.db, branch_id=c.branch_id, statuses=[svc.OUT_FOR_DELIVERY]))
+    names = c.my_branches()
+    can_bill, can_edit = c.may("bills.manage"), c.may("riders.manage")
+    held = rdr.outstanding(c.db, c.branch_id)
+    return {"on_road": [{"name": k, "orders": v} for k, v in road.items()], "day_open": bool(dys.current_day(c.db, c.branch_id)),
+            "cash_total": sum(r["cash"] for r in held), "cards_total": sum(len(r["cards"]) for r in held),
+            "held": [{**r, "phone_text": rdr.local_phone(r["phone"])} for r in held] if can_bill else [],
+            "past": rdr.hand_ins(c.db, c.branch_id) if can_bill else [],
+            "riders": [{k: r.get(k) for k in ("phone", "phone_text", "name", "branch_ids", "active")}
+                       for r in rdr.list_riders(c.db, active_only=False) if set(r["branch_ids"]) & set(names)] if can_edit else [],
+            "link": f"{config.CUSTOMER_APP_URL}/#/rider" if config.CUSTOMER_APP_URL else None}
+
+
+# ---------------------------------------------------------------- floor and bookings
+def booking_out(c: Ctx, r: dict | None) -> dict | None:
+    if not r:
+        return None
+    return {"no": r["reservation_no"], "date": r["date"], "time": r["time"], "party": r["party_size"], "tables": r["table_nos"],
+            "guest": r["guest"]["name"], "phone": r["guest"].get("phone"), "status": r["status"],
+            "status_text": rsv.STATUS_TEXT[r["status"]], "note": r.get("note"),
+            "seated_minutes": svc.minutes_since(r.get("seated_at"), c.now)}
+
+
+def floor(c: Ctx) -> dict:
+    return {"tables": [{"no": t["table_no"], "label": t["label"], "seats": t["seats"], "area": t.get("area"), "state": t["state"],
+                        "seated": booking_out(c, t["seated"]), "next": booking_out(c, t["next_booking"]),
+                        "orders": t["open_orders"]} for t in rsv.floor(c.db, c.branch_id)]}
+
+
+def table_choices(c: Ctx) -> dict:
+    """The free tables that suit a party, now (a walk-in) or at a date and time (a booking)."""
+    return rsv.table_options(c.db, branch=c.branch_id, party_size=int(c.q.get("party") or 2), date=c.q.get("date") or None,
+                             time=c.q.get("time") or None)
+
+
+def reservations(c: Ctx) -> dict:
+    rsv.expire_no_shows(c.db, branch_id=c.branch_id)
+    day = c.q.get("day") or c.now.date().isoformat()
+    return {"day": day, "slot_minutes": config.RES_SLOT_MINUTES,
+            "last_day": (c.now.date() + timedelta(days=config.RES_MAX_DAYS_AHEAD)).isoformat(),
+            "rows": [booking_out(c, r) for r in rsv.list_reservations(c.db, branch_id=c.branch_id, date=day)]}
+
+
+# ---------------------------------------------------------------- money
+def bills(c: Ctx) -> dict:
+    ready, tables = [], {}
+    for o in bil.unbilled_orders(c.db, c.branch_id):
+        if o.get("reservation_no"):
+            tables.setdefault(o["reservation_no"], []).append(o)
+        else:
+            ready.append({"order_no": o["order_no"], "type": o["order_type"], "customer": o["customer"]["name"],
+                          "total": o["total_pkr"], "status_text": svc.status_label(o)})
+    for res_no, group in tables.items():
+        ready.insert(0, {"reservation_no": res_no, "type": "dine_in", "customer": group[0]["customer"]["name"],
+                         "tables": sorted({o["table_no"] for o in group if o.get("table_no")}), "orders": len(group),
+                         "total": sum(o["subtotal_pkr"] for o in group), "status_text": "Ready to bill"})
+    brief = ("bill_no", "customer", "total", "balance", "tips", "status")
+    done = [b for b in bil.list_bills(c.db, branch_id=c.branch_id, business_date=c.now.date().isoformat(), limit=200)
+            if b["status"] in (bil.PAID, bil.VOID)]
+    return {"day_open": bool(dys.current_day(c.db, c.branch_id)), "ready": ready,
+            "open": [{k: b.get(k) for k in brief}
+                     for b in bil.list_bills(c.db, branch_id=c.branch_id, statuses=list(bil.OPEN_BILL_STATUSES))],
+            "done": [{**{k: b.get(k) for k in brief}, "paid_with": sorted({bil.METHODS[p["method"]] for p in b["payments"]})}
+                     for b in done]}
+
+
+def bill(c: Ctx) -> dict:
+    b = bil.get_bill(c.db, c.q.get("bill_no"))
+    if b["branch_id"] != c.branch_id:
+        raise DashError("That bill belongs to the other branch.", 404)
+    choices = set()
+    for no in b.get("order_nos") or []:
+        try:
+            choices.add((svc.get_order(c.db, no).get("payment") or {}).get("choice"))
+        except svc.OrderError:
+            pass
+    first = b["status"] == bil.UNPAID and not b.get("payments")
+    members = []
+    for m in loy.bill_members(c.db, b) if loy.is_on(c.db) or b.get("points") else []:
+        members.append({"name": m["name"], "phone": m["phone"], "masked": svc.mask_phone(m["phone"]), "points": m["points"],
+                        "usable": loy.usable_on_bill(c.db, b, m["phone"]) if first else 0, "locked": loy.is_locked(c.db, m["phone"])})
+    keep = ("bill_no", "customer", "status", "lines", "subtotal", "discount", "points", "points_staff", "tax", "tax_percent",
+            "service_charge", "delivery_fee", "total", "paid", "balance", "tips", "payments", "order_nos", "delivery_fee_note",
+            "created_at")
+    return {**{k: b.get(k) for k in keep}, "receipt": bil.receipt_text(b), "can_change": first,
+            "method": choices.pop() if len(choices) == 1 else "cash", "points_on": loy.is_on(c.db) or bool(b.get("points")),
+            "members": members, "day_open": bool(dys.current_day(c.db, c.branch_id)),
+            "credits": [{"id": x["_id"], "amount": x["amount_pkr"], "complaint_no": x["complaint_no"],
+                         "approved_by": x["approved_by"], "until": x["valid_until"]} for x in cmp.credits_for_bill(c.db, b)]
+            if first and not b.get("discount") else [],
+            "shares": bil.split(c.db, b["bill_no"], int(c.q["parts"])) if int(c.q.get("parts") or 1) > 1 else None}
+
+
+def day(c: Ctx) -> dict:
+    """Day close. The cash sales and the expected amount stay hidden until a count is sent: a blind count."""
+    d = dys.current_day(c.db, c.branch_id)
+    history = [{"day_no": x["day_no"], "date": x["business_date"], "closed_at": x.get("closed_at"), "by": x.get("closed_by"),
+                "net_sales": x["totals"]["net_sales"], "tips": x["totals"]["tips"], "expected": x["expected_cash"],
+                "counted": x["counted_cash"], "over_short": x["over_short"], "to_bank": x["to_bank"], "note": x.get("note")}
+               for x in dys.list_days(c.db, c.branch_id, limit=10) if x["status"] == dys.CLOSED]
+    base = {"day": None, "history": history, "default_float": config.DEFAULT_FLOAT_PKR}
+    if not d:
+        return base
+    t = dys.day_totals(c.db, d)
+    shown = {"card": t["sales_by_method"]["card"], "online": t["sales_by_method"]["online"], "tips": t["tips"],
+             "discounts": t["discounts"], "points": t["points"], "voids": t["bills_voided"], "bills_paid": t["bills_paid"],
+             "refunds": out(sum((money(x) for x in t["refunds_by_method"].values()), money(0)))}
+    count = None
+    if c.q.get("counted") not in (None, ""):
+        counted = money(c.q["counted"])
+        diff = out(counted - money(t["expected_cash"]))
+        count = {"counted": out(counted), "expected": t["expected_cash"], "difference": diff, "cash": t["sales_by_method"]["cash"],
+                 "net_sales": t["net_sales"], "note_needed": abs(diff) > config.CASH_TOLERANCE_PKR,
+                 "float_left": min(out(counted), d["opening_float"])}
+    waiting = dys.open_bills(c.db, c.branch_id)
+    return {**base, "day": {k: d.get(k) for k in ("day_no", "business_date", "opened_at", "opened_by", "opening_float")},
+            "totals": shown, "count": count, "unpaid": waiting["unpaid"], "partly_paid": waiting["partly_paid"],
+            "with_riders": [{"name": r["name"], "cash": r["cash"], "orders": len(r["orders"])}
+                            for r in rdr.outstanding(c.db, c.branch_id) if r["cash"]],
+            "moves": [{k: m.get(k) for k in ("at", "kind", "amount", "reason", "by", "approved_by")}
+                      for m in dys.cash_moves(c.db, d["day_no"])]}
+
+
+# ---------------------------------------------------------------- customers
+def chats(c: Ctx) -> dict:
+    rows = [{"sid": x["sid"], "state": x["state"], "picked_by": x.get("picked_by"), "minutes": x["waiting_minutes"],
+             "name": (x.get("customer") or {}).get("name") or "Customer", "reason": x.get("reason")}
+            for x in lch.open_chats(c.db, c.branch_id)]
+    sid, chat = c.q.get("sid"), None
+    if sid and any(r["sid"] == sid for r in rows):
+        d = lch.chat_for_staff(c.db, sid)
+        live = d["live"]
+        who = live.get("customer") or {}
+        chat = {"sid": sid, "name": who.get("name") or "Customer", "phone": who.get("phone_masked"),
+                "branch": live.get("branch_name"), "reason": live.get("reason"), "orders": d["orders"], "before": d["before"],
+                "cart": [{"qty": ln["qty"], "name": ln.get("item_name") or ln["menu_id"]} for ln in d["cart"].get("lines") or []],
+                "messages": [{k: m.get(k) for k in ("from", "name", "text", "at")} for m in d["messages"]]}
+    return {"on": config.LIVE_CHAT_ENABLED, "wait_minutes": config.LIVE_CHAT_WAIT_MINUTES, "rows": rows, "chat": chat}
+
+
+def chat_history(c: Ctx) -> dict:
+    rows = lch.history(c.db, search=c.q.get("search") or None, staff_only=c.q.get("staff") == "1")
+    sid, chat = c.q.get("sid"), None
+    if sid and any(r["sid"] == sid for r in rows):
+        d = lch.chat_for_staff(c.db, sid, full=True)
+        late = [] if d["live"].get("folded") else d["messages"]          # folded = already in the history above
+        chat = {"orders": d["orders"], "messages": [{"from": m.get("from"), "text": m["text"]} for m in d["before"] + late]}
+    return {"rows": [{k: r.get(k) for k in ("sid", "updated_at", "messages", "staff", "first")} for r in rows], "chat": chat,
+            "keep_hours": config.CHAT_SESSION_TTL_HOURS}
+
+
+def complaints(c: Ctx) -> dict:
+    show = {"open": [cmp.OPEN, cmp.IN_PROGRESS], "resolved": [cmp.RESOLVED]}.get(c.q.get("show") or "open")
+    rows = []
+    for x in cmp.list_complaints(c.db, branch_id=c.branch_id, statuses=show):
+        try:
+            o = svc.get_order(c.db, x["order_no"])
+            order = {"type": o["order_type"], "status_text": svc.status_label(o), "total": o["total_pkr"],
+                     "rider": (o.get("rider") or {}).get("name"),
+                     "items": ", ".join(f"{ln['qty']} × {ln['item_name']}" for ln in o["lines"])}
+        except svc.OrderError:
+            order = None
+        rows.append({"no": x["complaint_no"], "order_no": x["order_no"], "kind": cmp.KINDS.get(x["kind"], x["kind"]),
+                     "status": x["status"], "status_text": cmp.STATUS_LABELS[x["status"]], "source": x["source"],
+                     "customer": (x.get("customer") or {}).get("name"), "text": x["text"], "created_at": x["created_at"],
+                     "age": svc.minutes_since(x["created_at"], c.now), "notes": x.get("notes") or [],
+                     "resolution": x.get("resolution"), "order": order})
+    return {"rows": rows, "max_credit": config.COMPLAINT_MAX_CREDIT_PKR,
+            "week": cmp.counts(c.db, c.branch_id, (c.now - timedelta(days=7)).isoformat())}
+
+
+def ratings(c: Ctx) -> dict:
+    mine, days = c.my_branches(), int(c.q.get("days") or 30)
+    s = rtg.stats(c.db, branch_ids=list(mine) if c.q.get("all") == "1" else [c.branch_id], days=days, now_fn=lambda: c.now)
+    return {"total": s["total"], "dishes": s["dishes"], "public": mnu.show_ratings(c.db), "public_min": config.RATING_PUBLIC_MIN,
+            "ask_minutes": config.RATING_ASK_MINUTES,
+            "branches": [{**b, "name": mine.get(b["branch_id"], b["branch_id"])} for b in s["branches"]],
+            "recent": [{"order_no": r["_id"], "at": r["created_at"], "food": r["food"], "service": r.get("service"),
+                        "comment": r.get("comment"), "customer": (r.get("customer") or {}).get("name"), "low": r["low"],
+                        "complaint_no": r.get("complaint_no"), "source": r["source"]} for r in s["recent"][:100]]}
+
+
+def loyalty(c: Ctx) -> dict:
+    o = loy.overview(c.db, int(c.q.get("days") or 30), now_fn=lambda: c.now)
+    member = None
+    if c.q.get("phone"):
+        m = loy.find_member(c.db, c.q["phone"])
+        member = {"name": m["name"], "points": m["points"],
+                  "history": [{"at": h["at"], "what": loy.KIND_LABELS.get(h["kind"], h["kind"]), "points": h["points"],
+                               "ref": h.get("order_no") or h.get("bill_no"), "by": h["by"]} for h in loy.history(c.db, m["phone"])]}
+    return {**{k: o[k] for k in ("members", "owed", "given", "used", "bonus")}, "on": loy.is_on(c.db), "rows": loy.top_members(c.db),
+            "member": member,
+            "rules": {"pkr_per_point": config.LOYALTY_PKR_PER_POINT, "min_points": config.LOYALTY_MIN_POINTS,
+                      "max_percent": config.LOYALTY_MAX_PERCENT, "bonus_every": config.LOYALTY_BONUS_EVERY,
+                      "bonus_points": config.LOYALTY_BONUS_POINTS, "bonus_min": config.LOYALTY_BONUS_MIN_ORDER_PKR}}
+
+
+def customers(c: Ctx) -> dict:
+    return {"rows": [{k: r.get(k) for k in ("phone", "name", "created_at", "last_login_at", "addresses", "orders", "locked_until")}
+                     for r in cus.list_accounts(c.db, c.q.get("search") or None)]}
+
+
+def _lead_rows(c: Ctx) -> list:
+    q = c.q
+    return mkt.leads(c.db, consent=q.get("consent") or "yes", source=q.get("source") or None, branch_id=q.get("branch") or None,
+                     since=q.get("since") or None, ordered_within_days=int(q["days"]) if q.get("days") else None,
+                     now_fn=lambda: c.now)
+
+
+def leads(c: Ctx) -> dict:
+    names = {b["_id"]: b["branch_name"] for b in c.db["branches"].find({}, {"branch_name": 1})}
+    return {**{k: v for k, v in mkt.counts(c.db).items() if k in ("yes", "no")}, "sources": mkt.SOURCES, "branches": names,
+            "rows": [{"name": r["name"], "phone": r["phone_masked"], "ok": r["ok"], "since": (r["at"] or "")[:10],
+                      "source": mkt.SOURCES.get(r["source"], r["source"]), "orders": r["orders"], "last_order": r["last_order"],
+                      "branch": names.get(r["last_branch"], "")} for r in _lead_rows(c)]}
+
+
+# ---------------------------------------------------------------- stock
+def stock(c: Ctx) -> dict:
+    v = inv.stock_view(c.db, c.branch_id)
+    moves = None
+    if c.q.get("ingredient"):
+        moves = [{"date": m["movement_date"], "type": m["movement_type"].replace("_", " ").capitalize(), "change": m.get("qty_signed"),
+                  "unit": m.get("unit"), "ref": m.get("reference") or m["movement_id"], "reason": m.get("reason"), "by": m.get("by"),
+                  "approved_by": m.get("approved_by")}
+                 for m in inv.list_movements(c.db, c.branch_id, ingredient_id=c.q["ingredient"], limit=100)]
+    return {**v, "dishes": inv.affected_dishes(c.db, c.branch_id), "moves": moves, "waste_reasons": list(inv.WASTE_REASONS),
+            "adjust_reasons": list(inv.ADJUST_REASONS), "approval_above": config.INV_APPROVAL_PKR}
+
+
+def purchasing(c: Ctx) -> dict:
+    pos = inv.list_pos(c.db, c.branch_id, statuses=inv.PO_OPEN)
+    receive = c.may("inventory.receive")
+    return {"suggestions": inv.suggestions(c.db, c.branch_id) if c.may("purchasing.manage") else [],
+            "orders": [{**p, "text": inv.po_text(p) if p["status"] != inv.DRAFT else None} for p in pos],
+            "suppliers": [{"id": s["_id"], "name": s["supplier_name"]} for s in c.db["suppliers"].find().sort("supplier_name")]
+            if receive else [],
+            "ingredients": [{"id": r["ingredient_id"], "name": r["name"], "unit": r["unit"], "unit_cost": r["unit_cost"]}
+                            for r in sorted(inv.stock_view(c.db, c.branch_id)["rows"], key=lambda r: r["name"])] if receive else [],
+            "deliveries": [{"no": d["delivery_no"], "date": d["business_date"], "supplier": d.get("supplier_name"),
+                            "po_no": d.get("po_no"), "items": len(d["lines"]), "value": d["total_value"], "by": d["received_by"]}
+                           for d in inv.list_deliveries(c.db, c.branch_id, limit=15)]}
+
+
+def stock_count(c: Ctx) -> dict:
+    """A blind count: the people counting never get the expected amounts, only a manager's review shows them."""
+    now = inv.open_count(c.db, c.branch_id)
+    past = [{"no": x["count_no"], "date": x["business_date"], "category": x.get("category"), "status": x["status"],
+             "approved_by": x.get("approved_by"), "net_value": x.get("net_value")}
+            for x in inv.list_counts(c.db, c.branch_id, limit=10) if x["status"] != inv.COUNT_OPEN]
+    if not now:
+        return {"count": None, "categories": inv.stock_view(c.db, c.branch_id)["categories"], "past": past, "review": None}
+    return {"count": {"no": now["count_no"], "category": now["category"], "by": now["started_by"], "at": now["started_at"],
+                      "done": now["counted_lines"],
+                      "lines": [{"id": ln["ingredient_id"], "name": ln["name"], "unit": ln["unit"],
+                                 "category": ln["category"] or "Other", "counted": ln.get("counted")} for ln in now["lines"]]},
+            "review": inv.review_count(c.db, now["count_no"]) if c.may("inventory.approve") else None, "past": past}
+
+
+# ---------------------------------------------------------------- reports
+def reports(c: Ctx) -> dict:
+    q, today_ = c.q, c.now.date()
+    everywhere = q.get("scope") == "all"
+    if everywhere and c.me.get("branch_ids"):
+        raise DashError("Your account is not set up for all branches.", 403)
+    r = rpt.run(c.db, q.get("name") or "sales", branch_id=None if everywhere else c.branch_id,
+                date_from=q.get("from") or (today_ - timedelta(days=6)).isoformat(), date_to=q.get("to") or today_.isoformat())
+    return {**r, "names": rpt.REPORTS}
+
+
+def pairings(c: Ctx) -> dict:
+    doc = prs.get(c.db, c.branch_id, refresh=False) or prs.count(c.db, c.branch_id)
+    return {"orders": doc["orders"], "pairs": len(doc["pairs"]), "days": doc["days"], "at": doc["computed_at"],
+            "enough": prs.enough_data(doc), "needed": config.PAIRINGS_MIN_ORDERS, "on": config.PAIRINGS_ENABLED,
+            "min_together": config.PAIRINGS_MIN_TOGETHER, "rows": prs.report(doc, Catalog(c.db))}
+
+
+def activity_log(c: Ctx) -> dict:
+    day_, rows = c.q.get("day") or c.now.date().isoformat(), []
+    for prefix in ACTIVITY_GROUPS.get(c.q.get("group") or "", (None,)):
+        rows += activity.search(c.db, action=prefix, date_from=day_, date_to=day_, limit=1000)
+    rows = [{k: r.get(k) for k in ("at", "by", "what", "ref", "detail", "action")} for r in rows
+            if r.get("branch_id") in (c.branch_id, None)]
+    return {"day": day_, "rows": sorted(rows, key=lambda r: r["at"], reverse=True)}
+
+
+# ---------------------------------------------------------------- store settings
+def menu(c: Ctx) -> dict:
+    items = sorted(Catalog(c.db).items(), key=lambda i: (str(i.get("category") or ""), str(i.get("item_name"))))
+    return {"show_soon": mnu.show_coming_soon(c.db),
+            "soon": [{"name": i.get("item_name"), "category": i.get("category") or i.get("category_id"),
+                      "price": i.get("base_price_pkr"), "status": i.get("catalog_status") or "Draft"}
+                     for i in items if mnu.is_coming_soon(i)]}
+
+
+def deals(c: Ctx) -> dict:
+    cat = Catalog(c.db)
+    here, since = cat.branch(c.branch_id), (c.now - timedelta(days=30)).date().isoformat()
+    rows = []
+    for d in sorted(cat.deals(), key=lambda d: d["_id"]):
+        v = dls.view(cat, d, here, c.now)
+        rows.append({"id": d["_id"], "name": d["deal_name"], "price": v["price_pkr"], "normal": v["normal_price_pkr"],
+                     "status": v["status"], "can_order": v["can_order"], "why_not": v["note"], "when": v["when"],
+                     "sold": dls.sales(c.db, d["_id"], since)["qty"], "description": d.get("description"),
+                     "items": [{"menu_id": i["menu_id"], "qty": int(i.get("qty") or 1)} for i in d.get("items") or []],
+                     "groups": [{"label": g.get("label") or "", "qty": int(g.get("qty") or 1),
+                                 "options": [o["menu_id"] for o in g.get("options") or []]} for g in d.get("choice_groups") or []],
+                     "branches": str(d.get("branches") or "Both"), "days": d.get("days") or [],
+                     "window": str(d.get("service_window") or ""), "valid_until": d.get("valid_until")})
+    return {"rows": rows, "days": dls.DAY_LABELS, "statuses": list(dls.STATUSES),
+            "branches": [b["branch_name"] for b in cat.branches()],
+            "dishes": [{"id": i["menu_id"], "name": i["item_name"]} for i in cat.items()]}
+
+
+def areas(c: Ctx) -> dict:
+    check = None
+    if c.q.get("address"):
+        try:
+            a = dlv.quote(c.db, address=c.q["address"], subtotal=int(c.q.get("total") or 0))
+            check = {"ok": True, **{k: a.get(k) for k in ("area", "branch_name", "fee_pkr", "free", "eta_minutes", "short_for_min_pkr")},
+                     "here": a["branch_id"] == c.branch_id}
+        except dlv.DeliveryError as exc:
+            check = {"ok": False, "text": str(exc)}
+    return {"rows": [{"id": z["zone_id"], "area": z["area"], "aliases": z.get("aliases") or [], "fee": z["fee_pkr"],
+                      "min": z.get("min_order_pkr") or 0, "free": z.get("free_above_pkr"), "eta": z.get("eta_minutes"),
+                      "active": z.get("active", True), "sample": bool(z.get("sample"))} for z in dlv.list_zones(c.db, c.branch_id)],
+            "default_free": config.DELIVERY_FREE_ABOVE_PKR, "check": check, "columns": list(dlv.CSV_COLUMNS)}
+
+
+def hours(c: Ctx) -> dict:
+    h, s = hrs.get_hours(c.db, c.branch_id), hrs.status(c.db, c.branch_id)
+    closed = h.get("closed_now") or {}
+    return {"text": s["text"], "open": s["open"], "accepting": s["accepting"], "hours_text": hrs.hours_text(h),
+            "last_call": config.ORDER_LAST_CALL_MINUTES, "closed_now": closed if closed.get("until", "") > c.now.isoformat() else None,
+            "always_open": h.get("always_open", True), "week": h["week"], "days": hrs.DAYS, "day_names": hrs.DAY_NAMES,
+            "closed_dates": h.get("closed_dates") or []}
+
+
+def printing(c: Ctx) -> dict:
+    s = pst.get(c.db, c.branch_id)
+    paper = s["paper_mm"]
+    lines = [{"qty": 2, "item_name": "Chicken Biryani", "line_total_pkr": 840}]
+    sample = {"bill_no": "BILL-PREVIEW", "branch_name": "", "created_at": c.now.isoformat(), "customer": "Ali Khan", "lines": lines,
+              "subtotal": 840, "tax": 0, "total": 840, "paid": 840, "tips": 0, "balance": 0, "status": bil.PAID, "payments": [],
+              "tax_percent": None}
+    head = [s["name"], c.my_branches().get(c.branch_id, "")] + [
+        x for x in (s["address"], s["phone"] and f"Tel: {s['phone']}", s["ntn"] and f"NTN: {s['ntn']}") if x]
+    ticket = {"order_no": "ORD-2026-00042", "order_type": "pickup", "created_at": c.now.isoformat(),
+              "customer": {"name": "Ali Khan"}, "lines": lines}
+    keep = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "name", "address", "phone", "ntn",
+            "footer", "stations", "updated_at", "updated_by")
+    return {**{k: s.get(k) for k in keep}, "logo": (s.get("logo") or {}).get("png_b64"), "limits": pst.TEXT_FIELDS,
+            "max_stations": pst.MAX_STATIONS,
+            "categories": [x["category_name"] for x in Catalog(c.db).categories() if x.get("category_name")],
+            "ticket_preview": tkt.kitchen_ticket(ticket, paper, now_fn=lambda: c.now),
+            "bill_preview": bil.receipt_text(sample, for_customer=True, width=tkt.columns(paper), header=head, footer=s["footer"])}
+
+
+# ---------------------------------------------------------------- admin
+def staff(c: Ctx) -> dict:
+    return {"users": [{k: u.get(k) for k in ("username", "name", "role", "branch_ids", "active", "last_login_at", "locked_until")}
+                      for u in stf.list_users(c.db)],
+            "branches": {b["_id"]: b["branch_name"] for b in c.db["branches"].find({}, {"branch_name": 1})},
+            "roles": [{"id": r.get("role") or r.get("_id"), "label": r["label"], "permissions": r["permissions"]}
+                      for r in stf.list_roles(c.db)],
+            "permissions": stf.PERMISSIONS, "min_pin": config.STAFF_MIN_PIN_LENGTH}
+
+
+# ---------------------------------------------------------------- Home
+def home(c: Ctx) -> dict:
+    """Only the numbers this person's role is about. A number that is missing here gets no card on the screen."""
+    r, today_ = {}, c.now.date().isoformat()
+    if c.may("orders.accept", "kitchen.update", "orders.view", "orders.handover"):
+        rows = [order_out(c, o) for o in svc.list_orders(c.db, branch_id=c.branch_id, statuses=svc.OPEN_STATUSES, limit=500)]
+        by = {s: [o for o in rows if o["status"] == s] for s in svc.OPEN_STATUSES}
+        if c.may("orders.accept"):
+            r["new"] = {"count": len(by[svc.PENDING]), "oldest": max((o["age"] or 0 for o in by[svc.PENDING]), default=0)}
+        if c.may("kitchen.update"):
+            late = [o["cooking"] - o["estimate"] for o in by[svc.CONFIRMED] if o["estimate"] and (o["cooking"] or 0) > o["estimate"]]
+            r["late"] = {"count": len(late), "longest": max(late, default=0)}
+        if c.may("kitchen.update", "orders.view"):
+            r["cooking"] = len(by[svc.CONFIRMED])
+        if c.may("kitchen.update", "orders.handover"):
+            r["ready"] = len(by[svc.READY])
+        if c.may("orders.handover"):
+            r["out"] = len(by[svc.OUT_FOR_DELIVERY])
+    if c.may("orders.view"):
+        done = svc.list_orders(c.db, branch_id=c.branch_id, business_date=today_, statuses=[svc.COMPLETED], limit=1000)
+        r["sales"], r["completed"] = sum(o["total_pkr"] for o in done), len(done)
+    if c.may("reservations.manage", "floor.manage"):
+        rows = rsv.list_reservations(c.db, branch_id=c.branch_id, date=today_, statuses=[rsv.BOOKED, rsv.SEATED])
+        nxt = min((x["time"] for x in rows if x["status"] == rsv.BOOKED and x["time"] >= f"{c.now:%H:%M}"), default=None)
+        r["bookings"] = {"count": len(rows), "seated": sum(x["status"] == rsv.SEATED for x in rows), "next": nxt}
+    if c.may("bills.manage"):
+        rows = bil.list_bills(c.db, branch_id=c.branch_id, statuses=list(bil.OPEN_BILL_STATUSES))
+        r["unpaid"] = {"count": len(rows), "amount": sum(b.get("balance") or 0 for b in rows)}
+    if c.may("chats.reply") and config.LIVE_CHAT_ENABLED:
+        r["chats"] = sum(x["state"] == lch.WAITING for x in lch.open_chats(c.db, c.branch_id))
+    if c.may("complaints.manage"):
+        r["complaints"] = c.db["complaints"].count_documents({"branch_id": c.branch_id, "status": cmp.OPEN})
+    if c.may("ratings.view"):
+        t = rtg.stats(c.db, branch_ids=[c.branch_id], days=7, now_fn=lambda: c.now)["total"]
+        r["rating"] = {"food": t["food"], "ratings": t["ratings"]}
+    if c.may("inventory.view"):
+        t = inv.stock_view(c.db, c.branch_id)["totals"]
+        r["stock"] = {"low": t["reorder"], "out": t["out"]}
+    return r
+
+
+def frame(c: Ctx) -> dict:
+    """The top bar and the menu's small numbers; asked for again every few seconds."""
+    shop, d = hrs.status(c.db, c.branch_id), dys.current_day(c.db, c.branch_id)
+    opened = datetime.fromisoformat(d["opened_at"]) if d else None
+    badges = {}
+    if c.may("orders.accept"):
+        badges["new-orders"] = c.db["orders"].count_documents({"branch_id": c.branch_id, "status": svc.PENDING})
+    if c.may("chats.reply") and config.LIVE_CHAT_ENABLED:
+        badges["chats"] = sum(x["state"] == lch.WAITING for x in lch.open_chats(c.db, c.branch_id))
+    if c.may("complaints.manage"):
+        badges["complaints"] = c.db["complaints"].count_documents({"branch_id": c.branch_id, "status": cmp.OPEN})
+    return {"accepting": shop["accepting"], "shop_text": shop["text"], "badges": badges, "now": c.now.isoformat(),
+            "day": {"opened_at": d["opened_at"], "minutes": int((c.now - opened).total_seconds() // 60)} if d else None,
+            "start_day_first": starts_day_first(c)}
+
+
+def starts_day_first(c: Ctx) -> bool:
+    """A cashier before Start Day: they may start the day, and nothing else yet."""
+    return (c.may("day.start") and not c.may("day.manage") and not dys.ready_for_orders(c.db, c.branch_id))
+
+
+# name in the address: (function, the permissions of which ANY ONE is enough; () = everybody who is logged in)
+SCREENS = {
+    "home": (home, ()), "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
+    "handover": (handover, ("orders.handover",)), "riders": (riders, ("bills.manage", "riders.manage")),
+    "today": (today, ("orders.view",)), "floor": (floor, ("floor.manage",)),
+    "tables": (table_choices, ("floor.manage", "reservations.manage")), "reservations": (reservations, ("reservations.manage",)),
+    "bills": (bills, ("bills.manage",)), "bill": (bill, ("bills.manage",)), "day": (day, ("day.manage",)),
+    "chats": (chats, ("chats.reply",)), "chat-history": (chat_history, ("chats.view",)),
+    "complaints": (complaints, ("complaints.manage",)), "ratings": (ratings, ("ratings.view",)),
+    "loyalty": (loyalty, ("loyalty.view",)), "customers": (customers, ("customers.manage",)), "leads": (leads, ("leads.view",)),
+    "stock": (stock, ("inventory.view",)), "purchasing": (purchasing, ("purchasing.manage", "inventory.receive")),
+    "stock-count": (stock_count, ("inventory.count",)), "reports": (reports, ("reports.view",)),
+    "pairings": (pairings, ("reports.view",)), "activity": (activity_log, ("activity.view",)),
+    "menu": (menu, ("store.manage",)), "deals": (deals, ("store.manage",)), "areas": (areas, ("store.manage",)),
+    "hours": (hours, ("store.manage",)), "printing": (printing, ("printing.manage",)), "staff": (staff, ("staff.manage",)),
+}

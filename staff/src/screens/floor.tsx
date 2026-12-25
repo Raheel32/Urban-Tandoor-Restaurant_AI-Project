@@ -1,0 +1,120 @@
+// Front of house: the tables now, and the bookings of a day.
+import { useState } from "react";
+import type { Row } from "../api";
+import { day, howLong, plural, today } from "../format";
+import { useAct, useMay, useScreen, useShared } from "../state";
+import { Button, Card, Dialog, Empty, Loaded, Note, Num, Page, Pill, Select, Tabs, Text, useForm, useSlow, type Tone } from "../ui";
+
+const CANCEL = ["Guest called to cancel", "Restaurant closed", "Booked by mistake", "Other"];
+const STATE: Record<string, [string, Tone]> = { free: ["Free", "ok"], occupied: ["Occupied", "plain"], reserved: ["Reserved soon", "warn"], inactive: ["Not in use", "plain"] };
+
+/** Free tables that suit the party, now or at a time; a tap books or seats there. */
+function TablePicker({ party, date, time, verb, pick, busy }: { party: number; date?: string; time?: string; verb: string; pick: (tables?: number[]) => void; busy: boolean }) {
+  const o = useScreen("tables", { party: useSlow(party || 1), date, time });
+  if (o.error) return <Note tone="warn">{o.error}</Note>;
+  if (!o.data) return <p className="muted">Looking for free tables…</p>;
+  const d = o.data;
+  const choices = d.tables.length ? d.tables.map((t: Row) => ({ nos: [t.table_no], name: t.label, note: `${t.seats} seats${t.area ? ` · ${t.area}` : ""}` }))
+    : (d.joined ?? []).map((g: Row) => ({ nos: g.table_nos, name: `Tables ${g.table_nos.join(" + ")}`, note: `${g.seats} seats together` }));
+  if (!choices.length) return <Note tone="warn">No table for {party} guests is free {time ? "at that time" : "now"}.</Note>;
+  return (
+    <div className="stack">
+      {!d.tables.length ? <Note>No single table is big enough. These neighbouring tables can be joined.</Note> : !d.best_fit && <Note>No {d.best_size}-seat table is free. These {d.size}-seat tables are.</Note>}
+      <div className="grid three stats">{choices.map((c: Row) => <button key={c.nos.join()} type="button" className="card" disabled={busy} onClick={() => pick(c.nos)}><b>{c.name}</b><span className="muted small">{c.note}</span><span className="ok-text small">{verb} here</span></button>)}</div>
+      <Button busy={busy} onClick={() => pick()}>{verb} at any free table</Button>
+    </div>
+  );
+}
+
+export function Floor() {
+  const screen = useScreen("floor", {}, 12), { act, busy } = useAct(), may = useMay(), { go } = useShared();
+  const [show, setShow] = useState("all"), [walk, setWalk] = useState(false);
+  const set = (r: Row, status: string) => act("booking.status", { reservation_no: r.no, status }, r.no);
+  return (
+    <Loaded of={screen}>{(d) => {
+      const n = (s: string) => d.tables.filter((t: Row) => t.state === s).length, rows = d.tables.filter((t: Row) => show === "all" || t.state === show);
+      return (
+        <Page title="Floor" sub={`${plural(d.tables.length, "table")}. Seat walk-ins, seat bookings and clear tables.`} actions={<Button kind="main" icon="add" onClick={() => setWalk(true)}>Seat walk-in</Button>}>
+          <Tabs label="Show tables" value={show} onChange={setShow} options={[["all", "All", d.tables.length], ["free", "Free", n("free")], ["occupied", "Occupied", n("occupied")], ["reserved", "Reserved soon", n("reserved")]]} />
+          <div className="grid six even">{rows.map((t: Row) => {
+            const [text, tone] = STATE[t.state] ?? [t.state, "plain"], r = t.seated ?? t.next;
+            return (
+              <Card key={t.no} tone={t.state === "reserved" ? "warn" : undefined}>
+                <div className="row between"><h3>{t.label}</h3><small className="muted">{t.seats} seats</small></div>
+                <div><Pill tone={tone}>{text}</Pill></div>
+                {t.seated && <p className="small"><b>{t.seated.guest}</b><br />{plural(t.seated.party, "guest")} · {howLong(t.seated.seated_minutes)}</p>}
+                {!t.seated && t.orders.length > 0 && <p className="small">Open order: {t.orders.join(", ")}</p>}
+                {t.next && <p className="small muted">Next {t.next.time}: {t.next.guest}, {t.next.party} guests{t.next.tables.length > 1 && ` (tables ${t.next.tables.join(" + ")})`}</p>}
+                {!r && !t.orders.length && <p className="small muted">{t.state === "free" ? "Ready for walk-in" : ""}</p>}
+                {t.seated && <><Button busy={busy === t.seated.no} onClick={() => set(t.seated, "COMPLETED")}>Clear table</Button>{may("bills.manage") && t.orders.length > 0 && <Button kind="quiet" onClick={() => go("bills")}>Go to bill</Button>}</>}
+                {!t.seated && t.next && t.state === "reserved" && <div className="buttons"><Button kind="main" busy={busy === t.next.no} onClick={() => set(t.next, "SEATED")}>Seat</Button>{may("reservations.manage") && <Button onClick={() => set(t.next, "NO_SHOW")}>No-show</Button>}</div>}
+              </Card>);
+          })}</div>
+          {!rows.length && <p className="card muted">No table is in this state.</p>}
+          {walk && <WalkIn onClose={() => setWalk(false)} />}
+        </Page>
+      );
+    }}</Loaded>
+  );
+}
+function WalkIn({ onClose }: { onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm({ party: "2", name: "" });
+  return (
+    <Dialog title="Seat walk-in guests" onClose={onClose} wide>
+      <div className="row two"><Num label="Guests" min={1} step={1} value={f.party} onChange={set("party")} /><Text label="Name (optional)" value={f.name} onChange={set("name")} /></div>
+      <TablePicker party={Number(f.party)} verb="Seat" busy={!!busy} pick={async (tables) => { if (await act("table.walk_in", { party: Number(f.party), name: f.name, tables })) onClose(); }} />
+    </Dialog>
+  );
+}
+
+const TONE: Record<string, Tone> = { BOOKED: "plain", SEATED: "ok", COMPLETED: "ok", NO_SHOW: "bad", CANCELLED: "bad" };
+export function Reservations() {
+  const [date, setDate] = useState(today()), screen = useScreen("reservations", { day: date }, 20), { act, busy } = useAct(), may = useMay();
+  const [add, setAdd] = useState(false), [cancel, setCancel] = useState<Row | null>(null);
+  const set = (r: Row, status: string) => act("booking.status", { reservation_no: r.no, status }, r.no);
+  const which = date === today() ? "today" : date === today(1) ? "tomorrow" : "other";
+  return (
+    <Page title="Reservations" sub={screen.data ? `${plural(screen.data.rows.length, "booking")} on ${day(date)}` : " "} actions={<Button kind="main" icon="add" onClick={() => setAdd(true)}>New booking</Button>}>
+      <div className="row"><Tabs label="Day" value={which} onChange={(v) => setDate(v === "tomorrow" ? today(1) : today())} options={[["today", "Today"], ["tomorrow", "Tomorrow"]]} />
+        <input type="date" aria-label="Pick a date" style={{ width: "auto" }} value={date} min={today(-30)} max={screen.data?.last_day} onChange={(e) => e.target.value && setDate(e.target.value)} /></div>
+      <Loaded of={screen}>{(d) => {
+        const hours = [...new Set<string>(d.rows.map((r: Row) => r.time.slice(0, 2)))];
+        return (
+          <>
+            {!d.rows.length && <Empty title="No bookings on this day" icon="book" />}
+            {hours.map((h) => <section key={h} className="stack"><h2>{h}:00</h2>{d.rows.filter((r: Row) => r.time.startsWith(h)).map((r: Row) => (
+              <Card key={r.no}><div className="row between">
+                <div><b>{r.time} · {r.guest}</b><p className="muted small">{plural(r.party, "guest")} · {r.tables.length > 1 ? "Tables" : "Table"} {r.tables.join(" + ")}{r.phone && <> · <a href={`tel:${r.phone}`}>{r.phone}</a></>} · {r.no}</p></div>
+                <Pill tone={TONE[r.status]}>{r.status_text}</Pill></div>
+                {r.note && <Note tone="warn" icon="info">{r.note}</Note>}
+                {r.status === "BOOKED" && <div className="row">{may("floor.manage") && <Button kind="main" busy={busy === r.no} onClick={() => set(r, "SEATED")}>Seat</Button>}<Button onClick={() => set(r, "NO_SHOW")}>No-show</Button><Button kind="quiet" onClick={() => setCancel(r)}>Cancel booking</Button></div>}
+                {r.status === "SEATED" && may("floor.manage") && <div className="row"><Button busy={busy === r.no} onClick={() => set(r, "COMPLETED")}>Clear table</Button></div>}
+              </Card>))}</section>)}
+            {add && <NewBooking date={date} d={d} onClose={() => setAdd(false)} />}
+          </>
+        );
+      }}</Loaded>
+      {cancel && <CancelBooking r={cancel} onClose={() => setCancel(null)} />}
+    </Page>
+  );
+}
+function CancelBooking({ r, onClose }: { r: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm({ reason: CANCEL[0], detail: "" });
+  return (
+    <Dialog title="Cancel booking" onClose={onClose}><p className="muted">{r.guest}, {day(r.date)} {r.time}, {plural(r.party, "guest")}</p>
+      <Select label="Reason" value={f.reason} onChange={set("reason")} options={CANCEL} /><Text label="Details (optional)" value={f.detail} onChange={set("detail")} />
+      <div className="buttons"><Button onClick={onClose}>Keep it</Button><Button kind="danger" busy={!!busy} onClick={async () => { if (await act("booking.status", { reservation_no: r.no, status: "CANCELLED", ...f })) onClose(); }}>Cancel booking</Button></div></Dialog>
+  );
+}
+function NewBooking({ date, d, onClose }: { date: string; d: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm({ date: date < today() ? today() : date, time: "20:00", party: "2", name: "", phone: "", note: "" });
+  const times: string[] = []; for (let m = 0; m < 1440; m += d.slot_minutes) times.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+  return (
+    <Dialog title="New booking" onClose={onClose} wide>
+      <div className="row three"><Text label="Date" type="date" value={f.date} min={today()} max={d.last_day} onChange={set("date")} /><Select label="Time" value={f.time} onChange={set("time")} options={times} /><Num label="Guests" min={1} step={1} value={f.party} onChange={set("party")} /></div>
+      <div className="row two"><Text label="Guest name" value={f.name} onChange={set("name")} /><Text label="Mobile number" type="tel" value={f.phone} onChange={set("phone")} placeholder="0300 1234567" /></div>
+      <Text label="Note (optional)" value={f.note} onChange={set("note")} />
+      <TablePicker party={Number(f.party)} date={f.date} time={f.time} verb="Book" busy={!!busy} pick={async (tables) => { if (await act("booking.create", { ...f, party: Number(f.party), tables })) onClose(); }} />
+    </Dialog>
+  );
+}

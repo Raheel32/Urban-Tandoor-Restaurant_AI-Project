@@ -1,0 +1,26 @@
+{
+  "name": "urban-tandoor-staff",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Urban Tandoor staff dashboard: orders, kitchen, floor, bills, stock, customers, reports and settings",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/bricolage-grotesque": "5.3.2",
+    "@material-symbols/svg-400": "0.48.3",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.7.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.5"
+  }
+}

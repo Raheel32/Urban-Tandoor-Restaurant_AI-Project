@@ -1,0 +1,178 @@
+// Money: bills (discount, points, payments, void) and the day (start, cash in and out, blind count, close).
+import { useEffect, useState } from "react";
+import type { Row } from "../api";
+import { download } from "../device";
+import { clock, day, num, pkr, plural, when } from "../format";
+import { useAct, useMay, useScreen, useShared } from "../state";
+import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Select, Stat, Table, Tabs, Text, useForm } from "../ui";
+import { TYPE } from "./orders";
+
+const DISCOUNTS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"];
+const VOIDS = ["Wrong order billed", "Customer left without paying", "Duplicate bill", "Other"];
+
+export function Bills({ part }: { part: string }) {
+  const screen = useScreen("bills", {}, 12), { act, busy } = useAct(), { go } = useShared(), may = useMay();
+  const [tab, setTab] = useState<"ready" | "open" | "done">("ready");
+  const d = screen.data, pick = part || d?.open[0]?.bill_no;
+  const make = async (r: Row) => { const b = await act("bill.create", { order_no: r.order_no, reservation_no: r.reservation_no }, r.order_no ?? r.reservation_no); if (b) { go(`bills/${b.bill_no}`); setTab("open"); } };
+  useEffect(() => { if (part) setTab("open"); }, []);                                             // eslint-disable-line
+  return (
+    <Loaded of={screen}>{(d) => (
+      <Page title="Bills" sub="Make a bill, take the payment, work out the change">
+        {!d.day_open && <Note tone="warn">The day has not been started: bills can be made, but payments wait. {may("day.manage") ? <button type="button" className="link-btn" onClick={() => go("day")}>Start the day</button> : "Ask a manager to start the day."}</Note>}
+        <div className="split">
+          <section className="stack"><Tabs label="Bills" value={tab} onChange={setTab} options={[["ready", "Ready to bill", d.ready.length], ["open", "Open bills", d.open.length], ["done", "Paid", d.done.length]]} />
+            {tab === "ready" && (d.ready.length ? d.ready.map((r: Row) => <Card key={r.order_no ?? r.reservation_no}>
+              <div className="total"><b>{r.reservation_no ? `Table ${r.tables.join(", ")}` : r.order_no}</b><b>{pkr(r.total)}</b></div>
+              <p className="muted small">{r.customer} · {r.reservation_no ? plural(r.orders, "order") : TYPE[r.type]?.[0]} · {r.status_text}</p>
+              <Button busy={busy === (r.order_no ?? r.reservation_no)} onClick={() => make(r)}>{r.reservation_no ? "Bill this table" : "Make bill"}</Button></Card>) : <p className="card muted">Nothing is waiting. New orders appear here until they are billed.</p>)}
+            {tab === "open" && (d.open.length ? d.open.map((b: Row) => <button key={b.bill_no} type="button" className={`card${b.bill_no === pick ? " picked" : ""}`} aria-pressed={b.bill_no === pick} onClick={() => go(`bills/${b.bill_no}`)}>
+              <span className="total"><b>{b.customer}</b><b>{pkr(b.balance)}</b></span><span className="row between"><small className="muted">{b.bill_no}</small><Pill tone="warn">{b.status === "PARTIALLY_PAID" ? "Part paid" : "To pay"}</Pill></span></button>) : <p className="card muted">No open bills.</p>)}
+            {tab === "done" && (d.done.length ? <Card><div className="list">{d.done.map((b: Row) => <button key={b.bill_no} type="button" className="list-row" onClick={() => go(`bills/${b.bill_no}`)}><span>{b.customer}<br /><small className="muted">{b.bill_no}{b.paid_with.length > 0 && ` · ${b.paid_with.join(", ")}`}</small></span><span className="right">{pkr(b.total)}<br /><Pill tone={b.status === "PAID" ? "ok" : "bad"}>{b.status === "PAID" ? "Paid" : "Void"}</Pill></span></button>)}</div></Card> : <p className="card muted">No bill has been paid today.</p>)}
+          </section>
+          {pick ? <Bill key={pick} no={pick} /> : <Card className="empty"><h2>No bill is open</h2><p className="muted">Choose an order under Ready to bill to make its bill.</p></Card>}
+        </div>
+      </Page>)}</Loaded>
+  );
+}
+
+function Bill({ no }: { no: string }) {
+  const [parts, setParts] = useState(1), screen = useScreen("bill", { bill_no: no, parts }), { act, busy } = useAct();
+  const [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | null>(null);
+  return (
+    <Loaded of={screen}>{(b) => {
+      const line = (label: string, value: unknown, minus = false) => (value ? <div className="total"><span className="muted">{label}</span><span className={minus ? "bad-text" : ""}>{minus && "− "}{pkr(value)}</span></div> : null);
+      const open = ["UNPAID", "PARTIALLY_PAID"].includes(b.status);
+      return (
+        <Card className="bill">
+          <div className="row between"><div><h2>{b.customer}</h2><p className="muted small">{b.bill_no} · {when(b.created_at)}</p></div>
+            <div className="row"><Pill tone={b.status === "PAID" ? "ok" : b.status === "VOID" ? "bad" : "warn"}>{({ PAID: "Paid", VOID: "Void", PARTIALLY_PAID: "Part paid" } as Row)[b.status] ?? "To pay"}</Pill>
+              <Button icon="print" aria-label="Print the bill" busy={busy === "bill.print"} onClick={() => act("bill.print", { bill_no: no })} />
+              <More label="More for this bill" items={[["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
+          <ul className="lines">{(b.lines ?? []).map((l: Row, i: number) => <li key={i} className="total"><span><b>{l.qty}x</b> {l.item_name}</span><span>{pkr(l.line_total_pkr)}</span></li>)}</ul><hr />
+          {line("Subtotal", b.subtotal)}{line(`Discount${b.discount?.reason ? ` (${b.discount.reason})` : ""}`, b.discount?.amount, true)}{line("Loyalty points", b.points, true)}{line("Tax", b.tax)}{line("Service charge", b.service_charge)}{line("Delivery", b.delivery_fee)}{line("Tips", b.tips)}{b.paid > 0 && open && line("Already paid", b.paid, true)}
+          {b.delivery_fee_note && <p className="muted small">{b.delivery_fee_note}</p>}
+          <div className="total big"><b>{open ? "To pay" : "Total"}</b><strong>{pkr(open ? b.balance : b.total)}</strong></div>
+          {b.credits.map((c: Row) => <Note key={c.id} tone="ok" icon="gift">This customer has a complaint credit of <b>{pkr(c.amount)}</b> ({c.complaint_no}, approved by {c.approved_by}, until {day(c.until)}).<br /><Button busy={!!busy} onClick={() => act("bill.credit", { bill_no: no, credit_id: c.id })}>Use it on this bill</Button></Note>)}
+          {b.points_on && b.status !== "VOID" && <Points b={b} />}
+          {open && (b.day_open ? <Pay key={`${b.balance}`} b={b} /> : <Note tone="warn">Start the day before taking payments.</Note>)}
+          {window_ === "receipt" && <Dialog title="Receipt" onClose={() => setWindow(null)}><pre>{b.receipt}</pre><Button icon="file" onClick={() => download(`${no}.txt`, b.receipt, "text/plain")}>Download</Button></Dialog>}
+          {window_ === "split" && <Dialog title="Split the bill" onClose={() => { setWindow(null); setParts(1); }}><Num label="Split equally between how many people?" min={1} max={30} step={1} value={parts} onChange={(v) => setParts(Math.max(1, Math.min(30, Math.floor(Number(v)) || 1)))} />
+            {b.shares && <><div className="pills">{b.shares.map((s: number, i: number) => <Pill key={i}>{pkr(s)}</Pill>)}</div><p className="muted">Take one payment per person, with any payment method.</p></>}</Dialog>}
+          {window_ === "discount" && <Discount b={b} onClose={() => setWindow(null)} />}
+          {window_ === "void" && <Void b={b} onClose={() => setWindow(null)} />}
+        </Card>
+      );
+    }}</Loaded>
+  );
+}
+
+function Pay({ b }: { b: Row }) {
+  const { act, busy } = useAct(), { me } = useShared();
+  const [f, set] = useForm({ method: b.method as string, amount: String(b.balance), tip: "0", other: "", received: String(b.balance), reference: "" });
+  const amount = Number(f.amount) || 0, tip = f.tip === "other" ? Number(f.other) || 0 : Math.round(amount * Number(f.tip)) / 100, all = Math.round((amount + tip) * 100) / 100;
+  useEffect(() => { set("received")(String(all)); }, [all]);                                       // eslint-disable-line
+  const change = (Number(f.received) || 0) - all, cash = f.method === "cash";
+  return (
+    <div className="card soft">
+      <b>Payment method</b>
+      <div className="buttons">{([["cash", "Cash", "cash"], ["card", "Card", "card"], ["online", "Online", "qr"]] as const).map(([v, t, i]) => <Button key={v} icon={i} kind={f.method === v ? "main" : "plain"} aria-pressed={f.method === v} onClick={() => set("method")(v)}>{t}</Button>)}</div>
+      <div className="row two"><Num label="Amount towards the bill (PKR)" max={b.balance} value={f.amount} onChange={set("amount")} />
+        <Select label="Tip" value={f.tip} onChange={set("tip")} options={[["0", "No tip"], ...me.tips.map((t) => [String(t), `${t}%`] as [string, string]), ["other", "Other amount"]]} /></div>
+      {f.tip === "other" && <Num label="Tip (PKR)" value={f.other} onChange={set("other")} />}
+      {cash ? <div className="row two end"><Num label="Cash received (PKR)" value={f.received} onChange={set("received")} />
+        <div className={`total card${change < 0 ? " edge-bad" : ""}`} style={{ flexDirection: "row", padding: "10px 14px" }}><span>{change < 0 ? "Missing" : "Change due"}</span><strong>{pkr(Math.abs(change))}</strong></div></div>
+        : <Text label="Card slip or transfer number (optional)" value={f.reference} onChange={set("reference")} />}
+      <Button kind="main" icon="circle" wide busy={busy === "bill.pay"} disabled={!amount || (cash && change < 0)} onClick={() => act("bill.pay", { bill_no: b.bill_no, method: f.method, amount, tip, received: Number(f.received), reference: f.reference })}>Take {pkr(all)}</Button>
+    </div>
+  );
+}
+
+function Points({ b }: { b: Row }) {
+  const { act, busy } = useAct(), [phone, setPhone] = useState(""), [use, setUse] = useState<string | null>(null), no = b.bill_no;
+  return (
+    <details><summary>Loyalty points{b.points ? ` (${num(b.points)} used)` : b.members[0] ? ` (${num(b.members[0].points)} available)` : ""}</summary><div className="stack">
+      {!b.members.length && <><p className="muted small">Does the guest have an app account, or do they order on WhatsApp? Add their number: this bill then earns points.</p>
+        <div className="row end"><Text label="Customer's mobile number" type="tel" value={phone} onChange={setPhone} placeholder="0300 1234567" /><Button busy={!!busy} disabled={!phone} onClick={() => act("bill.points", { bill_no: no, what: "add", phone })}>Add customer</Button></div></>}
+      {b.members.map((m: Row) => <div key={m.phone} className="stack"><p><b>{m.name || "Customer"}</b> · {m.masked} · {num(m.points)} points</p>
+        {b.can_change && !b.points_staff && (m.locked ? <p className="muted small">These points were earned on WhatsApp before the app account was made. The customer must send us a WhatsApp message from this number first.</p>
+          : m.usable > 0 ? <><div className="row end"><Num label="Points to use (1 point = PKR 1)" step={1} min={1} max={m.usable} value={use ?? m.usable} onChange={setUse} /><Button busy={!!busy} onClick={() => act("bill.points", { bill_no: no, what: "use", phone: m.phone, points: Number(use ?? m.usable) })}>Use points</Button></div><p className="muted small">Only for the customer who is here: ask to see the points on their phone.</p></>
+            : <p className="muted small">Not enough points to use on this bill yet.</p>)}</div>)}
+      {b.points_staff && b.can_change && <Button busy={!!busy} onClick={() => act("bill.points", { bill_no: no, what: "remove" })}>Take the {num(b.points_staff.points)} points off again</Button>}
+    </div></details>
+  );
+}
+function Discount({ b, onClose }: { b: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm<Row>({ kind: "percent", value: "", reason: DISCOUNTS[0], detail: "", manager: "", manager_pin: "" });
+  return (
+    <Dialog title="Discount" onClose={onClose}>
+      <Tabs label="Kind of discount" value={f.kind} onChange={set("kind")} options={[["percent", "Percent"], ["amount", "Amount in PKR"]]} />
+      <Num label={f.kind === "percent" ? "Percent off" : "PKR off"} value={f.value} onChange={set("value")} />
+      <Select label="Reason" value={f.reason} onChange={set("reason")} options={DISCOUNTS} /><Text label="Details (optional)" value={f.detail} onChange={set("detail")} />
+      <Approval permission="discounts.approve" f={f} set={set} />
+      <div className="buttons">{b.discount && <Button busy={!!busy} onClick={async () => { if (await act("bill.discount", { bill_no: b.bill_no, remove: true })) onClose(); }}>Remove the discount</Button>}
+        <Button kind="main" busy={!!busy} disabled={!Number(f.value)} onClick={async () => { if (await act("bill.discount", { bill_no: b.bill_no, ...f, value: Number(f.value) })) onClose(); set("manager_pin")(""); }}>Apply discount</Button></div>
+    </Dialog>
+  );
+}
+function Void({ b, onClose }: { b: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm<Row>({ reason: VOIDS[0], detail: "", manager: "", manager_pin: "" });
+  return (
+    <Dialog title={`Void ${b.bill_no}`} onClose={onClose}>
+      {b.payments?.length > 0 && <Note tone="warn">Money already taken is refunded and recorded in today's day close.</Note>}
+      <Select label="Reason" value={f.reason} onChange={set("reason")} options={VOIDS} /><Text label="Details (optional)" value={f.detail} onChange={set("detail")} />
+      <Approval permission="voids.approve" f={f} set={set} />
+      <div className="buttons"><Button onClick={onClose}>Keep the bill</Button><Button kind="danger" busy={!!busy} onClick={async () => { if (await act("bill.void", { bill_no: b.bill_no, ...f })) onClose(); set("manager_pin")(""); }}>Void this bill</Button></div>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Day close
+export function DayClose() {
+  const [counted, setCounted] = useState<number | null>(null), screen = useScreen("day", { counted }, 30), { act, busy } = useAct();
+  const [count, setCount] = useState(""), [cash, setCash] = useState<string | null>(null), [move, setMove] = useState(false);
+  const step = (n: number, text: string, on: boolean) => <button key={n} type="button" aria-pressed={on} disabled>{n} {text}</button>;
+  return (
+    <Loaded of={screen}>{(d) => (
+      <Page title="Day close" sub={d.day ? `${d.day.day_no} · opened ${when(d.day.opened_at)} by ${d.day.opened_by} · opening cash ${pkr(d.day.opening_float)}` : "The day has not been started"} actions={d.day && <Button icon="cash" onClick={() => setMove(true)}>Cash in or out</Button>}>
+        {!d.day && <Card className="narrow"><h2>Start the day</h2><p className="muted">Count the cash in the drawer. Accepting orders and taking payments need an open day.</p>
+          <Num label="Opening cash in the drawer (PKR)" value={cash ?? d.default_float} onChange={setCash} /><Button kind="main" icon="play" busy={!!busy} onClick={() => act("day.start", { opening_float: Number(cash ?? d.default_float) })}>Start day</Button></Card>}
+        {d.day && <>
+          <div className="grid four stats"><Stat label="Cash sales" icon={d.count ? undefined : "lock"} value={d.count ? pkr(d.count.cash) : "Hidden"} note={d.count ? undefined : "Shown after you count"} /><Stat label="Card" value={pkr(d.totals.card)} /><Stat label="Online" value={pkr(d.totals.online)} /><Stat label="Tips" value={pkr(d.totals.tips)} />
+            <Stat label="Bills paid" value={d.totals.bills_paid} /><Stat label="Discounts" value={pkr(d.totals.discounts)} note={d.totals.points ? `and ${num(d.totals.points)} points` : undefined} /><Stat label="Voids" value={d.totals.voids} /><Stat label="Refunds" value={pkr(d.totals.refunds)} /></div>
+          {d.partly_paid.length > 0 && <Note tone="bad">Partly paid bills. Finish or void them before closing: {d.partly_paid.join(", ")}</Note>}
+          {d.unpaid.length > 0 && <Note tone="warn">Unpaid bills: {d.unpaid.join(", ")}</Note>}
+          {d.with_riders.length > 0 && <Note tone="warn" icon="bike">Cash still with riders, not in the drawer: {d.with_riders.map((r: Row) => `${r.name} ${pkr(r.cash)}`).join(", ")}. Receive it under Riders before you count.</Note>}
+          <Card><div className="tabs" aria-label="Steps">{step(1, "Count cash", !d.count)}{step(2, "Check and close", !!d.count)}</div>
+            {!d.count ? <div className="narrow stack"><p className="muted">Count all the cash in the drawer, the opening cash too. What the system expects is shown only after your count.</p>
+              <Num label="Cash counted (PKR)" value={count} onChange={setCount} /><Button kind="main" disabled={count === ""} onClick={() => setCounted(Number(count))}>Submit count</Button></div>
+              : <CloseForm key={d.count.counted} c={d.count} back={() => setCounted(null)} />}</Card>
+          {d.moves.length > 0 && <><h2>Cash in and out today</h2><Table rows={d.moves} columns={[{ key: "reason", label: "Reason" }, { key: "at", label: "Time", show: (m) => clock(m.at) }, { key: "kind", label: "Kind", show: (m) => (m.kind === "IN" ? "Put in" : "Taken out") }, { key: "by", label: "By" }, { key: "approved_by", label: "Approved by" }, { key: "amount", label: "Amount", right: true, show: (m) => pkr(m.amount) }]} /></>}
+        </>}
+        {d.history.length > 0 && <><h2>Past days</h2><Table rows={d.history} columns={[{ key: "date", label: "Date", show: (h) => day(h.date) }, { key: "by", label: "Closed by" }, { key: "net_sales", label: "Net sales", right: true, show: (h) => pkr(h.net_sales) }, { key: "expected", label: "Expected", right: true, show: (h) => pkr(h.expected) }, { key: "counted", label: "Counted", right: true, show: (h) => pkr(h.counted) },
+          { key: "over_short", label: "Difference", show: (h) => <><Pill tone={h.over_short === 0 ? "ok" : "bad"}>{h.over_short === 0 ? "Matches" : `${h.over_short < 0 ? "Short" : "Over"} ${pkr(Math.abs(h.over_short))}`}</Pill>{h.note && <small className="muted"><br />{h.note}</small>}</> }, { key: "to_bank", label: "To bank", right: true, show: (h) => pkr(h.to_bank) }]} /></>}
+        {move && <CashMove onClose={() => setMove(false)} />}
+      </Page>)}</Loaded>
+  );
+}
+function CloseForm({ c, back }: { c: Row; back: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm({ float_left: String(c.float_left), note: "" });
+  return (
+    <div className="stack">
+      <div className="grid four stats"><Stat label="Counted" value={pkr(c.counted)} /><Stat label="Expected" value={pkr(c.expected)} /><Stat label="Difference" tone={c.difference ? "bad" : "ok"} value={pkr(c.difference)} /><Stat label="Net sales" value={pkr(c.net_sales)} /></div>
+      <p className="muted small">Expected = opening cash + cash sales + cash tips − cash refunds + cash in − cash out.</p>
+      <div className="narrow stack"><Num label="Cash to leave in the drawer for the next day (PKR)" max={c.counted} value={f.float_left} onChange={set("float_left")} />
+        <Text label={c.note_needed ? "Note (required: the drawer does not match)" : "Note (optional)"} value={f.note} onChange={set("note")} />
+        <Button kind="main" icon="lock" busy={!!busy} disabled={c.note_needed && !f.note.trim()} onClick={async () => { if (await act("day.close", { counted: c.counted, float_left: Number(f.float_left), note: f.note })) back(); }}>Close day</Button></div>
+    </div>
+  );
+}
+function CashMove({ onClose }: { onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm<Row>({ kind: "IN", amount: "", reason: "", manager: "", manager_pin: "" });
+  return (
+    <Dialog title="Cash in or out" onClose={onClose}><Tabs label="Direction" value={f.kind} onChange={set("kind")} options={[["IN", "Put in"], ["OUT", "Take out"]]} />
+      <Num label="Amount (PKR)" value={f.amount} onChange={set("amount")} /><Text label="Reason" value={f.reason} onChange={set("reason")} placeholder="e.g. paid the ice supplier" />
+      {f.kind === "OUT" && <Approval permission="cash_out.approve" f={f} set={set} />}
+      <Button kind="main" busy={!!busy} disabled={!Number(f.amount) || !f.reason.trim()} onClick={async () => { if (await act("day.move", { ...f, amount: Number(f.amount) })) onClose(); set("manager_pin")(""); }}>Record</Button></Dialog>
+  );
+}
