@@ -37,7 +37,7 @@ RES_GRACE_MINUTES=15               # later than this = no-show, the table is rel
 RES_MIN_LEAD_MINUTES=30            # guests book at least this far ahead (staff can book for right now)
 RES_MAX_DAYS_AHEAD=30
 RES_MAX_PARTY=12                   # bigger groups are asked to call (staff can book any size)
-RES_NO_SHOW_LIMIT=2                # this many no-shows in 90 days -> that phone number must book through staff
+RES_NO_SHOW_LIMIT=2                # this many no-shows in 90 days -> that phone number must book through staff (0 = rule off)
 RES_RESERVED_SOON_MINUTES=60       # the floor shows a table as "reserved soon" this early; guests can be seated this early
 ```
 
@@ -155,6 +155,12 @@ table number; it sends guests who want to choose to the map.
 Guests who sat down without **Seat walk-in** have no time locked. So a table with an open or unpaid QR order is not given to a
 booking that starts in the next 2 hours 15 minutes (the longest usual stay plus the cleaning time). Paying, **New PIN** (when
 the order is finished) or cancelling the order frees it. An order older than 6 hours no longer counts.
+
+### A number that cannot book online
+
+A guest who missed `RES_NO_SHOW_LIMIT` bookings in 90 days is told that the **number** cannot book online and to call the
+restaurant. Staff see these numbers in the dashboard under **Reservations**, with the missed bookings. **Allow online booking
+again** makes the earlier ones stop counting; they stay in the list, and a new one counts again.
 
 ## 5. API
 
