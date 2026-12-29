@@ -12,7 +12,7 @@ export function Staff() {
       const label = Object.fromEntries(d.roles.map((r: Row) => [r.id, r.label])), w = search.trim().toLowerCase();
       const rows = d.users.filter((u: Row) => (!role || u.role === role) && (!w || `${u.name} ${u.username}`.toLowerCase().includes(w)));
       return (
-        <Page title="Staff" sub="People, their PINs, and what each role may do" actions={<Button kind="main" icon="add" onClick={() => setEdit({})}>Add person</Button>}>
+        <Page sub="People, their PINs, and what each role may do" actions={<Button kind="main" icon="add" onClick={() => setEdit({})}>Add person</Button>}>
           <Tabs label="Part" value={tab} onChange={setTab} options={[["people", "People", d.users.length], ["roles", "Roles & permissions"]]} />
           {tab === "people" ? <><div className="row"><Search value={search} onChange={setSearch} placeholder="Search by name" /><select aria-label="Role" style={{ width: "auto" }} value={role} onChange={(e) => setRole(e.target.value)}><option value="">All roles</option>{d.roles.map((r: Row) => <option key={r.id} value={r.id}>{r.label}</option>)}</select></div>
             <Table rows={rows} empty="Nobody matches." columns={[{ key: "name", label: "Name", show: (u) => <>{u.name}<small className="muted"><br />{u.username}</small></> }, { key: "role", label: "Role", show: (u) => label[u.role] ?? u.role }, { key: "branch_ids", label: "Branches", show: (u) => u.branch_ids.map((b: string) => d.branches[b] ?? b).join(", ") || "All" }, { key: "last_login_at", label: "Last login", show: (u) => when(u.last_login_at) },
@@ -52,7 +52,7 @@ const GROUPS: [string, string][] = [["", "Everything"], ["orders", "Orders"], ["
 export function Branches() {
   const screen = useScreen("branches", {}, 30), [address, setAddress] = useState<Row | null>(null), [tables, setTables] = useState<string | null>(null);
   return (
-    <Page title="Branches" sub="Every branch at a glance, its address and its tables">
+    <Page sub="Every branch at a glance, its address and its tables">
       <Loaded of={screen}>{(d) => { const one = d.rows.find((b: Row) => b.id === tables); return (<>
         <div className="grid two branches">{d.rows.map((b: Row) => <Card key={b.id}>
           <div className="row between"><h2>{b.name}</h2><Pill tone={b.accepting ? "ok" : "bad"} icon={b.accepting ? "circle" : "pause"}>{b.accepting ? "Taking orders" : "Not taking orders"}</Pill></div>
@@ -85,7 +85,7 @@ function BranchTables({ b, onClose }: { b: Row; onClose: () => void }) {
 export function Activity() {
   const [date, setDate] = useState(today()), [group, setGroup] = useState(""), [who, setWho] = useState(""), screen = useScreen("activity", { day: date, group });
   return (
-    <Page title="Activity" sub="Who did what, and when. Nobody can change this log.">
+    <Page sub="Who did what, and when. Nobody can change this log.">
       <div className="card"><div className="row two end"><Text label="Day" type="date" max={today()} value={date} onChange={(v) => v && setDate(v)} /><Select label="Type" value={group} onChange={setGroup} options={GROUPS} /><Text label="Person or number" value={who} onChange={setWho} placeholder="Sana, or ORD-2026-…" /></div></div>
       <Loaded of={screen}>{(d) => {
         const w = who.trim().toLowerCase(), rows: Row[] = d.rows.filter((r: Row) => !w || `${r.by} ${r.ref} ${r.detail}`.toLowerCase().includes(w)), hours = [...new Set(rows.map((r) => r.at.slice(11, 13)))];

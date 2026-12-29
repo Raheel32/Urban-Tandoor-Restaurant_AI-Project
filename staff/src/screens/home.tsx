@@ -1,43 +1,93 @@
-// Home: what needs somebody now, how the service is going, and the business today. The API leaves out what a role may not see.
-import { howLong, pkr, plural } from "../format";
-import type { IconName } from "../icons";
-import { findItem } from "../nav";
+// Home: the sales, what waits for somebody, how the service is going, and what sells. The API leaves out what a role may not see.
+import type { Row } from "../api";
+import { greeting, howLong, longDay, num, pkr, plural, weekday } from "../format";
 import { useMay, useScreen, useShared } from "../state";
-import { Loaded, Note, Page, Stat, type Tone } from "../ui";
+import { Button, Card, Loaded, Share, Shares, Stat, WeekChart, type Tone } from "../ui";
+import { TYPE } from "./orders";
 
-interface CardInfo { label: string; value: React.ReactNode; note?: string; to: string; tone?: Tone; icon?: IconName }
+interface Waiting { n: number; what: string; note: string; to: string; button: string; tone: Tone }
+
+/** One line per kind of work, the most urgent first. */
+function waitingList(d: Row, may: (...p: string[]) => boolean): Waiting[] {
+  const list: (Waiting | false | 0 | undefined)[] = [
+    d.new?.count && { n: d.new.count, what: "New orders", note: d.new.oldest ? `Oldest waiting ${howLong(d.new.oldest)}` : "Just arrived", to: "board", button: "Open", tone: "warn" },
+    d.late?.count && { n: d.late.count, what: "Late in the kitchen", note: `Longest ${howLong(d.late.longest)} late`, to: "board", button: "See", tone: "bad" },
+    d.calls && { n: d.calls, what: "Tables calling", note: "Want the bill or a waiter", to: "floor", button: "See", tone: "warn" },
+    d.chats && { n: d.chats, what: "Customers in chat", note: "Asked for a real person", to: "chats", button: "Reply", tone: "warn" },
+    d.complaints && { n: d.complaints, what: "Complaints", note: "Need a reply", to: "complaints", button: "Reply", tone: "warn" },
+    d.stock && d.stock.low + d.stock.out > 0 && { n: d.stock.low + d.stock.out, what: "Items low in stock", note: d.stock.out ? `${d.stock.out} ran out` : "Below the reorder level",
+      to: may("purchasing.manage") ? "purchasing" : "stock", button: may("purchasing.manage") ? "Reorder" : "See", tone: d.stock.out ? "bad" : "warn" }];
+  return list.filter(Boolean) as Waiting[];
+}
+
+/** Today against the same weekday last week, up to the same time of day. */
+function Against({ now, last }: { now: number; last: Row }) {
+  const day = `last ${weekday(last.date, true)}`;
+  if (!last.sales) return <p>No sales {day} by this time</p>;
+  const p = Math.round(((now - last.sales) / last.sales) * 100);
+  return <p className="against">{p !== 0 && <b className={p > 0 ? "up" : "down"}>{num(Math.abs(p))}% {p > 0 ? "up" : "down"}</b>}<span>{p === 0 ? `The same as ${day} at this time` : `on ${day} at this time`}</span></p>;
+}
+
+function SalesChart({ days, last }: { days: Row[]; last: Row }) {
+  const now = days.reduce((s, d) => s + d.sales, 0);
+  const before = days.slice(0, -1).reduce((s, d) => s + d.before, 0) + last.sales;      // last week's today only up to this time: a fair comparison
+  const p = before ? Math.round(((now - before) / before) * 1000) / 10 : null;
+  return (
+    <Card>
+      <h2>Sales, this week and last week</h2>
+      <WeekChart rows={days.map((d, i) => ({ date: d.date, label: i === days.length - 1 ? "Today" : weekday(d.date), now: d.sales, before: d.before }))}>
+        <b>{pkr(now)}</b> in the last 7 days{p !== null && p !== 0 && `, ${Math.abs(p)}% ${p > 0 ? "up" : "down"}`}. Today is not finished yet.</WeekChart>
+    </Card>
+  );
+}
 
 export function Home() {
-  const { me, go } = useShared(), may = useMay();
-  const home = useScreen("home", {}, 10);
-  const open = (to: string) => (may(...(findItem(to)?.may ?? [])) ? () => go(to) : undefined);
-  const Cards = ({ list, className }: { list: CardInfo[]; className: string }) =>
-    <div className={`grid even stats ${className}`}>{list.map((c) => <Stat key={c.label} label={c.label} value={c.value} note={c.note} tone={c.tone} icon={c.icon} onClick={open(c.to)} />)}</div>;
+  const { me, go } = useShared(), may = useMay(), home = useScreen("home", {}, 10);
   return (
-    <Loaded of={home}>{(d) => {
-      const needs: CardInfo[] = [], now: CardInfo[] = [], business: CardInfo[] = [];
-      if (d.new?.count) needs.push({ label: "New orders to accept", value: d.new.count, note: `Oldest waiting ${howLong(d.new.oldest)}`, to: "new-orders", tone: "warn", icon: "clock" });
-      if (d.late?.count) needs.push({ label: "Late kitchen orders", value: d.late.count, note: `Longest ${howLong(d.late.longest)} over`, to: "kitchen", tone: "bad", icon: "late" });
-      if (d.chats) needs.push({ label: "Customers waiting in chat", value: d.chats, to: "chats", tone: "warn", icon: "chat" });
-      if (d.complaints) needs.push({ label: "Open complaints", value: d.complaints, note: "Needs a reply", to: "complaints", tone: "warn", icon: "warn" });
-      if (d.stock && d.stock.low + d.stock.out) needs.push({ label: "Stock to reorder", value: d.stock.low + d.stock.out, note: d.stock.out ? `${d.stock.out} out of stock` : undefined, to: may("purchasing.manage") ? "purchasing" : "stock", tone: d.stock.out ? "bad" : "warn", icon: "stock" });
-      if (d.cooking !== undefined) now.push({ label: "In the kitchen", value: d.cooking, to: may("kitchen.update") ? "kitchen" : "today", icon: "pot" });
-      if (d.ready !== undefined) now.push({ label: "Ready", value: d.ready, to: may("orders.handover") ? "handover" : "kitchen", tone: d.ready ? "ok" : undefined, icon: "circle" });
-      if (d.out !== undefined) now.push({ label: "Out for delivery", value: d.out, to: "handover", icon: "bike" });
-      if (d.bookings) {
-        now.push({ label: "Bookings today", value: d.bookings.count, note: d.bookings.next ? `Next at ${d.bookings.next}` : undefined, to: may("reservations.manage") ? "reservations" : "floor", icon: "book" });
-        now.push({ label: "Seated now", value: d.bookings.seated, to: "floor", icon: "chair" });
-      }
-      if (d.sales !== undefined) business.push({ label: "Sales", value: pkr(d.sales), to: "today", icon: "cash" }, { label: "Completed orders", value: d.completed, to: "today", icon: "check" });
-      if (d.unpaid) business.push({ label: "Unpaid bills", value: d.unpaid.count, note: d.unpaid.count ? `Worth ${pkr(d.unpaid.amount)}` : undefined, to: "bills", icon: "orders" });
-      if (d.rating) business.push({ label: "Food rating", value: d.rating.food ?? "–", note: `From ${plural(d.rating.ratings, "rating")} in 7 days`, to: "ratings", icon: "star" });
-      return (
-        <Page title="Needs attention" sub={needs.length ? undefined : `Hello ${me.user.name.split(" ")[0]}`}>
-          {needs.length ? <Cards list={needs} className={["one", "two", "two", "three", "four", "three"][needs.length] ?? "three"} /> : <Note tone="ok">All clear, nothing needs action.</Note>}
-          {now.length > 0 && <><h2>Service now</h2><Cards list={now} className="five" /></>}
-          {business.length > 0 && <><h2>Business today</h2><Cards list={business} className="four" /></>}
-        </Page>
-      );
-    }}</Loaded>
+    <>
+      <header className="page-head"><h1>{greeting()}, {me.user.name.split(" ")[0]}</h1><p className="muted">{longDay()}</p></header>
+      <Loaded of={home}>{(d) => <Numbers d={d} may={may} go={go} />}</Loaded>
+    </>
   );
+}
+
+function Numbers({ d, may, go }: { d: Row; may: (...p: string[]) => boolean; go: (to: string) => void }) {
+  const waiting = waitingList(d, may), money = d.sales !== undefined;
+  const now = ([[d.cooking, "In the kitchen"], [d.ready, "Ready", "ok"], [d.out, "Out for delivery"], [d.bookings?.count, "Bookings today"], [d.bookings?.seated, "Bookings seated"], [money ? undefined : d.completed, "Completed today"]] as [number | undefined, string, string?][])
+    .filter(([n]) => n !== undefined);
+  return may("reports.view") ? <WithTrends>{(t) => page(t)}</WithTrends> : page(null);
+
+  function page(t: Row | null) {
+    const more = t && t.last_week.completed ? d.completed - t.last_week.completed : null;
+    return (
+      <>
+        {(money || d.rating) && <div className="flow">
+          {money && <section className="card hero"><h2>Sales today</h2><strong>{pkr(d.sales)}</strong>{t && <Against now={d.sales} last={t.last_week} />}</section>}
+          {money && d.completed !== undefined && <Stat label="Completed orders" value={num(d.completed)} note={more ? `${num(Math.abs(more))} ${more > 0 ? "more" : "fewer"} than last ${weekday(t!.last_week.date, true)}` : "Today"} onClick={may("orders.view") ? () => go("today") : undefined} />}
+          {d.unpaid && <Stat label="Unpaid bills" value={num(d.unpaid.count)} note={d.unpaid.count ? `Worth ${pkr(d.unpaid.amount)}` : "All paid"} onClick={() => go("bills")} />}
+          {d.rating && <Stat label="Food rating" value={d.rating.food ? <>{d.rating.food} <small className="muted">of 5</small></> : "–"} note={`${plural(d.rating.ratings, "rating")} in 7 days`} onClick={() => go("ratings")} />}
+        </div>}
+        <div className="flow">
+          {t && <div className="wide"><SalesChart days={t.days} last={t.last_week} /></div>}
+          <Card className="waiting"><h2>Waiting for you</h2>
+            {waiting.length ? <div className="list">{waiting.map((w, i) => <div key={w.what} className="list-row"><b className={`badge ${w.tone}`}>{w.n}</b><span className="grow"><b>{w.what}</b><small className={w.tone === "bad" ? "bad-text" : "muted"}>{w.note}</small></span>
+              <Button kind={i === 0 ? "main" : "plain"} aria-label={`${w.button}: ${w.what}`} onClick={() => go(w.to)}>{w.button}</Button></div>)}</div>
+              : <p className="muted">All clear. Nothing needs you right now.</p>}</Card>
+        </div>
+        {now.length > 0 && <section className="card service" aria-label="Service now">{now.map(([n, what, tone]) => <span key={what}><b className={tone && n ? `${tone}-text` : ""}>{n}</b>{what}</span>)}</section>}
+        <div className="flow">
+          {d.types && <Card><h2>How people ordered today</h2>{d.types.length ? <Shares>{d.types.map((x: Row, i: number) => <Share key={x.type} n={i} name={TYPE[x.type]?.[0] ?? x.type} note={plural(x.orders, "order")} value={pkr(x.sales)} part={x.sales / (d.types[0].sales || 1)} />)}</Shares> : <p className="muted">No completed orders yet.</p>}</Card>}
+          {d.best && <Card><h2>Best sellers today</h2>{d.best.length ? <ol className="ranking">{d.best.map((b: Row) => <li key={b.dish}><b>{b.dish}</b><span className="muted">{num(b.sold)} sold</span></li>)}</ol> : <p className="muted">No completed orders yet.</p>}</Card>}
+          {d.stock && <Card><h2>Low stock</h2>{d.stock.rows.length ? <ul className="ranking plain">{d.stock.rows.map((s: Row) => <li key={s.name}><b>{s.name}</b><span className="muted">{num(s.left)} {s.unit} left</span><span className={`pill ${s.out ? "bad" : "warn"}`}>{s.out ? "Out" : "Low"}</span></li>)}</ul> : <p className="muted">Everything is above its reorder level.</p>}
+            {d.stock.low + d.stock.out > d.stock.rows.length && <button type="button" className="link-btn" onClick={() => go("stock")}>See all {num(d.stock.low + d.stock.out)}</button>}</Card>}
+        </div>
+      </>
+    );
+  }
+}
+
+/** The chart is asked for less often than the rest: last week does not change. */
+function WithTrends({ children }: { children: (t: Row | null) => React.ReactNode }) {
+  const t = useScreen("trends", {}, 120);
+  return <>{children(t.data)}</>;
 }

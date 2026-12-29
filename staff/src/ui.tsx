@@ -1,8 +1,10 @@
 // The building blocks of every screen (docs/STAFF_DASHBOARD.md): buttons, cards, small labels, forms, tables, windows.
+import { createPortal } from "react-dom";
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Row } from "./api";
+import { pkr } from "./format";
 import { Icon, type IconName } from "./icons";
-import { Messages, useMay, useShared } from "./state";
+import { HeadSlot, Messages, useMay, useShared } from "./state";
 
 export type Tone = "plain" | "ok" | "warn" | "bad" | "info";
 
@@ -23,16 +25,10 @@ export const Pill = ({ tone = "plain", icon, children }: { tone?: Tone; icon?: I
 export const Card = ({ children, tone, className = "", ...rest }: { children: ReactNode; tone?: Tone } & React.HTMLAttributes<HTMLDivElement>) =>
   <div {...rest} className={`card ${tone ? `edge-${tone}` : ""} ${className}`}>{children}</div>;
 
-export function Page({ title, sub, actions, children }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <>
-      <header className="page-head">
-        <div><h1>{title}</h1>{sub && <p className="muted">{sub}</p>}</div>
-        {actions && <div className="actions">{actions}</div>}
-      </header>
-      {children}
-    </>
-  );
+/** A screen. Its heading and tabs come from the frame (app.tsx), so they stay in place while a screen loads. */
+export function Page({ sub, actions, children }: { sub?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const slot = useContext(HeadSlot);
+  return <>{actions && slot && createPortal(actions, slot)}{sub && <p className="muted">{sub}</p>}{children}</>;
 }
 
 export function Stat({ label, value, note, tone, icon, onClick }: {
@@ -181,6 +177,42 @@ export function More({ label, items }: { label: string; items: ([string, () => v
   );
 }
 
+/** Amounts next to each other: a name, its value, and a bar as long as its part of the biggest one. */
+export const Shares = ({ children }: { children: ReactNode }) => <div className="shares">{children}</div>;
+export const Share = ({ name, note, value, part, n }: { name: string; note?: ReactNode; value: ReactNode; part: number; n: number }) =>
+  <div><div className="total"><span><b>{name}</b> <small className="muted">{note}</small></span><b>{value}</b></div><i className={`shade-${Math.min(n, 2)}`} style={{ width: `${Math.max(0, Math.min(1, part)) * 100}%` }} /></div>;
+
+/** The width of an element, so a chart is drawn in real pixels and its text keeps its size on a phone. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null), [width, set] = useState(0);
+  useEffect(() => { const e = ref.current; if (!e) return; const o = new ResizeObserver(() => set(e.clientWidth)); o.observe(e); return () => o.disconnect(); }, []);
+  return [ref, width] as const;
+}
+
+/** Two lines: these days (solid) and the same days a week before (dotted). Point at a day, or tap it, to read both. */
+export function WeekChart({ rows, children }: { rows: { date: string; label: string; now: number; before: number }[]; children: ReactNode }) {
+  const [box, width] = useWidth(), [pick, setPick] = useState<number | null>(null);
+  const high = Math.max(...rows.flatMap((r) => [r.now, r.before]), 1), unit = 10 ** Math.floor(Math.log10(high)), top = [1, 2, 4, 5, 8, 10].map((x) => x * unit).find((x) => x >= high)!;
+  const H = 200, left = 46, step = (width - left - 36) / Math.max(1, rows.length - 1), x = (i: number) => left + 12 + i * step, y = (v: number) => 20 + (1 - v / top) * (H - 50);
+  const line = (key: "now" | "before") => rows.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(r[key]).toFixed(1)}`).join("");
+  const short = (v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : `${v}`), best = rows.findIndex((r) => r.now === Math.max(...rows.map((z) => z.now))), last = rows.length - 1, on = pick === null ? null : rows[pick];
+  return (
+    <>
+      <div className="legend"><span><i />Last 7 days</span><span><i className="dots" />7 days before</span></div>
+      <div className="week-chart" ref={box} onPointerLeave={() => setPick(null)}>{width > 0 && <svg width={width} height={H} role="img" aria-label={`Sales per day, and a week before: ${rows.map((r) => `${r.label} ${pkr(r.now)}, before ${pkr(r.before)}`).join("; ")}`}>
+        {[0, .25, .5, .75, 1].map((q) => <g key={q}><path className={q ? "grid-line" : "base-line"} d={`M${left} ${y(top * q)}H${width}`} /><text x={left - 8} y={y(top * q) + 4} textAnchor="end">{short(top * q)}</text></g>)}
+        {pick !== null && <path className="pick-line" d={`M${x(pick)} 14V${H - 30}`} />}
+        <path className="before" d={line("before")} /><path className="now" d={line("now")} />
+        {rows.map((r, i) => (i === best || i === last || i === pick) && <circle key={i} cx={x(i)} cy={y(r.now)} r="5" className={i === last ? "open" : ""} />)}
+        {pick === null && rows[best].now > 0 && best !== last && <text className="value" x={Math.max(x(best), left + 22)} y={y(rows[best].now) - 11} textAnchor="middle">{short(rows[best].now)}</text>}
+        {rows.map((r, i) => <text key={r.date} className={i === last ? "value" : ""} x={x(i)} y={H - 8} textAnchor="middle">{r.label}</text>)}
+        {rows.map((r, i) => <rect key={r.date} x={x(i) - step / 2} y="0" width={step} height={H} fill="transparent" onPointerEnter={() => setPick(i)} onPointerDown={() => setPick(i)} />)}
+      </svg>}</div>
+      <p className="muted">{on ? <><b>{on.label === "Today" ? "Today" : `${on.label} ${on.date.slice(8)}`}: {pkr(on.now)}</b> · a week before {pkr(on.before)}</> : children}</p>
+    </>
+  );
+}
+
 /** Bars with their value on top. One colour; the highest one is darker. */
 export function Bars({ rows, money, label }: { rows: [string, number][]; money?: boolean; label: string }) {
   const top = Math.max(1, ...rows.map((r) => r[1]));
@@ -188,12 +220,19 @@ export function Bars({ rows, money, label }: { rows: [string, number][]; money?:
   return (
     <div className="bars" role="img" aria-label={`${label}: ${rows.map(([k, v]) => `${k} ${v}`).join(", ")}`}>
       {rows.map(([k, v], i) => <div key={i} title={`${k}: ${v.toLocaleString("en-US")}`}><small>{text(v)}</small>
-        <i className={v === top ? "top" : ""} style={{ height: `${Math.max(v > 0 ? 3 : 0, (v / top) * 100)}%` }} /><span>{k}</span></div>)}
+        <i className={v === top ? "top" : ""} style={{ height: v > 0 ? `max(3px, calc((100% - 50px) * ${v / top}))` : 0 }} /><span>{k}</span></div>)}
     </div>
   );
 }
 export const Search = ({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) =>
   <div className="search"><Icon name="search" /><input type="search" aria-label={placeholder} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} /></div>;
+
+/** True on phones and small tablets, where a panel beside the page has no room. */
+export function useNarrow() {
+  const [narrow, set] = useState(() => matchMedia("(max-width: 1000px)").matches);
+  useEffect(() => { const m = matchMedia("(max-width: 1000px)"), f = () => set(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return narrow;
+}
 
 /** Waits until the person stops typing before the search is sent. */
 export function useSlow<T>(value: T, ms = 350): T {

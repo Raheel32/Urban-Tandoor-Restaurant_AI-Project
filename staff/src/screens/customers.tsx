@@ -27,7 +27,7 @@ export function LiveChats({ part }: { part: string }) {
     <Loaded of={screen}>{(d) => {
       const c = d.chat?.sid === sid ? d.chat : null, waiting = d.rows.filter((r: Row) => r.state === "waiting" || !r.picked_by);
       return (
-        <Page title="Live chats" sub="Customers who asked for a real person. While you answer, the AI stays quiet." actions={waiting.length > 0 && <Pill tone="warn" icon="clock">{waiting.length} waiting</Pill>}>
+        <Page sub="Customers who asked for a real person. While you answer, the AI stays quiet." actions={waiting.length > 0 && <Pill tone="warn" icon="clock">{waiting.length} waiting</Pill>}>
           {!d.on && <Note tone="warn">Talking to staff is switched off in the settings (LIVE_CHAT_ENABLED).</Note>}
           {!d.rows.length ? <Empty title="Nobody is waiting" icon="chat">When a customer asks for staff, a sound plays and the chat appears here. If nobody answers within {d.wait_minutes} minutes, the assistant apologises and takes over again.</Empty>
             : <div className="split"><section className="stack">{d.rows.map((r: Row) => <button key={r.sid} type="button" aria-pressed={r.sid === sid} className={`card${r.sid === sid ? " picked" : ""}`} onClick={() => { setSid(r.sid); setText(""); }}>
@@ -51,7 +51,7 @@ export function LiveChats({ part }: { part: string }) {
 export function ChatHistory() {
   const [search, setSearch] = useState(""), [staff, setStaff] = useState(false), [sid, setSid] = useState(""), screen = useScreen("chat-history", { search: useSlow(search), staff: staff ? 1 : "", sid });
   return (
-    <Page title="Chat history" sub="Read past chats to see where the assistant can do better. Phone numbers are hidden." actions={screen.data && <Pill icon="clock">Kept for {screen.data.keep_hours} hours</Pill>}>
+    <Page sub="Read past chats to see where the assistant can do better. Phone numbers are hidden." actions={screen.data && <Pill icon="clock">Kept for {screen.data.keep_hours} hours</Pill>}>
       <div className="row"><Search value={search} onChange={setSearch} placeholder="Search words, e.g. late or refund" /><Check label="Only chats with staff" on={staff} onChange={setStaff} /></div>
       <Loaded of={screen}>{(d) => (!d.rows.length ? <Empty title="No chats found" icon="search" /> : <div className="split">
         <section className="stack">{d.rows.map((r: Row) => <button key={r.sid} type="button" className={`card${r.sid === sid ? " picked" : ""}`} aria-pressed={r.sid === sid} onClick={() => setSid(r.sid)}><span>{r.first || "Chat"}</span><span className="row between"><small className="muted">{when(String(r.updated_at))} · {plural(r.messages, "message")}</small><Pill tone={r.staff ? "ok" : "info"}>{r.staff ? "Staff joined" : "AI only"}</Pill></span></button>)}</section>
@@ -63,7 +63,7 @@ export function ChatHistory() {
 export function Complaints() {
   const [show, setShow] = useState<"open" | "resolved" | "all">("open"), screen = useScreen("complaints", { show }, 20), [no, setNo] = useState("");
   return (
-    <Page title="Complaints" sub="Look into it, keep internal notes, and answer clearly" actions={<Tabs label="Show" value={show} onChange={setShow} options={[["open", "Open"], ["resolved", "Resolved"], ["all", "All"]]} />}>
+    <Page sub="Look into it, keep internal notes, and answer clearly" actions={<Tabs label="Show" value={show} onChange={setShow} options={[["open", "Open"], ["resolved", "Resolved"], ["all", "All"]]} />}>
       <Loaded of={screen}>{(d) => {
         const c = d.rows.find((x: Row) => x.no === no) ?? d.rows[0];
         return (<>{!c ? <Empty title={show === "open" ? "No open complaints" : "No complaints here"} /> : <div className="split">
@@ -96,7 +96,7 @@ function OneComplaint({ c, max }: { c: Row; max: number }) {
 export function Customers() {
   const [search, setSearch] = useState(""), screen = useScreen("customers", { search: useSlow(search) }), [phone, setPhone] = useState("");
   return (
-    <Page title="Customers" sub="Accounts made in the ordering app: what they spent, their points, addresses and last orders">
+    <Page sub="Accounts made in the ordering app: what they spent, their points, addresses and last orders">
       <Search value={search} onChange={setSearch} placeholder="Search by name or number" />
       <Loaded of={screen}>{(d) => {
         const c = d.rows.find((r: Row) => r.phone === phone) ?? d.rows[0];
@@ -132,7 +132,7 @@ const PERIOD: [string, string][] = [["7", "7 days"], ["30", "30 days"], ["90", "
 export function Loyalty() {
   const [days, setDays] = useState("30"), [phone, setPhone] = useState(""), [find, setFind] = useState(""), screen = useScreen("loyalty", { days, phone: find }), { act, busy } = useAct(), may = useMay();
   return (
-    <Page title="Loyalty" sub="Points customers earn and use, in all branches together" actions={<Tabs label="Period" value={days} onChange={setDays} options={PERIOD} />}>
+    <Page sub="Points customers earn and use, in all branches together" actions={<Tabs label="Period" value={days} onChange={setDays} options={PERIOD} />}>
       {screen.error && screen.data && <Note tone="warn">{screen.error}</Note>}
       <Loaded of={screen.data ? { ...screen, error: null } : screen}>{(d) => (<>
         <div className="grid four stats"><Stat label="Members" value={num(d.members)} /><Stat label="Points not used yet" value={num(d.owed)} note={`Worth ${pkr(d.owed)}`} /><Stat label="Points given" value={num(d.given)} note={`${num(d.bonus)} as a bonus`} /><Stat label="Points used" value={num(d.used)} /></div>
@@ -150,7 +150,7 @@ const Stars = ({ n }: { n: number | null }) => <span className="row" style={{ ga
 export function Ratings() {
   const { me } = useShared(), [days, setDays] = useState("30"), [all, setAll] = useState(false), [low, setLow] = useState(false), screen = useScreen("ratings", { days, all: all ? 1 : "" }), { act, busy } = useAct(), may = useMay();
   return (
-    <Page title="Ratings" sub="What customers think of the food and the service" actions={<Tabs label="Period" value={days} onChange={setDays} options={PERIOD} />}>
+    <Page sub="What customers think of the food and the service" actions={<Tabs label="Period" value={days} onChange={setDays} options={PERIOD} />}>
       {me.branches.length > 1 && <Check label="All my branches together" on={all} onChange={setAll} />}
       <Loaded of={screen}>{(d) => (<>
         <div className="grid four stats"><Stat label="Food" value={<Stars n={d.total.food} />} /><Stat label="Service" value={<Stars n={d.total.service} />} /><Stat label="Ratings" value={num(d.total.ratings)} /><Stat label="With 1 or 2 stars" tone={d.total.low ? "bad" : undefined} value={num(d.total.low)} /></div>
@@ -169,7 +169,7 @@ export function Leads() {
   const yes = screen.data?.rows.filter((r: Row) => r.ok).length ?? 0;
   const save = async () => { const r = await act("leads.export", f); if (r) download(`offers_list_${today()}.csv`, r.csv); };
   return (
-    <Page title="Leads" sub="Customers who said yes to offers. Send offers only to them." actions={may("leads.export") && <Button kind="main" icon="file" busy={!!busy} disabled={!yes} onClick={save}>Download {yes} numbers</Button>}>
+    <Page sub="Customers who said yes to offers. Send offers only to them." actions={may("leads.export") && <Button kind="main" icon="file" busy={!!busy} disabled={!yes} onClick={save}>Download {yes} numbers</Button>}>
       <Loaded of={screen}>{(d) => (<>
         <div className="grid two stats"><Stat label="Said yes" value={num(d.yes)} /><Stat label="Switched off" value={num(d.no)} /></div>
         <Card><div className="row two"><Select label="Show" value={f.consent} onChange={set("consent")} options={[["yes", "Said yes"], ["no", "Said no"], ["all", "All"]]} /><Select label="Has ordered at" value={f.branch} onChange={set("branch")} options={[["", "Any branch"], ...Object.entries(d.branches) as [string, string][]]} />

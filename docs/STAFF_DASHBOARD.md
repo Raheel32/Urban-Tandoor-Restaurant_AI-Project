@@ -29,10 +29,11 @@ request without the app.
    ```tsx
    export function Hello() {
      const screen = useScreen("hello", {}, 10);                    // asks again every 10 seconds
-     return <Loaded of={screen}>{(d) => <Page title="Hello"><p>{d.text}</p></Page>}</Loaded>;
+     return <Loaded of={screen}>{(d) => <Page sub="Hello from the kitchen"><p>{d.text}</p></Page>}</Loaded>;
    }
    ```
-3. `staff/src/nav.ts`: add it to the menu. `staff/src/app.tsx`: add it to `SCREEN`.
+3. `staff/src/nav.ts`: add it to a group; it becomes a tab of that page. `staff/src/app.tsx`: add it to `SCREEN`.
+   The heading and the tabs are drawn for you. `<Page actions={...}>` puts buttons at the top right.
 
 ## Add a button
 
@@ -43,6 +44,19 @@ request without the app.
 
 `tests/test_dash.py` checks that every name the React app uses exists in Python.
 
+## The layout
+
+- **Menu:** one line per group. A line opens the first screen of its group; the other screens are the **tabs** under the heading.
+- **Home:** sales today (against the same weekday last week, up to this time), this week next to last week, *Waiting for you*
+  with a button per line, how people ordered, best sellers and low stock. Sales are shown only to roles with `bills.manage` or
+  `reports.view`; the chart needs `reports.view`. Home counts completed orders; Reports counts the money that was really paid.
+- **Order board** (Orders): New → Cooking → Ready → Out for delivery. Each role sees only its own columns: New `orders.accept`,
+  Cooking `kitchen.update`, Ready and Out for delivery `orders.handover`. The order number opens everything about that order.
+  The old addresses `#/new-orders`, `#/kitchen` and `#/handover` open the board.
+- **Printing from the board:** kitchen accounts follow the branch's auto-print setting. Accounts that can also accept orders
+  (managers, admins) print there only after they switch it on under **Printing** on that computer, so they do not take tickets
+  away from the kitchen's printer. The kitchen screen for the tablet works as before.
+
 ## The look
 
 All colours, sizes and corners have a name at the top of `staff/src/styles.css`. The parts every screen uses (`Button`, `Card`,
@@ -50,8 +64,8 @@ All colours, sizes and corners have a name at the top of `staff/src/styles.css`.
 
 | Width | What changes |
 |---|---|
-| over 1000 px | menu on the left, wide tables |
-| 768 to 1000 px | narrower menu, each table row becomes a card |
+| over 1000 px | menu on the left, wide tables, all columns of the order board side by side |
+| 768 to 1000 px | narrow menu with small icons, each table row becomes a card, one column of the order board at a time |
 | up to 767 px | a bar at the bottom with the role's most used screens and **More**; one column |
 
 ## Where to find it
@@ -59,13 +73,14 @@ All colours, sizes and corners have a name at the top of `staff/src/styles.css`.
 | Feature | Where |
 |---|---|
 | Find an order of any day at this branch | **Find an order** in the top bar: the last digits of the number, a name or a phone number |
-| Quick cash buttons | Bills → Payment method → Cash |
+| Quick cash buttons | Bills → Cash |
+| Tip, or pay only a part of the bill | Bills → *Add a tip, or pay only a part* |
 | Count by notes | Day close → *Count by notes*. The notes are kept under Past days |
-| Create a deal from a pairing | Sales & pairings → Pairings → *Create deal*. It starts as a Draft: approve it under Deals |
-| Up or down, sales by order type | Sales & pairings → Sales by day. Compared with the same number of days just before |
+| Create a deal from a pairing | Reports → Pairings → *Create deal*. It starts as a Draft: approve it under Deals |
+| Up or down, sales by order type | Reports → All reports → Sales by day. Compared with the same number of days just before |
 | What a customer spent, points, addresses, last orders | Customer list |
-| Prices, dishes on and off | Menu & deals ([MENU.md](MENU.md)) |
-| Table PINs, QR codes to print, guests who call the waiter | Floor ([QR_TABLES.md](QR_TABLES.md)) |
+| Prices, dishes on and off | Store settings → Menu ([MENU.md](MENU.md)) |
+| Table PINs, QR cards to print, guests who call the waiter | Front of house → Floor, tap a table ([QR_TABLES.md](QR_TABLES.md)) |
 | Branches: address, tables | Admin → Branches. Only admins (`branches.manage`) |
 | Your last AI questions, Helpful / Not helpful | Ask AI. Kept 30 days, only you see your own; a vote goes to the Activity log |
 

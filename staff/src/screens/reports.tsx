@@ -2,9 +2,9 @@
 import { useRef, useState, type ReactNode } from "react";
 import { call, type Row } from "../api";
 import { download } from "../device";
-import { day, nice, num, pkr, plural, today, when } from "../format";
+import { day, nice, num, pkr, plural, today, weekday, when } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
-import { Bars, Button, Card, Loaded, Note, Page, Pill, Select, Stat, Table, Tabs } from "../ui";
+import { Bars, Button, Card, Field, Loaded, Note, Page, Pill, Share, Shares, Stat, Table, Tabs } from "../ui";
 
 const GROUPS: [string, string[]][] = [["Sales", ["sales", "items", "slow_items", "orders", "busy"]], ["Control", ["approvals", "days", "staff", "reservations"]], ["Stock", ["stock", "wastage", "purchases", "usage", "food_cost"]]];
 const TOTALS: Row = { net_sales: "Net sales", bills_paid: "Bills paid", average_bill: "Average bill", items_sold: "Dishes sold", different_items: "Different dishes", dishes_on_menu: "Dishes on the menu", not_sold: "Not sold at all", sold_1_to_2: "Sold only 1 or 2", guests_seated: "Guests seated", covers: "Guests seated", no_show_rate_percent: "No-show %", over_short: "Over or short", days_not_balanced: "Days not balanced", people: "People", amount_taken: "Money taken", wastage_value: "Wastage", corrections_value: "Corrections", open_orders_value: "Still to arrive", cost_of_sales: "Ingredients used", food_cost_percent: "Food cost %", average_food_cost_percent: "Average food cost %", above_35_percent: "Dishes above 35%", points: "Points used" };
@@ -20,7 +20,25 @@ function Against({ now, before }: { now: number; before: number }) {
   const p = Math.round(((now - before) / Math.abs(before)) * 100);
   return p ? <span className={p > 0 ? "ok-text" : "bad-text"}>{p > 0 ? "▲ Up" : "▼ Down"} {num(Math.abs(p))}%</span> : <>No change</>;
 }
-export const SubTabs = ({ here }: { here: "reports" | "pairings" }) => { const { go } = useShared(); return <Tabs label="Part" value={here} onChange={go} options={[["reports", "Reports"], ["pairings", "Pairings"]]} />; };
+const shown = (key: string, v: unknown): ReactNode => (typeof v === "number" ? (MONEY.test(key) && !/percent/.test(key) ? pkr(v) : num(v)) : cell(v));
+
+/** Sales by day: the total, a bar for each day, how people ordered and what earned the most. */
+function SalesReport({ d }: { d: Row }) {
+  const t = d.totals, best = t.best_day, first = d.by_type?.[0]?.net_sales || 1;
+  return (<>
+    <div className="flow">
+      <section className="card hero"><h2>Net sales</h2><strong>{pkr(t.net_sales)}</strong>{d.before && <p><Against now={t.net_sales} before={d.before.totals.net_sales} /></p>}
+        <dl><div><dt>Bills paid</dt><dd>{num(t.bills_paid)}</dd></div><div><dt>Average bill</dt><dd>{pkr(t.average_bill)}</dd></div>{best && d.rows.length > 1 && <div><dt>Best day</dt><dd>{weekday(best, true)}, {day(best).replace(/ \d+$/, "")}</dd></div>}</dl></section>
+      {d.rows.length > 1 && <div className="wide"><Card><h3>Sales each day (PKR)</h3><Bars money label="Net sales per day" rows={d.rows.map((r: Row) => [d.rows.length > 7 ? r.date.slice(8) : r.date === today() ? "Today" : weekday(r.date), r.net_sales])} /></Card></div>}
+    </div>
+    {d.before && <p className="muted small">Up or down compares with {d.before.from === d.before.to ? day(d.before.from) : `${day(d.before.from)} to ${day(d.before.to)}`}.{d.still_open && " Today is not finished yet, so it can look lower than it will be."}</p>}
+    <div className="flow">
+      {d.by_type?.length > 0 && <Card><h3>How people ordered</h3><Shares>{d.by_type.map((x: Row, i: number) => <Share key={x.type} n={i} name={x.type} note={`${t.net_sales > 0 ? Math.round((x.net_sales / t.net_sales) * 100) : 0}%, ${plural(x.bills_paid, "bill")}`} value={pkr(x.net_sales)} part={x.net_sales / first} />)}</Shares></Card>}
+      {d.top?.length > 0 && <Card><h3>Dishes that earned the most</h3><ol className="ranking">{d.top.map((x: Row) => <li key={x.item}><b>{x.item}</b><span className="muted">{num(x.qty)} sold</span><span className="amount">{pkr(x.revenue)}</span></li>)}</ol></Card>}
+    </div>
+    <div className="grid four stats">{["cash", "card", "online", "refunds", "tips", "discounts", "points"].map((k) => <Stat key={k} label={TOTALS[k] ?? nice(k)} value={k === "points" ? num(t[k]) : pkr(t[k])} />)}</div>
+  </>);
+}
 
 export function Reports() {
   const { me, branch } = useShared(), { act, busy } = useAct();
@@ -29,24 +47,21 @@ export function Reports() {
   const screen = useScreen("reports", { name, from, to, scope });
   const save = async (d: Row) => { const r = await act("csv", { rows: d.rows }); if (r) download(`${name}_${d.from}_${d.to}.csv`, r.csv); };
   return (
-    <Page title="Sales & pairings" sub={`${day(from)} to ${day(to)} · ${scope === "all" ? "all branches" : branch.name}`} actions={<><SubTabs here="reports" /><Button icon="file" busy={!!busy} disabled={!screen.data?.rows.length} onClick={() => screen.data && save(screen.data)}>Download</Button></>}>
-      <div className="row between"><Tabs label="Dates" value={span} onChange={pick} options={[["1", "Today"], ["7", "7 days"], ["30", "30 days"], ["custom", "Custom"]]} />{me.user.all_branches && me.branches.length > 1 && <Tabs label="Branches" value={scope} onChange={setScope} options={[["this", "This branch"], ["all", "All branches"]]} />}</div>
-      {span === "custom" && <div className="row"><input type="date" aria-label="From" style={{ width: "auto" }} value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /><span>to</span><input type="date" aria-label="To" style={{ width: "auto" }} value={to} min={from} max={today()} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>}
-      <Loaded of={screen}>{(d) => { const known = GROUPS.flatMap((g) => g[1]), rest = Object.keys(d.names).filter((k) => !known.includes(k)); return (
-        <div className="split reports">
-          <nav className="card" aria-label="Reports">{[...GROUPS, ...(rest.length ? [["More", rest] as [string, string[]]] : [])].map(([g, list]) => <div key={g}><small className="muted">{g}</small><div className="nav-sub" style={{ padding: 0 }}>{list.filter((k) => d.names[k]).map((k) => <button key={k} type="button" aria-current={k === name ? "page" : undefined} onClick={() => setName(k)}>{d.names[k]}</button>)}</div></div>)}</nav>
-          <section className="stack" aria-busy={screen.busy}>
-            <div className="only-small"><Select label="Report" value={name} onChange={setName} options={Object.entries(d.names) as [string, string][]} /></div>
-            <div><h2>{d.names[name]}</h2><p className="muted small">{NOTES[name]}</p></div>
-            <div className="grid four stats">{Object.entries(d.totals as Row).filter(([, v]) => typeof v !== "object" || v === null).sort(([a], [b]) => Number(b === "net_sales") - Number(a === "net_sales")).map(([k, v]) => <Stat key={k} label={TOTALS[k] ?? nice(k)} value={typeof v === "number" ? (MONEY.test(k) && !/percent/.test(k) ? pkr(v) : num(v)) : cell(v)} note={d.before && k in d.before.totals ? <Against now={Number(v)} before={d.before.totals[k]} /> : undefined} />)}</div>
-            {d.before && <p className="muted small">Up or down compares with {d.before.from === d.before.to ? day(d.before.from) : `${day(d.before.from)} to ${day(d.before.to)}`}.{d.still_open && " Today is not finished yet, so it can look lower than it will be."}</p>}
-            {name === "sales" && d.by_type?.length > 0 && <Card><h3>Net sales by order type</h3>{d.by_type.map((t: Row) => { const share = d.totals.net_sales > 0 ? Math.round((t.net_sales / d.totals.net_sales) * 100) : 0; return <div key={t.type} className="stack" style={{ gap: 6 }}><div className="total"><span><b>{t.type}</b> <small className="muted">{plural(t.bills_paid, "bill")} paid</small></span><span>{pkr(t.net_sales)} <small className="muted">{share}%</small></span></div><div className="meter red"><i style={{ width: `${Math.max(0, share)}%` }} /></div></div>; })}</Card>}
-            {name === "sales" && d.rows.length > 1 && <Card><h3>Net sales per day (PKR)</h3><Bars money label="Net sales per day" rows={d.rows.map((r: Row) => [r.date.slice(8), r.net_sales])} /></Card>}
-            {name === "busy" && d.rows.length > 0 && <Card><h3>Orders per hour</h3><Bars label="Orders per hour" rows={d.rows.map((r: Row) => [String(r.hour).slice(0, 5), r.orders])} /></Card>}
-            {d.rows.length ? <AnyTable rows={d.rows} /> : <p className="card muted">Nothing in these dates.</p>}
-            {EXTRA.filter(([k]) => d[k]?.length).map(([k, title]) => <section key={k} className="stack"><h3>{title}</h3><AnyTable rows={d[k]} /></section>)}
-          </section>
-        </div>); }}</Loaded>
+    <Page actions={<Button icon="file" busy={!!busy} disabled={!screen.data?.rows.length} onClick={() => screen.data && save(screen.data)}>Download</Button>}>
+      <div className="filters">
+        {screen.data && <Field label="Report"><select value={name} onChange={(e) => setName(e.target.value)}>{GROUPS.map(([g, list]) => <optgroup key={g} label={g}>{list.filter((k) => screen.data!.names[k]).map((k) => <option key={k} value={k}>{screen.data!.names[k]}</option>)}</optgroup>)}</select></Field>}
+        <Tabs label="Dates" value={span} onChange={pick} options={[["1", "Today"], ["7", "7 days"], ["30", "30 days"], ["custom", "Choose days"]]} />
+        {me.user.all_branches && me.branches.length > 1 && <Tabs label="Branches" value={scope} onChange={setScope} options={[["this", "This branch"], ["all", "All branches"]]} />}
+        {span === "custom" && <div className="row"><input type="date" aria-label="From" style={{ width: "auto" }} value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /><span>to</span><input type="date" aria-label="To" style={{ width: "auto" }} value={to} min={from} max={today()} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>}</div>
+      <Loaded of={screen}>{(d) => (
+        <section className="stack" aria-busy={screen.busy} aria-label={d.names[name]}>
+          <p className="muted">{day(from)} to {day(to)}, {scope === "all" ? "all branches" : branch.name}. {NOTES[name]}</p>
+          {name === "sales" && d.by_type ? <SalesReport d={d} />
+            : <div className="grid four stats">{Object.entries(d.totals as Row).filter(([, v]) => typeof v !== "object" || v === null).map(([k, v]) => <Stat key={k} label={TOTALS[k] ?? nice(k)} value={shown(k, v)} />)}</div>}
+          {name === "busy" && d.rows.length > 0 && d.rows[0].hour !== undefined && <Card><h3>Orders per hour</h3><Bars label="Orders per hour" rows={d.rows.map((r: Row) => [String(r.hour).slice(0, 5), r.orders])} /></Card>}
+          {name === "sales" ? <details><summary>Every day in a table</summary><AnyTable rows={d.rows} /></details> : d.rows.length ? <AnyTable rows={d.rows} /> : <p className="card muted">Nothing in these dates.</p>}
+          {EXTRA.filter(([k]) => d[k]?.length).map(([k, title]) => <section key={k} className="stack"><h3>{title}</h3><AnyTable rows={d[k]} /></section>)}
+        </section>)}</Loaded>
     </Page>
   );
 }
@@ -55,7 +70,7 @@ export function Pairings() {
   const screen = useScreen("pairings"), { act, busy } = useAct(), { go } = useShared(), may = useMay();
   const save = async (all: Row[]) => { const rows = all.map(({ ids, ...r }) => r); const r = await act("csv", { rows }); if (r) download(`pairings_${today()}.csv`, r.csv); };
   return (
-    <Page title="Dish pairings" sub="Dishes customers order together at this branch. The app suggests them; use them for deals too." actions={<><SubTabs here="pairings" /><Button busy={busy === "pairings.count"} onClick={() => act("pairings.count")}>Count again</Button></>}>
+    <Page sub="Dishes customers order together at this branch. The app suggests them; use them for deals too." actions={<Button busy={busy === "pairings.count"} onClick={() => act("pairings.count")}>Count again</Button>}>
       <Loaded of={screen}>{(d) => (<>
         <div className="grid three stats"><Stat label="Orders counted" value={num(d.orders)} note={`Last ${d.days} days`} /><Stat label="Pairs found" value={num(d.pairs)} /><Stat label="Counted" value={when(d.at)} /></div>
         {!d.on ? <Note tone="warn">Pairings are switched off (PAIRINGS_ENABLED): the app suggests best sellers.</Note> : !d.enough && <Note>Not enough orders yet: {d.orders} of {d.needed}. Until then the app suggests best sellers.</Note>}
@@ -83,7 +98,7 @@ export function AskAI() {
     setTimeout(() => end.current?.scrollIntoView({ behavior: "smooth", block: "end" }), 60);
   };
   return (
-    <Page title="Ask AI" sub="Ask about sales, orders, bookings, cash, staff or stock, in English or Roman Urdu" actions={<>{left !== null && <Pill>Questions left today: {left}</Pill>}<Button icon="chat" disabled={!turns.length || busy} onClick={() => setTurns([])}>New chat</Button></>}>
+    <Page sub="Ask about sales, orders, bookings, cash, staff or stock, in English or Roman Urdu" actions={<>{left !== null && <Pill>Questions left today: {left}</Pill>}<Button icon="chat" disabled={!turns.length || busy} onClick={() => setTurns([])}>New chat</Button></>}>
       {!turns.length && <Card><b>Example questions</b><div className="buttons" style={{ justifyContent: "flex-start" }}>{EXAMPLES.map((q) => <Button key={q} style={{ flex: "0 1 auto" }} onClick={() => ask(q)}>{q}</Button>)}</div><p className="muted small">It only reads the data your role can see. It can prepare draft purchase orders, but never approves, sends or pays anything.</p></Card>}
       {!turns.length && old.data && old.data.rows.length > 0 && <Card><h3>Your last questions</h3><p className="muted small">Open one to read its answer again; the numbers are from that time. Only you see this list.</p><div className="list">{old.data.rows.map((r: Row) => <button key={r.id} type="button" className="list-row" onClick={() => setTurns([{ q: r.question, a: r }])}><span>{r.question}</span><small className="muted" style={{ whiteSpace: "nowrap" }}>{when(r.at)}</small></button>)}</div></Card>}
       <div className="talk" style={{ maxHeight: "none" }} aria-live="polite">{turns.map((t, i) => <div key={i} style={{ gap: 12, width: "100%" }}><div className="me" style={{ width: "100%", display: "flex", flexDirection: "column" }}><div className="bubble">{t.q}</div></div>

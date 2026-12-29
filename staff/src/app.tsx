@@ -4,8 +4,8 @@ import { call, setToken, token, whenSignedOut, type Row } from "./api";
 import { remember, ring, unlockSound } from "./device";
 import { clock, day, howLong } from "./format";
 import { Icon, type IconName } from "./icons";
-import { findItem, isOn, NAV } from "./nav";
-import { Messages, Shared, useMay, useShared, type Me, type Message } from "./state";
+import { findItem, MOVED, NAV, type Group } from "./nav";
+import { HeadSlot, Messages, Shared, useMay, useShared, type Me, type Message } from "./state";
 import { Button, Dialog, Empty, Note, Num, Pill, Text, useForm } from "./ui";
 
 const PULSE_SECONDS = 8;
@@ -16,8 +16,8 @@ const orders = () => import("./screens/orders"), floor = () => import("./screens
 const customers = () => import("./screens/customers"), stock = () => import("./screens/stock"), reports = () => import("./screens/reports");
 const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home");
 const SCREEN: Record<string, ComponentType<{ part: string }>> = {
-  home: from(home, "Home"), "new-orders": from(orders, "NewOrders"), kitchen: from(orders, "Kitchen"), "kitchen-display": from(orders, "KitchenDisplay"),
-  handover: from(orders, "Handover"), riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),
+  home: from(home, "Home"), board: from(orders, "Board"), "kitchen-display": from(orders, "KitchenDisplay"),
+  riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),
   reservations: from(floor, "Reservations"), bills: from(money, "Bills"), day: from(money, "DayClose"), chats: from(customers, "LiveChats"),
   complaints: from(customers, "Complaints"), "chat-history": from(customers, "ChatHistory"), customers: from(customers, "Customers"),
   loyalty: from(customers, "Loyalty"), ratings: from(customers, "Ratings"), leads: from(customers, "Leads"), stock: from(stock, "Stock"),
@@ -29,7 +29,7 @@ const SCREEN: Record<string, ComponentType<{ part: string }>> = {
 
 /** The address after the #:  #/bills/BILL-2026-000001?x=1  ->  path "bills", part "BILL-2026-000001" */
 function usePath() {
-  const read = () => { const [path, part = ""] = window.location.hash.replace(/^#\/?/, "").split("?")[0].split("/"); return { path: path || "home", part: decodeURIComponent(part) }; };
+  const read = () => { const [path, part = ""] = window.location.hash.replace(/^#\/?/, "").split("?")[0].split("/"); return { path: MOVED[path] ?? (path || "home"), part: decodeURIComponent(part) }; };
   const [at, set] = useState(read);
   useEffect(() => { const f = () => set(read()); window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
   return at;
@@ -87,7 +87,7 @@ function Login({ notice, done }: { notice: string | null; done: () => void }) {
 }
 
 interface Alert { id: number; text: string; kind: string; at: string }
-const ALERT_SCREEN: Record<string, string> = { order: "new-orders", waiting: "new-orders", kitchen: "kitchen", booking: "reservations", chat: "chats", complaint: "complaints", table: "floor" };
+const ALERT_SCREEN: Record<string, string> = { order: "board", waiting: "board", kitchen: "board", booking: "reservations", chat: "chats", complaint: "complaints", table: "floor" };
 const plain = (t: string) => t.replace(/^[^\p{L}\p{N}#]+/u, "");          // the API's texts start with an emoji for the old app
 
 function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {
@@ -98,6 +98,7 @@ function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {
   const [messages, setMessages] = useState<Message[]>([]), [alerts, setAlerts] = useState<Alert[]>([]);
   const [frame, setFrame] = useState<Row | null>(null), [offline, setOffline] = useState(false);
   const [soundOn, setSoundOn] = useState(() => (remember("sound") ?? (me.sound ? "1" : "0")) === "1");
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const counter = useRef(0), soundRef = useRef(soundOn), main = useRef<HTMLElement>(null);
   soundRef.current = soundOn;
   const say = useCallback((text: string, tone: Message["tone"] = "info") => {
@@ -106,7 +107,7 @@ function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {
     setTimeout(() => setMessages((m) => m.filter((x) => x.id !== id)), tone === "bad" ? 9000 : 5000);
   }, []);
   const go = useCallback((to: string) => { window.location.hash = `#/${to}`; }, []);
-  useEffect(() => { window.scrollTo(0, 0); main.current?.scrollTo(0, 0); }, [path]);
+  useEffect(() => { window.scrollTo(0, 0); }, [path]);
   useEffect(() => { document.title = `${path === "home" ? "Home" : findItem(path)?.label ?? "Staff"} · Urban Tandoor`; }, [path]);
 
   // the pulse: top bar, small numbers, and what is new (sound)
@@ -163,7 +164,7 @@ function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {
   return (
     <Shared.Provider value={shared}><SoundContext.Provider value={sound}><Messages.Provider value={messages}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip the menu</a>
-      <div className="shell">
+      <HeadSlot.Provider value={slot}><div className="shell">
         {!startFirst && <Side path={path} />}
         <div className="right">
           <TopBar change={change} alerts={alerts} out={out} />
@@ -171,11 +172,12 @@ function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {
             {offline && <Note tone="bad">No connection to the server. It is tried again every few seconds; what you see may be old.</Note>}
             {!startFirst && frame?.day && frame.day.minutes > 1440 && ["home", "bills", "day", "today"].includes(path) &&
               <Note tone="warn">This day has been open for <b>{howLong(frame.day.minutes)}</b>. New payments are still counted on that old day. {me.permissions.includes("day.manage") ? "Count the cash and close it under Day close, then start a new day." : "Ask a manager to close it and start a new day."}</Note>}
+            {!startFirst && allowed && Screen && path !== "home" && <Head path={path} slot={setSlot} />}
             {body}
           </main>
         </div>
         {!startFirst && <BottomBar path={path} />}
-      </div>
+      </div></HeadSlot.Provider>
       {toasts}
     </Messages.Provider></SoundContext.Provider></Shared.Provider>
   );
@@ -186,41 +188,51 @@ export const useSound = () => useContext(SoundContext);
 
 function useGroups() {
   const may = useMay();
-  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => may(...i.may)) })).filter((g) => g.items.length);
+  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => may(...i.may)) })).filter((g) => tabsOf(g).length);
 }
 
+const tabsOf = (g: Group) => g.items.filter((i) => !i.hidden);
+function useCount() {
+  const { frame } = useShared();
+  return (...keys: (string | undefined)[]) => keys.reduce((s, k) => s + ((k && (frame?.badges?.[k] as number)) || 0), 0);
+}
+
+/** One line per group. A line opens the first screen of its group; the others are the tabs of that page. */
 function Groups({ path, onPick }: { path: string; onPick?: () => void }) {
-  const { frame, go } = useShared(), groups = useGroups();
-  const here = groups.find((g) => g.items.some((i) => isOn(i, path)))?.label ?? null;
-  const [open, setOpen] = useState<string | null>(here);
-  useEffect(() => setOpen(here), [here]);
-  const n = (key?: string) => (key ? (frame?.badges?.[key] as number) || 0 : 0);
+  const { go } = useShared(), groups = useGroups(), count = useCount();
   const pick = (to: string) => { go(to); onPick?.(); };
   return (
     <>
       <button type="button" className="nav-top" aria-current={path === "home" ? "page" : undefined} onClick={() => pick("home")}><Icon name="home" /><span>Home</span></button>
       {groups.map((g) => {
-        const total = g.items.reduce((s, i) => s + n(i.badge), 0), isOpen = open === g.label;
-        return (
-          <div key={g.label}>
-            <button type="button" className={`nav-top${here === g.label ? " here" : ""}`} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.label)}>
-              <Icon name={g.icon} /><span>{g.label}</span>{total > 0 && <b className="count">{total}</b>}<Icon name={isOpen ? "up" : "down"} /></button>
-            {isOpen && <div className="nav-sub">{g.items.map((i) => <button key={i.path} type="button" aria-current={isOn(i, path) ? "page" : undefined} onClick={() => pick(i.path)}>
-              {i.label}{n(i.badge) > 0 && ` (${n(i.badge)})`}</button>)}</div>}
-          </div>
-        );
+        const n = count(...g.items.map((i) => i.badge));
+        return <button key={g.label} type="button" className="nav-top" aria-current={g.items.some((i) => i.path === path) ? "page" : undefined} onClick={() => pick(tabsOf(g)[0].path)}>
+          <Icon name={g.icon} /><span>{g.label}</span>{n > 0 && <b className="count" aria-label={`${n} waiting`}>{n}</b>}</button>;
       })}
     </>
   );
 }
 
 function Side({ path }: { path: string }) {
-  const { me } = useShared();
   return (
     <nav className="side" aria-label="Main menu">
-      <div className="brand"><span><Icon name="fire" size={22} /></span><div><b>Urban Tandoor · Staff</b><small>{me.user.role_label} workspace</small></div></div>
+      <div className="brand"><span><Icon name="fire" size={22} /></span><div><b>Urban Tandoor</b><small>Staff</small></div></div>
       <Groups path={path} />
     </nav>
+  );
+}
+
+/** The heading of a page: the name of its group, the screens of that group as tabs, and a place for the screen's buttons. */
+function Head({ path, slot }: { path: string; slot: (e: HTMLElement | null) => void }) {
+  const { go } = useShared(), count = useCount(), here = useRef<HTMLButtonElement>(null);
+  const group = useGroups().find((g) => g.items.some((i) => i.path === path)), tabs = group ? tabsOf(group) : [];
+  useEffect(() => { const t = here.current, box = t?.parentElement; if (t && box) box.scrollLeft = t.offsetLeft - (box.clientWidth - t.offsetWidth) / 2; }, [path]);
+  return (
+    <header className="page-head">
+      <h1>{tabs.length > 1 ? group!.label : tabs[0]?.label}</h1><div className="actions" ref={slot} />
+      {tabs.length > 1 && <nav className="section-tabs" aria-label={`${group!.label}: screens`}>{tabs.map((i) => <button key={i.path} type="button" ref={i.path === path ? here : undefined} aria-current={i.path === path ? "page" : undefined} onClick={() => go(i.path)}>
+        {i.label}{count(i.badge) > 0 && <b className="count" aria-label={`${count(i.badge)} waiting`}>{count(i.badge)}</b>}</button>)}</nav>}
+    </header>
   );
 }
 
@@ -233,12 +245,13 @@ function TopBar({ change, alerts, out }: { change: (id: string) => void; alerts:
     <header className="topbar">
       <label className="branch"><Icon name="pin" /><span className="hidden">Branch</span>
         <select value={branch.id} onChange={(e) => change(e.target.value)} disabled={me.branches.length < 2}>{me.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-      {frame && <Pill tone={frame.accepting ? "ok" : "bad"} icon={frame.accepting ? "circle" : "pause"}>{frame.accepting ? "Taking orders" : frame.shop_text}</Pill>}
-      {frame && <Pill tone={!d || d.minutes > 1440 ? "bad" : "plain"} icon="clock">{d ? `Day open since ${since}` : "Day not started"}</Pill>}
+      {frame && (frame.accepting ? <span className="shop"><i />Taking orders</span> : <Pill tone="bad" icon="pause">{frame.shop_text}</Pill>)}
+      {frame && (d && d.minutes <= 1440 ? <span className="muted day-open">Day open since {since}</span> : <Pill tone="bad" icon="clock">{d ? `Day open since ${since}` : "Day not started"}</Pill>)}
       <span className="grow" />
-      {may("orders.view") && !frame?.start_day_first && <Button icon="search" className="find" aria-label="Find an order" onClick={() => setWindow("find")}>Find an order</Button>}
+      {may("orders.view") && !frame?.start_day_first && <Button icon="search" className="find" aria-label="Find an order" onClick={() => setWindow("find")}>Order, name or phone</Button>}
       <Button icon="bell" aria-label={`Alerts, ${fresh} new`} onClick={() => { setWindow("alerts"); setSeen(alerts[0]?.id ?? 0); }}>{fresh > 0 && <b className="count dark">{fresh}</b>}</Button>
-      <Button icon="account" className="me" aria-label={`${me.user.name}, ${me.user.role_label}: my account`} onClick={() => setWindow("me")}>{me.user.name}, {me.user.role_label}</Button>
+      <button type="button" className="me" aria-label={`${me.user.name}, ${me.user.role_label}: my account`} onClick={() => setWindow("me")}>
+        <b>{me.user.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</b><span><strong>{me.user.name}</strong><small>{me.user.role_label}</small></span></button>
       {window_ === "alerts" && <Dialog title="Alerts" onClose={() => setWindow(null)}>
         <label className="toggle"><span><b>Sound</b><small className="muted">A ding-dong for new orders, a soft tone for bookings. Keep this page open.</small></span>
           <input type="checkbox" role="switch" checked={sound.on} onChange={(e) => sound.set(e.target.checked)} /></label>
@@ -277,9 +290,8 @@ function MyAccount({ onClose, out }: { onClose: () => void; out: (reason?: strin
 function BottomBar({ path }: { path: string }) {
   const { frame, go } = useShared(), may = useMay();
   const [more, setMore] = useState(false);
-  const WISH: [string, string, IconName][] = [["new-orders", "Orders", "orders"], ["kitchen", "Kitchen", "pot"], ["floor", "Floor", "chair"], ["bills", "Bills", "cash"],
-    ["handover", "Delivery", "bike"], ["reservations", "Bookings", "book"], ["stock", "Stock", "stock"], ["stock-count", "Count", "check"], ["chats", "Chats", "chat"]];
-  const mine = WISH.filter(([p]) => may(...findItem(p)!.may)).filter(([p]) => !(p === "kitchen" && may("orders.accept"))).slice(0, 3);
+  const WISH: [string, string, IconName][] = [["board", "Orders", "orders"], ["floor", "Floor", "chair"], ["bills", "Bills", "cash"], ["reservations", "Bookings", "book"], ["stock", "Stock", "stock"], ["stock-count", "Count", "check"], ["chats", "Chats", "chat"]];
+  const mine = WISH.filter(([p]) => may(...findItem(p)!.may)).slice(0, 3);
   const here = path === "home" || mine.some(([p]) => p === path);
   return (
     <nav className="bottom" aria-label="Quick menu">
@@ -302,7 +314,7 @@ function StartDay() {
     setBusy(false);
   };
   return (
-    <div className="narrow stack"><header className="page-head"><div><h1>Start the day</h1><p className="muted">Count the cash in the drawer. Your other screens open after that.</p></div></header>
+    <div className="narrow stack"><h1>Start the day</h1><p className="muted">Count the cash in the drawer. Your other screens open after that.</p>
       <div className="card stack"><Num label="Opening cash in the drawer (PKR)" value={cash} onChange={setCash} /><Button kind="main" icon="play" busy={busy} onClick={start}>Start day</Button></div></div>
   );
 }

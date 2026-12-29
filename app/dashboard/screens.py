@@ -102,10 +102,23 @@ def handover(c: Ctx) -> dict:
     return {"ready": _orders(c, svc.READY), "out": _orders(c, svc.OUT_FOR_DELIVERY), "riders": _riders(c)}
 
 
+def board(c: Ctx) -> dict:
+    """The order board: new, cooking, ready and out for delivery side by side. Each column only for who works with it."""
+    r = {"day_ready": dys.ready_for_orders(c.db, c.branch_id), "riders": []}
+    if c.may("orders.accept"):
+        r["new"] = _orders(c, svc.PENDING)
+    if c.may("kitchen.update"):
+        r |= kitchen(c)
+    if c.may("orders.handover"):
+        r |= handover(c)
+    return r
+
+
 def today(c: Ctx) -> dict:
     rows = svc.list_orders(c.db, branch_id=c.branch_id, business_date=c.now.date().isoformat(), limit=500)
     done = [o for o in rows if o["status"] == svc.COMPLETED]
-    return {"orders": len(rows), "completed": len(done), "sales": sum(o["total_pkr"] for o in done),
+    return {"orders": len(rows), "completed": len(done),
+            "sales": sum(o["total_pkr"] for o in done) if c.may("bills.manage", "reports.view") else None,
             "stopped": sum(o["status"] in (svc.REJECTED, svc.CANCELLED) for o in rows),
             "rows": [order_out(c, o) for o in rows]}
 
@@ -431,14 +444,15 @@ def reports(c: Ctx) -> dict:
     name, branch = q.get("name") or "sales", None if everywhere else c.branch_id
     r = rpt.run(c.db, name, branch_id=branch, date_from=q.get("from") or (today_ - timedelta(days=6)).isoformat(),
                 date_to=q.get("to") or today_.isoformat())
-    before = None
+    before = top = None
     if name == "sales":                                               # the same number of days just before
         start, end = date.fromisoformat(r["from"]), date.fromisoformat(r["to"])
         length = (end - start).days + 1
         p = rpt.sales(c.db, branch_id=branch, date_from=(start - timedelta(days=length)).isoformat(),
                       date_to=(start - timedelta(days=1)).isoformat())
         before = {"from": p["from"], "to": p["to"], "totals": {k: p["totals"][k] for k in ("net_sales", "bills_paid", "average_bill")}}
-    return {**r, "names": rpt.REPORTS, "before": before, "still_open": r.get("to") == today_.isoformat()}
+        top = rpt.items(c.db, branch_id=branch, date_from=r["from"], date_to=r["to"], limit=5)["rows"]
+    return {**r, "names": rpt.REPORTS, "before": before, "top": top, "still_open": r.get("to") == today_.isoformat()}
 
 
 def pairings(c: Ctx) -> dict:
@@ -587,10 +601,23 @@ def home(c: Ctx) -> dict:
             r["out"] = len(by[svc.OUT_FOR_DELIVERY])
     if c.may("orders.view"):
         done = svc.list_orders(c.db, branch_id=c.branch_id, business_date=today_, statuses=[svc.COMPLETED], limit=1000)
-        r["sales"], r["completed"] = sum(o["total_pkr"] for o in done), len(done)
+        r["completed"] = len(done)
+        types, dishes = {}, Counter()
+        for o in done:
+            t = types.setdefault(o["order_type"], {"type": o["order_type"], "orders": 0, "sales": 0})
+            t["orders"] += 1
+            t["sales"] += o["total_pkr"]
+            for ln in o["lines"]:
+                dishes[ln["item_name"]] += ln["qty"]
+        if c.may("bills.manage", "reports.view"):                      # money only for the roles that work with it
+            r["sales"] = sum(t["sales"] for t in types.values())
+            r["types"] = sorted(types.values(), key=lambda t: -t["sales"])
+        r["best"] = [{"dish": k, "sold": v} for k, v in dishes.most_common(5)]
     if c.may("reservations.manage", "floor.manage"):
         rows = rsv.list_reservations(c.db, branch_id=c.branch_id, date=today_, statuses=[rsv.BOOKED, rsv.SEATED])
         nxt = min((x["time"] for x in rows if x["status"] == rsv.BOOKED and x["time"] >= f"{c.now:%H:%M}"), default=None)
+        if c.may("floor.manage"):
+            r["calls"] = len(tac.open_requests(c.db, c.branch_id))
         r["bookings"] = {"count": len(rows), "seated": sum(x["status"] == rsv.SEATED for x in rows), "next": nxt}
     if c.may("bills.manage"):
         rows = bil.list_bills(c.db, branch_id=c.branch_id, statuses=list(bil.OPEN_BILL_STATUSES))
@@ -603,9 +630,29 @@ def home(c: Ctx) -> dict:
         t = rtg.stats(c.db, branch_ids=[c.branch_id], days=7, now_fn=lambda: c.now)["total"]
         r["rating"] = {"food": t["food"], "ratings": t["ratings"]}
     if c.may("inventory.view"):
-        t = inv.stock_view(c.db, c.branch_id)["totals"]
-        r["stock"] = {"low": t["reorder"], "out": t["out"]}
+        v = inv.stock_view(c.db, c.branch_id)
+        r["stock"] = {"low": v["totals"]["reorder"], "out": v["totals"]["out"],
+                      "rows": [{"name": x["name"], "left": x["available"], "unit": x["unit"], "out": x["status"] == inv.OUT}
+                               for x in v["rows"] if x["status"] != inv.OK][:5]}
     return r
+
+
+def trends(c: Ctx) -> dict:
+    """Home's sales chart: completed orders of the last 7 days next to the 7 days before, and today against the same
+    weekday last week up to this time. Counted like "Sales today", so the numbers on Home agree with each other."""
+    today_ = c.now.date()
+    days = [(today_ - timedelta(days=n)).isoformat() for n in range(13, -1, -1)]
+    sales, same = dict.fromkeys(days, 0), {"sales": 0, "completed": 0}
+    last_week = days[6]                                                                   # seven days ago
+    for o in c.db["orders"].find({"branch_id": c.branch_id, "status": svc.COMPLETED,
+                                  "business_date": {"$gte": days[0], "$lte": days[-1]}},
+                                 {"business_date": 1, "total_pkr": 1, "status_history": 1}):
+        sales[o["business_date"]] += o["total_pkr"]
+        done = next((h["at"] for h in reversed(o.get("status_history") or []) if h["status"] == svc.COMPLETED), "")
+        if o["business_date"] == last_week and done <= (c.now - timedelta(days=7)).isoformat():
+            same = {"sales": same["sales"] + o["total_pkr"], "completed": same["completed"] + 1}
+    return {"days": [{"date": d, "sales": sales[d], "before": sales[b]} for b, d in zip(days[:7], days[7:])],
+            "last_week": {"date": last_week, **same}}
 
 
 def frame(c: Ctx) -> dict:
@@ -633,7 +680,8 @@ def starts_day_first(c: Ctx) -> bool:
 
 # name in the address: (function, the permissions of which ANY ONE is enough; () = everybody who is logged in)
 SCREENS = {
-    "home": (home, ()), "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
+    "home": (home, ()), "trends": (trends, ("reports.view",)),
+    "board": (board, ("orders.accept", "kitchen.update", "orders.handover")), "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
     "handover": (handover, ("orders.handover",)), "riders": (riders, ("bills.manage", "riders.manage")),
     "today": (today, ("orders.view",)), "floor": (floor, ("floor.manage",)), "table-qr": (table_qr, ("floor.manage",)),
     "search": (search, ("orders.view",)), "customer": (customer, ("customers.manage",)),

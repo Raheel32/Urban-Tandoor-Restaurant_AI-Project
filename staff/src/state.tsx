@@ -16,6 +16,8 @@ interface Shared {
 export const Shared = createContext<Shared>(null as unknown as Shared);
 export const useShared = () => useContext(Shared);
 export const Messages = createContext<Message[]>([]);
+/** The place at the top right of the page where a screen puts its buttons (see Page in ui.tsx). */
+export const HeadSlot = createContext<HTMLElement | null>(null);
 
 export function useMay() {
   const { me } = useShared();
