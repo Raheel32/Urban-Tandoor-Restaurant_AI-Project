@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
 
+from .. import table_access as tac
 from .. import activity, assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
 from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, ratings as rtg
@@ -153,9 +154,21 @@ def booking_out(c: Ctx, r: dict | None) -> dict | None:
 
 
 def floor(c: Ctx) -> dict:
+    tables, access, asked = rsv.floor(c.db, c.branch_id), tac.all_for(c.db, c.branch_id), tac.open_requests(c.db, c.branch_id)
     return {"tables": [{"no": t["table_no"], "label": t["label"], "seats": t["seats"], "area": t.get("area"), "state": t["state"],
                         "seated": booking_out(c, t["seated"]), "next": booking_out(c, t["next_booking"]),
-                        "orders": t["open_orders"]} for t in rsv.floor(c.db, c.branch_id)]}
+                        "orders": t["open_orders"], "unpaid": t["unpaid"], "pin": (access.get(t["table_no"]) or {}).get("pin"),
+                        "asked": [{"id": r["_id"], "kind": r["kind"], "minutes": svc.minutes_since(r["at"], c.now)}
+                                  for r in asked if r["table_no"] == t["table_no"]]} for t in tables]}
+
+
+def table_qr(c: Ctx) -> dict:
+    """The links for the QR codes on the tables. They never change, so they are printed once."""
+    access = tac.all_for(c.db, c.branch_id)
+    return {"branch": c.my_branches()[c.branch_id], "app": config.CUSTOMER_APP_URL,
+            "tables": [{"no": t["table_no"], "label": t["label"], "area": t.get("area"),
+                        "url": f"{config.CUSTOMER_APP_URL}/#/t/{access[t['table_no']]['code']}"}
+                       for t in rsv.list_tables(c.db, c.branch_id, active_only=True)]}
 
 
 def table_choices(c: Ctx) -> dict:
@@ -174,15 +187,17 @@ def reservations(c: Ctx) -> dict:
 
 # ---------------------------------------------------------------- money
 def bills(c: Ctx) -> dict:
-    ready, tables = [], {}
+    ready, tables, visits = [], {}, {}
     for o in bil.unbilled_orders(c.db, c.branch_id):
         if o.get("reservation_no"):
             tables.setdefault(o["reservation_no"], []).append(o)
+        elif o.get("table_visit"):                                    # guests at a table who were not seated on the Floor screen
+            visits.setdefault(o["table_visit"], []).append(o)
         else:
             ready.append({"order_no": o["order_no"], "type": o["order_type"], "customer": o["customer"]["name"],
                           "total": o["total_pkr"], "status_text": svc.status_label(o)})
-    for res_no, group in tables.items():
-        ready.insert(0, {"reservation_no": res_no, "type": "dine_in", "customer": group[0]["customer"]["name"],
+    for key, group in [*visits.items(), *tables.items()]:
+        ready.insert(0, {**({"reservation_no": key} if key in tables else {"order_nos": [o["order_no"] for o in group]}), "key": key, "type": "dine_in", "customer": group[0]["customer"]["name"],
                          "tables": sorted({o["table_no"] for o in group if o.get("table_no")}), "orders": len(group),
                          "total": sum(o["subtotal_pkr"] for o in group), "status_text": "Ready to bill"})
     brief = ("bill_no", "customer", "total", "balance", "tips", "status")
@@ -601,6 +616,8 @@ def frame(c: Ctx) -> dict:
         badges["new-orders"] = c.db["orders"].count_documents({"branch_id": c.branch_id, "status": svc.PENDING})
     if c.may("chats.reply") and config.LIVE_CHAT_ENABLED:
         badges["chats"] = sum(x["state"] == lch.WAITING for x in lch.open_chats(c.db, c.branch_id))
+    if c.may("floor.manage"):
+        badges["floor"] = len(tac.open_requests(c.db, c.branch_id))
     if c.may("complaints.manage"):
         badges["complaints"] = c.db["complaints"].count_documents({"branch_id": c.branch_id, "status": cmp.OPEN})
     return {"accepting": shop["accepting"], "shop_text": shop["text"], "badges": badges, "now": c.now.isoformat(),
@@ -617,7 +634,7 @@ def starts_day_first(c: Ctx) -> bool:
 SCREENS = {
     "home": (home, ()), "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
     "handover": (handover, ("orders.handover",)), "riders": (riders, ("bills.manage", "riders.manage")),
-    "today": (today, ("orders.view",)), "floor": (floor, ("floor.manage",)),
+    "today": (today, ("orders.view",)), "floor": (floor, ("floor.manage",)), "table-qr": (table_qr, ("floor.manage",)),
     "search": (search, ("orders.view",)), "customer": (customer, ("customers.manage",)),
     "questions": (questions, ("assistant.use",)), "branches": (branches, ("branches.manage",)),
     "tables": (table_choices, ("floor.manage", "reservations.manage")), "reservations": (reservations, ("reservations.manage",)),

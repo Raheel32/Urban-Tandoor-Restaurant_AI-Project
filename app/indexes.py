@@ -41,6 +41,10 @@ def ensure_order_indexes(db) -> None:
 def ensure_reservation_indexes(db) -> None:
     """Tables, bookings and slot locks. (Slot locks need no extra unique index: their _id IS the table + time.)"""
     db["tables"].create_index([("branch_id", ASCENDING), ("table_no", ASCENDING)], unique=True)
+    db["table_access"].create_index("code", unique=True)                          # app/table_access.py
+    db["table_access"].create_index([("branch_id", ASCENDING), ("table_no", ASCENDING)])
+    db["table_requests"].create_index([("branch_id", ASCENDING), ("at", ASCENDING)])
+    db["orders"].create_index("table_visit", sparse=True)
     db["reservations"].create_index([("branch_id", ASCENDING), ("date", ASCENDING)])
     db["reservations"].create_index([("status", ASCENDING), ("start", ASCENDING)])
     db["reservations"].create_index([("guest.phone", ASCENDING)])

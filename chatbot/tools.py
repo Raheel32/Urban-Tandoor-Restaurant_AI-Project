@@ -25,6 +25,7 @@ from app import marketing
 from app import complaints
 from app import orders as order_service
 from app import reservations as booking_service
+from app import table_access
 from app.availability import branch_availability
 from app.menu_settings import is_coming_soon
 from app.search import search_documents
@@ -163,7 +164,7 @@ ORDER_TOOL_SPECS = [
      "description": "Step 1 of placing a REAL order from the current cart. Checks every detail (items, prices, live stock, "
                     "customer details) and returns the summary to show the customer. Nothing is sent to the restaurant. "
                     "First collect, one question at a time: order_type, the customer's name, a mobile number (pickup and "
-                    "delivery), the full address (delivery) or the table number (dine_in), then the extras described "
+                    "delivery), the full address (delivery) or the table number and table PIN (dine_in), then the extras described "
                     "below (landmark and rider instructions for delivery, pickup time for pickup, how they will pay).",
      "parameters": {"type": "object", "properties": {
          "order_type": {"type": "string", "enum": ["pickup", "dine_in", "delivery"]},
@@ -171,7 +172,8 @@ ORDER_TOOL_SPECS = [
          "phone": {"type": "string", "description": "Pakistani mobile number, e.g. 0300 1234567 (pickup and delivery)"},
          "address": {"type": "string", "description": "Full delivery address: house/flat, street, block, area (delivery only)"},
          "area": {"type": "string", "description": "Delivery: the area as check_delivery returned it, e.g. 'Gulshan-e-Iqbal'"},
-         "table_no": {"type": "integer", "description": "Table number (dine_in only)"},
+         "table_no": {"type": "integer", "description": "Table number (dine_in only; leave out if the guest scanned the QR code)"},
+         "table_pin": {"type": "string", "description": "dine_in: the 4-digit PIN of the table, from the waiter (once per visit)"},
          "note": {"type": "string", "description": "A note for the KITCHEN about the whole order, e.g. 'less spicy'"},
          "landmark": {"type": "string", "description": "Delivery: a nearby landmark, e.g. 'near Agha's Supermarket' "
                                                        "(optional: leave out if the customer has none)"},
@@ -259,6 +261,7 @@ class ToolBox:
         self.booking_review: dict | None = None # the last booking summary shown to the guest
         self.bookings: list = []                # reservation numbers made in this chat
         self.account: dict | None = None        # the customer app account logged in right now (app/customers.py), if any
+        self.table: dict | None = None          # the table the guest sits at: branch_id, table_no, visit (app/table_access.py)
         self.guest_said: str | None = None      # the guest's recent messages (set by the agent): bookings use only what
                                                 # the guest really said (chatbot/booking_guard.py). None = not checked
 
@@ -281,7 +284,8 @@ class ToolBox:
             return {"error": f"Invalid arguments for {name}: {exc}"}
         try:
             return fn(**(args or {}))
-        except (delivery.DeliveryError, hours.HoursError, livechat.LiveChatError, complaints.ComplaintError) as exc:
+        except (delivery.DeliveryError, hours.HoursError, livechat.LiveChatError, complaints.ComplaintError,
+                table_access.TableError) as exc:
             return {"error": str(exc)}
         except booking_service.ReservationError as exc:
             return {"error": str(exc), **({"free_times": exc.alternatives} if exc.alternatives else {})}
@@ -640,10 +644,24 @@ class ToolBox:
     def _cart_fingerprint(self) -> str:
         return json.dumps(self.cart.to_state(), sort_keys=True)
 
+    def _at_table(self, table_no, pin) -> dict:
+        """Which table, and the proof that the guest sits there. The PIN is needed once per visit."""
+        here = self.table if self.table and self.table["branch_id"] == self.cart.branch_id else None
+        no = table_no if table_no not in (None, "") else (here or {}).get("table_no")
+        try:
+            no = int(no)
+        except (TypeError, ValueError):
+            return {"table_no": no}                  # prepare_order asks for the table number
+        if pin and self.cart.branch_id:
+            access = table_access.check_pin(self.db, self.cart.branch_id, no, pin, self.now_fn)
+            here = self.table = {"branch_id": access["branch_id"], "table_no": no, "visit": access["visit"]}
+        return {"table_no": no, "table_visit": here.get("visit") if here and here["table_no"] == no else None}
+
     def tool_review_order(self, order_type: str, customer_name: str | None = None, phone: str | None = None, address: str | None = None,
                           table_no=None, note: str | None = None, landmark: str | None = None,
                           delivery_instructions: str | None = None, pickup_time: str | None = None,
-                          payment: str | None = None, area: str | None = None, use_points: bool = False) -> dict:
+                          payment: str | None = None, area: str | None = None, use_points: bool = False,
+                          table_pin: str | None = None) -> dict:
         if not self.cart.lines:
             return {"error": "The cart is empty. Add dishes before reviewing an order."}
         if self.account:                           # logged in to the app: their saved name and number unless they give others
@@ -653,6 +671,8 @@ class ToolBox:
                    "address": address, "table_no": table_no, "note": note, "landmark": landmark,
                    "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment,
                    "area": area}
+        if order_type == "dine_in":
+            details.update(self._at_table(table_no, table_pin))
         member = self.account["_id"] if self.account else None
         draft = order_service.prepare_order(self.db, items=self.cart.to_state()["lines"], now_fn=self.now_fn,
                                             for_customer=True, account=member, points=bool(use_points and member), **details)
@@ -660,11 +680,15 @@ class ToolBox:
         used = (draft.get("points") or {}).get("used", 0)
         if used:                                   # place_order uses exactly what this summary showed
             details["points"] = used
+        at_table = order_type == "dine_in"         # guests who gave the table PIN may order as often as they like
         try:                                       # limits per phone and per chat: tell the customer now, not after "yes"
-            abuse.check_new_order(self.db, phone=draft["customer"]["phone"], session_id=self.session_id, now_fn=self.now_fn)
+            if not at_table:
+                abuse.check_new_order(self.db, phone=draft["customer"]["phone"], session_id=self.session_id,
+                                      now_fn=self.now_fn)
         except abuse.LimitReached as exc:
             return {"error": f"{exc} Tell the customer this politely; do not try to place the order."}
-        call = abuse.call_reasons(self.db, phone=draft["customer"]["phone"], total_pkr=draft["total_pkr"], now_fn=self.now_fn)
+        call = [] if at_table else abuse.call_reasons(self.db, phone=draft["customer"]["phone"], total_pkr=draft["total_pkr"],
+                                                      now_fn=self.now_fn)
         self.review = {"token": secrets.token_urlsafe(12), "turn": self.turn, "cart": self._cart_fingerprint(),
                        "details": details}
         summary = {"order_type": order_service.ORDER_TYPE_LABELS[order_type], "branch": draft["branch_name"],

@@ -11,9 +11,10 @@ import Tracking from "./screens/Tracking.jsx";
 import Login from "./screens/Login.jsx";
 import Account from "./screens/Account.jsx";
 import Receipt from "./screens/Receipt.jsx";
+import Table, { ScanTable } from "./screens/Table.jsx";
 
 const SCREENS = { home: Home, menu: Menu, checkout: Checkout, order: Tracking, receipt: Receipt, login: Login,
-                  account: Account, add: AddFromSite };
+                  account: Account, add: AddFromSite, table: Table, t: ScanTable };
 
 // "+ Add to order" on the website opens the app here: add the dish once, then show the dish's category
 // with the cart bar.
@@ -60,6 +61,11 @@ function Frame() {
     <div className={`app${embedded ? " embedded" : ""}`}>
       {!online && <div className="banner offline" role="status"><Wifi /> Internet nahi hai. Connection aate hi dobara chalega.</div>}
       {closed && <div className="banner" role="status">{app.cart.branch.name} branch abhi orders nahi le rahi. Menu dekh sakte hain.</div>}
+      {app.ready && app.table && ["home", "menu", "order"].includes(app.route.name) && (
+        <button className="banner table-bar" onClick={() => app.go("/table")}>
+          <span>{app.table.label} · {app.table.branch.name}</span><span>{app.table.verified ? "Bill, waiter" : "PIN lagayein"} ›</span>
+        </button>
+      )}
       {body}
       {app.cartOpen && app.ready && <CartSheet />}
       <Toast />

@@ -293,6 +293,7 @@ h1 { font-family: var(--serif); }
 .toast { animation: drop 0.2s ease-out; }
 .toast.warn { background: var(--warn); }
 .banner { display: flex; align-items: center; gap: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600; background: var(--bubble); color: var(--muted); }
+.table-bar { width: 100%; border: 0; justify-content: space-between; background: var(--red); color: #fff; font-size: 14px; min-height: 44px; cursor: pointer; }
 .banner.offline { background: var(--danger-tint); color: var(--red-dark); }
 .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px; text-align: center; }
 .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--tint); border-top-color: var(--red); animation: spin 0.8s linear infinite; }

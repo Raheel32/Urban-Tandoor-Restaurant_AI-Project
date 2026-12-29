@@ -23,6 +23,7 @@ from . import config
 from .common import clean, iso
 from . import days as day_service
 from . import staff as staff_service
+from . import table_access
 from .money import ApprovalError, bill_points, clean_reason, money, out, split_equal
 from .numbering import insert_numbered
 
@@ -334,6 +335,8 @@ def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, receive
     activity.log(db, "bill.payment", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
                  detail=f"{METHODS[method]} PKR {out(pay):,}" + (f" + tip {out(tip_amount):,}" if tip_amount else "")
                         + (" (paid in full)" if status == PAID else f" ({out(new_balance):,} left)"))
+    if status == PAID:
+        table_access.after_payment(db, saved, by=clean(by) or "staff", now_fn=now_fn)
     return _with_amounts(saved)
 
 

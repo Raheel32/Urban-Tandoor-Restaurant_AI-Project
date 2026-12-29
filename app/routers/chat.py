@@ -13,6 +13,7 @@
     DELETE /chat/{sid}                          delete a saved chat
     POST   /chat/{sid}/message                  {"text"}    the only call that uses the AI
     POST   /chat/{sid}/cart/branch | cart/add | cart/set      DELETE /chat/{sid}/cart   (branch: {"move": true} keeps the cart)
+    POST   /chat/{sid}/table | table/pin | table/ask      GET | DELETE /chat/{sid}/table   (docs/QR_TABLES.md)
     POST   /chat/{sid}/reorder                  {"order_no"}  ("Dobara", logged in)
     POST   /chat/{sid}/checkout/review          the order details -> summary + token (nothing sent yet)
     POST   /chat/{sid}/checkout/points          {"use": true|false}  -> the same summary with loyalty points used or kept
@@ -28,6 +29,7 @@ Authorization: Bearer <customer token>. Everything here is public (customers use
 PIN lockout in app/customers.py protect it.
 """
 import re
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -143,6 +145,19 @@ class StaffIn(Strict):
     reason: str | None = Field(None, max_length=200, description="Optional: what the customer needs help with")
 
 
+class TableIn(Strict):
+    code: str = Field(min_length=8, max_length=40, description="The code in the QR link")
+
+
+class TablePinIn(Strict):
+    pin: str = Field(min_length=4, max_length=10)
+    table_no: int | None = Field(None, ge=1, le=500)
+
+
+class TableAskIn(Strict):
+    kind: Literal["waiter", "bill"]
+
+
 class ComplaintIn(Strict):
     kind: str = Field(description="late | wrong_item | missing_item | quality | rider | other")
     text: str = Field(min_length=5, max_length=500, description="What went wrong, in the customer's words")
@@ -182,6 +197,7 @@ class ReviewIn(Strict):
     payment: str | None = Field(None, max_length=20, description="cash | card | online")
     note: str | None = Field(None, max_length=200)
     table_no: int | None = Field(None, ge=1, le=500)
+    table_pin: str | None = Field(None, max_length=10, description="dine_in: the PIN of the table (once per visit)")
     use_points: bool = Field(False, description="Logged in: use as many loyalty points as possible (docs/LOYALTY.md)")
 
 
@@ -300,6 +316,31 @@ def rate(sid: str, order_no: str, body: RatingIn, svc: ChatService = Depends(ser
 def rating_question(sid: str, svc: ChatService = Depends(service),
                     account: dict | None = Depends(current_customer)):
     return run(svc.rating_question, sid, account=account)
+
+
+@router.post("/{sid}/table", summary="The guest scanned the QR code of a table (docs/QR_TABLES.md)")
+def scan_table(sid: str, body: TableIn, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.scan_table, sid, body.code, account=account)
+
+
+@router.get("/{sid}/table", summary="The table: its orders, the total and what was asked for")
+def table(sid: str, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.table, sid, account=account)
+
+
+@router.delete("/{sid}/table", summary="The guest is not at the table (any more)")
+def leave_table(sid: str, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.leave_table, sid, account=account)
+
+
+@router.post("/{sid}/table/pin", summary="The table PIN from the waiter; with table_no when the code was not scanned")
+def table_pin(sid: str, body: TablePinIn, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.enter_table_pin, sid, body.pin, body.table_no, account=account)
+
+
+@router.post("/{sid}/table/ask", summary="Call the waiter, or ask for the bill")
+def table_ask(sid: str, body: TableAskIn, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.ask_at_table, sid, body.kind, account=account)
 
 
 @router.post("/{sid}/staff", summary="Talk to a real person: a staff member takes over this chat (docs/LIVE_CHAT.md)")

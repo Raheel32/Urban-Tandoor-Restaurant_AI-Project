@@ -31,6 +31,7 @@ from chatbot.cart import Cart, CartError, pkr
 from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
 from . import abuse
+from . import table_access
 from . import activity
 from . import config
 from . import delivery
@@ -259,11 +260,12 @@ def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_ti
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
                   note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
                   area=None, account: str | None = None, points: int | bool | None = None, for_customer: bool = False,
-                  now_fn=now_pkt) -> dict:
+                  table_visit: str | None = None, now_fn=now_pkt) -> dict:
     """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order.
     `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address.
     account + points = loyalty points of this phone (app/loyalty.py): True = as many as can be used, a number = exactly that
     many (what the customer saw in the summary; refused when it is no longer possible).
+    table_visit = proof that the customer gave the PIN of the table (app/table_access.py); needed for_customer + dine_in.
     for_customer = the chat or the app: the branch must be open and taking orders (app/hours.py). Staff are not stopped."""
     if order_type not in ORDER_TYPE_LABELS:
         raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
@@ -286,6 +288,8 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         _check_pickup_open(db, branch_doc, datetime.fromisoformat(extras["pickup_at"]), now_fn)
     if order_type == "dine_in":
         _check_table_in_use(db, branch_doc, details["table_no"])
+        if for_customer and not table_access.valid(db, branch_doc["_id"], details["table_no"], table_visit):
+            raise OrderError(table_access.NEED_PIN, 403)
 
     subtotal = cart.subtotal()
     fee, notes, delivery_minutes = None, [CHARGES_NOT_INCLUDED], None
@@ -435,7 +439,8 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
             return public(existing)
     draft = prepare_order(db, now_fn=now_fn, account=account, for_customer=source in abuse.CUSTOMER_SOURCES, **details)
     call = []
-    if source in abuse.CUSTOMER_SOURCES:                    # the public: limits per phone / chat, and the 📞 check
+    if source in abuse.CUSTOMER_SOURCES and draft["order_type"] != "dine_in":   # the public: limits per phone / chat, and the
+        # 📞 check. Guests at a table gave its PIN instead, and may order as often as they like.
         try:
             abuse.check_new_order(db, phone=draft["customer"]["phone"], session_id=session_id, now_fn=now_fn)
         except abuse.LimitReached as exc:
@@ -467,6 +472,11 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
            "business_date": now.date().isoformat(), "created_at": iso(now), "updated_at": iso(now)}
     if account:
         doc["customer_account"] = account
+    if doc["order_type"] == "dine_in":                    # the guests at the table now: their orders go on one bill
+        try:
+            doc["table_visit"] = table_access.get(db, doc["branch_id"], doc["table_no"], now_fn)["visit"]
+        except table_access.TableError:                   # a branch without real tables
+            pass
     if call:
         doc["call_to_confirm"] = {"reasons": call, "confirmed_by": None, "confirmed_at": None}
     for key in ("session_id", "client_key"):              # leave these OUT when empty: the unique index skips missing keys

@@ -22,7 +22,8 @@ ACTIVITY = "activity_log"
 ACTION_TEXT = {
     "order.placed": "Order placed", "order.status": "Order status changed",
     "reservation.booked": "Table booked", "reservation.walk_in": "Walk-in seated", "reservation.status": "Booking status changed",
-    "table.updated": "Table changed", "table.added": "Table added", "branch.address": "Branch address changed",
+    "table.updated": "Table changed", "table.added": "Table added", "table.new_pin": "New table PIN",
+    "table.pin_blocked": "Too many wrong table PINs", "table.request_done": "Table request done", "branch.address": "Branch address changed",
     "menu.price": "Price changed", "menu.size": "Dish size changed", "menu.on": "Dish switched on", "menu.off": "Dish switched off",
     "bill.created": "Bill made", "bill.discount": "Discount", "bill.points": "Points on a bill", "loyalty.linked": "Customer added to a bill (points)",
     "loyalty.settings": "Loyalty points settings", "bill.payment": "Payment taken", "bill.void": "Bill voided",
