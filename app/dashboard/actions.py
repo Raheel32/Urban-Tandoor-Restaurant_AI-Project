@@ -11,7 +11,7 @@ from datetime import timedelta
 from chatbot.catalog import Catalog
 
 from .. import table_access as tac
-from .. import assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
+from .. import assistant as ast, attendance as att, banners as bnr, bills as bil, charges as chg, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
 from .. import hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt, menu_admin as mad
 from .. import menu_settings as mnu
 from .. import orders as svc, pairings as prs, print_settings as pst, raast as rst, reports as rpt
@@ -85,21 +85,22 @@ def order_new(c: Ctx) -> dict:
     """An order staff take themselves: at the counter, on the phone or at a table. It goes straight to the kitchen (they
     already spoke to the guest). `key` makes a second press of the button give the same order back."""
     q, kind = c.q, str(c.q.get("type") or "")
-    walk_in = kind == "takeaway"
+    panda = kind == "foodpanda"
+    walk_in = kind == "takeaway" or panda
     key = str(q.get("key") or "")[:60]
     o = svc.create_order(
         c.db, source="staff", by=c.by, client_key=f"staff:{c.branch_id}:{key}" if key else None, branch=c.branch_id,
         order_type="pickup" if walk_in else kind, walk_in=walk_in, customer_name=q.get("name"), phone=q.get("phone") or None,
         address=q.get("address"), landmark=q.get("landmark"), delivery_instructions=q.get("instructions"), area=q.get("area") or None,
         table_no=q.get("table_no"), pickup_time=q.get("pickup_time") or None, payment=q.get("payment") or None,
-        note=q.get("note"), items=q.get("items") or [])
+        note=q.get("note"), items=q.get("items") or [], foodpanda_no=str(q.get("foodpanda_no") or "") if panda else None)
     no, sent = o["order_no"], o["status"] != svc.PENDING
     if not sent and dys.ready_for_orders(c.db, c.branch_id):
         svc.change_status(c.db, no, svc.CONFIRMED, by=c.by)
         sent = True
     done = {"order_no": no, "message": f"{no}: PKR {o['total_pkr']:,}. " + (
         "The kitchen has it." if sent else "It waits on the order board until the day is started.")}
-    if q.get("pay") and c.may("bills.manage"):
+    if q.get("pay") and not panda and c.may("bills.manage"):
         done["bill_no"] = o.get("bill_no") or bil.create_bill(c.db, order_nos=[no], by=c.by)["bill_no"]
     return done
 
@@ -267,9 +268,49 @@ def bill_pay(c: Ctx) -> dict:
     done = {"message": f"{no}: PKR {last['amount']:,} by {bil.METHODS[method]} taken.{change} "
                        + ("The bill is fully paid." if paid else f"Still to pay: PKR {b['balance']:,}."), "paid": paid}
     s = pst.get(c.db, c.branch_id)
-    if paid and s["auto_print_bill"]:
-        done["print"] = _print(tkt.bill_tickets(b, s), no, s["paper_mm"])
+    if s["auto_print_bill"] and paid or c.q.get("print"):             # "print" = the button "Take ... and print"
+        done["print"] = _print(tkt.bill_tickets(b, s, rst.for_bill(c.db, b)), no, s["paper_mm"])
     return done
+
+
+def bill_charge(c: Ctx) -> dict:
+    """An extra charge the cashier chose for this bill (app/charges.py)."""
+    no, q = _bill(c)["bill_no"], c.q
+    if q.get("remove"):
+        b = chg.remove(c.db, no, str(q["remove"]), by=c.by)
+        return {"message": f"{no}: charge removed. To pay: PKR {b['balance']:,}."}
+    b = chg.add(c.db, no, ready_id=q.get("id") or None, label=q.get("label"), value=q.get("value"), by=c.by)
+    return {"message": f"{no}: {b['charges'][-1]['label']} added. To pay: PKR {b['balance']:,}."}
+
+
+def charges_save(c: Ctx) -> dict:
+    s = chg.save(c.db, c.branch_id, [r for r in c.q.get("charges") or [] if isinstance(r, dict)], by=c.by)
+    return {"message": f"{len(s['charges'])} ready charges saved for this branch."}
+
+
+# ---------------------------------------------------------------- attendance
+def attendance_in(c: Ctx) -> dict:
+    _need_login(c)
+    r = att.check_in(c.db, c.me, c.branch_id)
+    return {"message": f"Checked in at {r['since'][11:16]} in {c.my_branches()[c.branch_id]}."}
+
+
+def attendance_out(c: Ctx) -> dict:
+    _need_login(c)
+    worked = att.check_out(c.db, c.me)["worked"]
+    return {"message": f"Checked out. You worked {worked // 60} h {worked % 60:02d} min."}
+
+
+def _need_login(c: Ctx) -> None:
+    if not c.me.get("username"):
+        raise DashError("Log in with your own username first.", 403)
+
+
+def attendance_correct(c: Ctx) -> dict:
+    q = c.q
+    d = att.correct(c.db, branch_id=c.branch_id, username=str(q.get("username") or ""), date=q.get("date"), status=str(q.get("status") or ""),
+                    stays=[s for s in q.get("stays") or [] if isinstance(s, dict)], note=q.get("note"), version=q.get("version") or 0, by=c.by)
+    return {"message": f"{d['name']}: {att.STATUSES[d['status']].lower()} saved."}
 
 
 def bill_void(c: Ctx) -> dict:
@@ -513,6 +554,47 @@ def dish_switch(c: Ctx) -> dict:
             + " Customers see it within 30 seconds."}
 
 
+def dish_marks(c: Ctx) -> dict:
+    if c.me.get("branch_ids"):                                       # the labels are the same at every branch
+        raise DashError("Labels count for every branch: only somebody who works at all branches may change them.", 403)
+    d = mad.set_marks(c.db, c.q.get("id"), special=c.q.get("special"), veg=c.q.get("veg"), by=c.by)
+    mad.refresh_search(c.db)
+    return {"message": f"{d['item_name']}: labels saved. Customers see them within 30 seconds."}
+
+
+def _banner(c: Ctx) -> dict:
+    b = bnr.get(c.db, c.q.get("id"))
+    if c.me.get("branch_ids") and b["branch_ids"] != [c.branch_id]:
+        raise DashError("This banner is shown at every branch: only somebody who works at all branches may change it.", 403)
+    return b
+
+
+def banner_save(c: Ctx) -> dict:
+    q, old = c.q, _banner(c) if c.q.get("id") else None
+    everywhere = bool(q.get("everywhere"))
+    if everywhere and c.me.get("branch_ids"):
+        raise DashError("Your account is not set up for all branches.", 403)
+    text = str(q.get("image") or "").partition(",")[2]               # "data:image/jpeg;base64,...."
+    if len(text) * 3 // 4 > bnr.MAX_BYTES:
+        raise DashError("The photo is too big (4 MB at most).", 413)
+    b = bnr.save(c.db, banner_id=old["_id"] if old else None, title=q.get("title"), text=q.get("text"), link=q.get("link"),
+                 dish_id=q.get("dish_id"), branch_ids=[] if everywhere else [c.branch_id], on=bool(q.get("on", True)),
+                 until=q.get("until") or None, photo=base64.b64decode(text) if text else None, by=c.by)
+    return {"message": f"{b['title']} saved. Customers see it when they open the app again."}
+
+
+def banner_delete(c: Ctx) -> dict:
+    bnr.delete(c.db, _banner(c)["_id"], by=c.by)
+    return {"message": "Banner deleted."}
+
+
+def banner_deals(c: Ctx) -> dict:
+    if c.me.get("branch_ids"):
+        raise DashError("This counts for every branch: only somebody who works at all branches may change it.", 403)
+    on = mnu.set_show_deal_banners(c.db, bool(c.q.get("on")), by=c.by)
+    return {"message": f"Deals are now {'shown' if on else 'not shown'} in the banners."}
+
+
 def branch_address(c: Ctx) -> dict:
     mad.set_address(c.db, _branch(c), c.q.get("address"), by=c.by)
     mad.refresh_search(c.db)
@@ -637,8 +719,8 @@ def raast_save(c: Ctx) -> dict:
 
 
 def printing_save(c: Ctx) -> dict:
-    fields = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "name", "address", "phone",
-              "ntn", "footer", "stations")
+    fields = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "menu_qr", "name", "address",
+              "phone", "ntn", "footer", "stations")
     pst.save(c.db, c.branch_id, {k: c.q[k] for k in fields if k in c.q}, by=c.by,
              known_categories={x.get("category_name") for x in Catalog(c.db).categories()})
     return {"message": "Printing settings saved for this branch."}
@@ -710,7 +792,12 @@ ACTIONS = {
     "bill.create": (bill_create, ("bills.manage",)), "bill.discount": (bill_discount, ("bills.manage",)),
     "bill.pay": (bill_pay, ("bills.manage",)), "bill.void": (bill_void, ("bills.manage",)),
     "bill.credit": (bill_credit, ("bills.manage",)), "bill.points": (bill_points, ("bills.manage",)),
-    "bill.print": (bill_print, ("bills.manage",)),
+    "bill.print": (bill_print, ("bills.manage",)), "bill.charge": (bill_charge, ("bills.manage",)),
+    "charges.save": (charges_save, ("charges.manage",)),
+    "attendance.in": (attendance_in, ()), "attendance.out": (attendance_out, ()),      # everybody, only for themselves
+    "attendance.correct": (attendance_correct, ("attendance.manage",)),
+    "dish.marks": (dish_marks, ("store.manage",)), "banner.save": (banner_save, ("store.manage",)),
+    "banner.delete": (banner_delete, ("store.manage",)), "banner.deals": (banner_deals, ("store.manage",)),
     "day.start": (day_start, ("day.start", "day.manage")), "day.move": (day_move, ("day.manage",)),
     "day.close": (day_close, ("day.manage",)),
     "stock.waste": (stock_waste, ("inventory.waste",)), "stock.adjust": (stock_adjust, ("inventory.waste",)),

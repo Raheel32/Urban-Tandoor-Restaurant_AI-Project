@@ -197,7 +197,7 @@ export const photoOf = (name) => photos[(name || "").trim().toLowerCase()] || nu
 export function DishCard({ dish, category, branch }) {
   const img = photoOf(dish.name) || imageUrl(dish.image);
   const soldOut = !ORDERABLE.has(dish.status || "AVAILABLE");     // sold out, or "coming soon" (not on sale yet)
-  const tags = dish.veg || dish.rating || (dish.note && !soldOut);
+  const tags = dish.special || dish.veg || dish.rating || (dish.note && !soldOut);
   return (
     <article className={`dish${soldOut ? " sold-out" : ""}`}>
       <div className={`dish-pic${img ? "" : " art"}`}>
@@ -209,6 +209,7 @@ export function DishCard({ dish, category, branch }) {
         {dish.description && <p className="muted small">{dish.description}</p>}
         {tags && (
           <div className="dish-tags">
+            {dish.special && <span className="note">Chef's Special</span>}
             {dish.veg && <span className="veg"><Icon.leaf /> Veg</span>}
             {dish.rating && <span className="dish-stars">★ {dish.rating.average} ({dish.rating.count})</span>}
             {dish.note && !soldOut && <span className="note">{dish.note}</span>}

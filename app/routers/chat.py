@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from pymongo.database import Database
 
-from .. import abuse, config, customers, loyalty, marketing
+from .. import abuse, banners, config, customers, loyalty, marketing
 from ..db import get_db
 from chatbot.imagestore import ImageStore
 from chatbot.webchat import MENU_ID_RE, ChatError, ChatService, public_settings
@@ -248,6 +248,20 @@ def delivery_areas(svc: ChatService = Depends(no_ai_service)):
 @router.get("/menu", summary="The menu as picture cards; with ?branch= that branch's prices and live stock")
 def menu(branch: str | None = None, svc: ChatService = Depends(no_ai_service)):
     return run(svc.menu, branch)
+
+
+@router.get("/banners", summary="The banners at the top of the app: the restaurant's photos, then its deals")
+def app_banners(branch: str | None = None, svc: ChatService = Depends(no_ai_service)):
+    bid = run(svc.branch_id, branch)
+    return banners.for_customers(svc.db, svc.catalog, bid, svc.now_fn())
+
+
+@router.get("/banners/{banner_id}/photo", summary="A banner's photo", response_class=Response)
+def banner_photo(banner_id: str, db: Database = Depends(get_db)):
+    data = banners.photo(db, banner_id) if re.fullmatch(r"[0-9a-f]{12}", banner_id) else None
+    if not data:
+        raise HTTPException(404, "No picture.")
+    return Response(data, media_type="image/webp", headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.get("/images/{menu_id}", summary="A dish picture", response_class=Response)

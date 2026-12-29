@@ -80,7 +80,7 @@ def screen(branch_id: str, name: str, request: Request, me: dict = Depends(curre
 @router.post("/{branch_id}/do/{name}", summary="What a button does")
 def do(branch_id: str, name: str, body: dict = Body(default_factory=dict), me: dict = Depends(current_staff),
        db: Database = Depends(get_db)):
-    return _run(_ctx(db, me, branch_id, body), name, ACTIONS, open_before_day=("day.start",))
+    return _run(_ctx(db, me, branch_id, body), name, ACTIONS, open_before_day=("day.start", "attendance.in", "attendance.out"))
 
 
 def _memory(sent, branch_id: str) -> dict:

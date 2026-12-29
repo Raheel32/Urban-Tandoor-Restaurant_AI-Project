@@ -9,7 +9,9 @@ import { useAct, useMay, useScreen, useShared } from "../state";
 import { Approval, Button, Card, Check, Dialog, Empty, Loaded, Many, More, Note, Num, Page, Pill, Search, Select, Stat, Table, Tabs, Text, Toggle, useForm, type Tone } from "../ui";
 
 const LIVE = 8;       // seconds between two looks
-export const TYPE: Record<string, [string, IconName]> = { pickup: ["Pickup", "bag"], dine_in: ["Dine-in", "chair"], delivery: ["Delivery", "bike"] };
+export const TYPE: Record<string, [string, IconName]> = { pickup: ["Pickup", "bag"], dine_in: ["Dine-in", "chair"], delivery: ["Delivery", "bike"], foodpanda: ["Foodpanda", "bag"] };
+/** Foodpanda orders are pickup orders for the kitchen; people look for them under their own name. */
+export const typeOf = (o: Row): string => o.partner?.id ?? o.type;
 const SOURCE: Record<string, string> = { chat: "Chat", app: "App", whatsapp: "WhatsApp", api: "Staff", staff: "Staff", website: "Website" };
 const GUEST = ["Guest had an emergency", "Guest changed their mind", "Wrong order entered"];       // for cancelling; rejecting has only the others
 const REASONS = ["Item not available", "Kitchen too busy", "Could not reach the customer", "Outside delivery area", "Duplicate order", "Other"];
@@ -52,7 +54,7 @@ function Reason({ order, status, title, onClose }: { order: Row; status: string;
 /** Everything about one order (the board shows only what is needed for the next step). */
 export function OrderCard({ o, top }: { o: Row; top: ReactNode }) {
   const may = useMay(), { act, busy } = useAct();
-  const [type, icon] = TYPE[o.type] ?? [o.type, "bag"];
+  const [type, icon] = TYPE[typeOf(o)] ?? [o.type, "bag"];
   const place = o.type === "dine_in" ? `Table ${o.table_no}` : o.type === "pickup" ? (o.pickup_at ? `Ready by ${clock(o.pickup_at)}` : "At the counter") : o.area;
   return (
     <Card className="order">
@@ -109,7 +111,7 @@ const PrintSettings = ({ p, onClose, d }: { p: Printer; onClose: () => void; d: 
 /** One order on the board: what it is, for whom, the dishes, and the one button for the next step. Its number opens the rest. */
 function Ticket({ o, tone, time, address, money, children }: { o: Row; tone?: Tone; time: ReactNode; address?: boolean; money?: boolean; children: ReactNode }) {
   const may = useMay(), { act, busy } = useAct(), [open, setOpen] = useState(false);
-  const what = o.type === "dine_in" ? `Table ${o.table_no}` : o.walk_in ? "Takeaway" : o.type === "pickup" ? `Pickup${o.pickup_at ? ` at ${clock(o.pickup_at)}` : ""}` : `Delivery${o.area ? ` to ${o.area}` : ""}`;
+  const what = o.type === "dine_in" ? `Table ${o.table_no}` : o.partner ? "Foodpanda" : o.walk_in ? "Takeaway" : o.type === "pickup" ? `Pickup${o.pickup_at ? ` at ${clock(o.pickup_at)}` : ""}` : `Delivery${o.area ? ` to ${o.area}` : ""}`;
   return (
     <article className={`card ticket${tone ? ` edge-${tone}` : ""}`} aria-label={`Order ${short(o.no)}`}>
       <div className="row between"><h3><button type="button" title={`${o.no}: show everything`} onClick={() => setOpen(true)}>{short(o.no)}<Icon name="info" size={16} /></button></h3>{time}</div>
@@ -311,7 +313,7 @@ export function Today() {
   return (
     <Loaded of={screen}>{(d) => {
       const words = search.trim().toLowerCase(), one = d.rows.find((o: Row) => o.no === open);
-      const rows = d.rows.filter((o: Row) => (!status || o.status === status) && (!type || o.type === type) && (!words || `${o.no} ${o.customer}`.toLowerCase().includes(words)));
+      const rows = d.rows.filter((o: Row) => (!status || o.status === status) && (!type || typeOf(o) === type) && (!words || `${o.no} ${o.customer}`.toLowerCase().includes(words)));
       return (
         <Page sub="Every order of today. Tap one for its dishes.">
           <div className="grid four stats"><Stat label="Orders" value={d.orders} /><Stat label="Completed" value={d.completed} /><Stat label="Rejected or cancelled" value={d.stopped} />{d.sales !== null && <Stat label="Completed sales" value={pkr(d.sales)} />}</div>
@@ -320,7 +322,7 @@ export function Today() {
             <select aria-label="Status" style={{ width: "auto" }} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{["PENDING", "CONFIRMED", "READY", "OUT_FOR_DELIVERY", "COMPLETED", "REJECTED", "CANCELLED"].map((s, i) => <option key={s} value={s}>{["New", "Cooking", "Ready", "Out for delivery", "Completed", "Rejected", "Cancelled"][i]}</option>)}</select>
             <select aria-label="Type" style={{ width: "auto" }} value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{Object.entries(TYPE).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select></div>
           <Table rows={rows} empty={d.rows.length ? "No order matches." : "No orders yet today."} onRow={(o) => setOpen(o.no)} columns={[{ key: "no", label: "Order", show: (o) => <button type="button" className="link-btn">{short(o.no)}</button> }, { key: "created_at", label: "Time", show: (o) => clock(o.created_at) },
-            { key: "customer", label: "Customer" }, { key: "type", label: "Type", show: (o) => TYPE[o.type]?.[0] }, { key: "status", label: "Status", show: (o) => <Pill tone={STATUS_TONE[o.status]}>{o.status_text}</Pill> },
+            { key: "customer", label: "Customer" }, { key: "type", label: "Type", show: (o) => TYPE[typeOf(o)]?.[0] }, { key: "status", label: "Status", show: (o) => <Pill tone={STATUS_TONE[o.status]}>{o.status_text}</Pill> },
             { key: "payment", label: "Payment" }, { key: "source", label: "From", show: (o) => SOURCE[o.source] ?? o.source }, { key: "total", label: "Total", right: true, show: (o) => pkr(o.total) }]} />
           {one && <Dialog title={one.no} onClose={() => setOpen(null)}><OrderCard o={one} top={<Pill tone={STATUS_TONE[one.status]}>{one.status_text}</Pill>} /></Dialog>}
         </Page>

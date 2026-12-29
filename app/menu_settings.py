@@ -48,6 +48,15 @@ def set_show_coming_soon(db, show: bool, *, by: str) -> bool:
                 detail="Coming-soon dishes: " + ("shown to customers" if show else "hidden from customers"))
 
 
+def show_deal_banners(db) -> bool:
+    return _get(db, "show_deal_banners", True)
+
+
+def set_show_deal_banners(db, show: bool, *, by: str) -> bool:
+    show = bool(show)
+    return _set(db, "show_deal_banners", show, by=by, detail="Deals in the app's banners: " + ("on" if show else "off"))
+
+
 def show_ratings(db) -> bool:
     return _get(db, "show_ratings", True)
 

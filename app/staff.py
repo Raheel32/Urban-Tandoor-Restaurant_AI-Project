@@ -87,6 +87,8 @@ PERMISSIONS = {
     "leads.export": "Download the offers list with full phone numbers (CSV; every download is logged)",
     "orders.create": "Make orders for guests: takeaway, phone orders, tables (New order screen)",        # docs/STAFF_ORDERS.md
     "raast.manage": "Change the bank account of the payment QR code (Raast)",                            # docs/RAAST.md
+    "charges.manage": "Change the list of extra charges for bills (Birthday set-up, Packing ...)",       # docs/BILLING.md
+    "attendance.manage": "See and correct everybody's attendance (Attendance screen)",                  # docs/ATTENDANCE.md
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added

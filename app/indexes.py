@@ -121,6 +121,9 @@ def ensure_service_setup(db) -> None:
     db["loyalty"].create_index([("points", -1)])
     db["ratings"].create_index([("branch_id", 1), ("created_at", -1)])          # app/ratings.py
     db["ratings"].create_index([("created_at", -1)])
+    db["attendance"].create_index([("branch_id", 1), ("date", 1)])            # app/attendance.py
+    db["attendance"].create_index([("username", 1), ("open", 1), ("date", -1)])
+    db["orders"].create_index([("branch_id", 1), ("partner.ref", 1)], sparse=True)
     db["orders"].create_index([("completed_at", 1)], sparse=True)
     db["marketing"].create_index([("ok", 1), ("at", -1)])                       # the Leads screen (docs/MARKETING.md)
     ensure_sample_zones(db)                 # the sample delivery areas, once (app/delivery.py)

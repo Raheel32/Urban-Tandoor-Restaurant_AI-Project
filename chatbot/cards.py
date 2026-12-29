@@ -98,7 +98,7 @@ def menu_sections(catalog, db, branch_id: str | None) -> list:
         price = (offer or {}).get("price_pkr") or item.get("base_price_pkr")
         by_category.setdefault(item.get("category_id"), []).append({
             "menu_id": item["menu_id"], "name": item["item_name"], "description": item.get("description") or "",
-            "price_pkr": price, "veg": _veg(item), "status": status, "note": STATUS_TEXT.get(status),
+            "price_pkr": price, "veg": _veg(item), "special": bool(item.get("chef_special")), "status": status, "note": STATUS_TEXT.get(status),
             "can_add": bool(branch_id) and status in ("AVAILABLE", "LOW", "NO_RECIPE")})
     sections = []
     for cat in sorted(catalog.categories(), key=lambda c: c.get("sort_order") or 99):

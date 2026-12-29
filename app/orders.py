@@ -35,6 +35,7 @@ from . import table_access
 from . import activity
 from . import config
 from . import delivery
+from . import foodpanda
 from . import hours
 from .common import iso
 from .inventory import refresh_row
@@ -261,13 +262,14 @@ def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_ti
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
                   note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
                   area=None, account: str | None = None, points: int | bool | None = None, for_customer: bool = False,
-                  table_visit: str | None = None, walk_in: bool = False, now_fn=now_pkt) -> dict:
+                  table_visit: str | None = None, walk_in: bool = False, foodpanda_no: str | None = None, now_fn=now_pkt) -> dict:
     """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order.
     `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address.
     account + points = loyalty points of this phone (app/loyalty.py): True = as many as can be used, a number = exactly that
     many (what the customer saw in the summary; refused when it is no longer possible).
     table_visit = proof that the customer gave the PIN of the table (app/table_access.py); needed for_customer + dine_in.
     walk_in = takeaway for a guest at the counter (only staff): no name or phone number is needed.
+    foodpanda_no = the number of an order staff copy from the Foodpanda tablet (app/foodpanda.py); goes with walk_in.
     for_customer = the chat or the app: the branch must be open and taking orders (app/hours.py). Staff are not stopped."""
     if order_type not in ORDER_TYPE_LABELS:
         raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
@@ -287,6 +289,15 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
     if walk_in:
         details["walk_in"] = True
     extras = _extras(order_type, landmark, delivery_instructions, payment, pickup_time, now_fn())
+    if walk_in and foodpanda_no is not None:
+        ref = foodpanda.clean_ref(foodpanda_no)
+        if not ref:
+            raise OrderError("Type the order number from the Foodpanda tablet (3 to 24 letters and numbers).")
+        twin = foodpanda.same_order(db, branch_doc["_id"], ref, now_fn().date().isoformat())
+        if twin:
+            raise OrderError(f"Foodpanda order {ref} was already entered today: {twin['_id']}.", 409)
+        details.update(partner={"id": foodpanda.ID, "ref": ref}, customer={"name": f"Foodpanda {ref}", "phone": None})
+        extras["payment"] = {"status": "unpaid", "method": "Foodpanda pays later", "choice": foodpanda.ID}
     if details.get("delivery"):
         details["delivery"].update(extras.pop("delivery_extra"))
     if for_customer and extras.get("pickup_at"):
@@ -622,6 +633,8 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
         elif new_status == COMPLETED:
             _consume(db, order, now)
     _points_follow(db, order, new_status, entry["by"], now_fn)
+    if new_status == COMPLETED and foodpanda.is_order(order):      # Foodpanda's rider took it: the bill settles itself
+        foodpanda.settle(db, order_no, by=entry["by"], now_fn=now_fn)
     activity.log(db, "order.status", by=entry["by"], branch_id=order["branch_id"], ref=order_no, now=now,
                  detail=f"{current} -> {new_status}" + (f": {reason}" if reason else "")
                  + (" (customer called to confirm)" if calling else "") + (" (already cooked: wastage)" if cooked else ""))

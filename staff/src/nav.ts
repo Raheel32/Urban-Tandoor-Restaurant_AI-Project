@@ -38,11 +38,14 @@ export const NAV: Group[] = [
   { label: "Store settings", icon: "shop", items: [
     { path: "menu", label: "Menu", may: ["store.manage"] },
     { path: "deals", label: "Deals", may: ["store.manage"] },
+    { path: "banners", label: "Banners", may: ["store.manage"] },
     { path: "hours", label: "Opening hours", may: ["store.manage"] },
     { path: "areas", label: "Delivery areas", may: ["store.manage"] },
     { path: "printing", label: "Printing", may: ["printing.manage"] },
+    { path: "charges", label: "Extra charges", may: ["charges.manage"] },
     { path: "payment-qr", label: "Payment QR", may: ["raast.manage"] }] },
   { label: "Admin", icon: "shield", items: [
+    { path: "attendance", label: "Attendance", may: ["attendance.manage"] },
     { path: "staff", label: "Staff & PINs", may: ["staff.manage"] },
     { path: "branches", label: "Branches", may: ["branches.manage"] },
     { path: "activity", label: "Activity", may: ["activity.view"] }] },

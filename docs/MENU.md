@@ -46,3 +46,15 @@ switch, the database remembers the choice (`menu_settings` collection) and `.env
 - `chatbot/tools.py`: the AI's `search_menu` and dish lookup skip them when hidden.
 - `staff_app.py` `view_menu`: the screen.
 - Tests: `tests/test_menu_settings.py`.
+
+## Labels: Chef's Special and Veg
+
+Menu > Change > **Labels**. Customers see the labels in the app and on the website, and can filter by them in the app. Choose
+Vegetarian "Yes" only after you checked the recipe, the stock and the frying oil: guests who eat no meat trust this mark. The
+guesses in the data file never get the mark.
+
+## Banners
+
+Store settings > **Banners**: at most 8 photos for the top of the ordering app, each with a title, what it opens, and a last
+day. Deals that can be ordered now can follow by themselves. A banner for a dish that is switched off is hidden.
+Code: `app/banners.py`.

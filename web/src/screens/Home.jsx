@@ -4,6 +4,8 @@ import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { AddOrStep, CartBar, Header, QuickReplies, realSize, Thumb } from "../components/ui.jsx";
 import { DishStars, RatingQuestion } from "../components/Rating.jsx";
+import Banners from "../components/Banners.jsx";
+import { Marks } from "../components/ui.jsx";
 import { Again, CategoryIcon, Clock, Mic, Retry, Send, Square, Stop, Wifi } from "../components/Icons.jsx";
 
 export default function Home() {
@@ -46,6 +48,7 @@ function Welcome() {
       </div>
 
       <RatingQuestion />
+      <Banners branchId={branchId} />
 
       {!branchId && (
         <section className="stack" aria-label="Choose a branch">
@@ -92,6 +95,7 @@ function Welcome() {
               <div className="info">
                 <div className="dish-name">{item.name}</div>
                 <div className="muted">{rs(item.price_pkr)}{item.note ? ` · ${item.note}` : ""}</div>
+                <Marks item={item} />
                 <DishStars rating={item.rating} />
               </div>
               <AddOrStep item={item} pending={(menu.branch || null) !== branchId} />

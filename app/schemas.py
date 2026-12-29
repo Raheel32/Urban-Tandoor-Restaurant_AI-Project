@@ -116,6 +116,7 @@ class MenuItem(TopLevel):
     recipe_linked: str | None = None
     prep_time_min: int | None = Field(None, ge=0)
     dietary_hint: str | None = None
+    chef_special: bool | None = None                          # the "Chef's Special" label (dashboard -> Menu)
     allergen_hint: str | None = None
     allergen_verified: str | None = None
     service_window: str | None = None

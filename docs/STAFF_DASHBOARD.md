@@ -97,3 +97,5 @@ A **new branch** is not made here: it also needs menu prices, stock, delivery ar
 ## New order and Payment QR
 
 Staff can enter orders themselves: [STAFF_ORDERS.md](STAFF_ORDERS.md). The payment QR: [RAAST.md](RAAST.md).
+
+Also: [ATTENDANCE.md](ATTENDANCE.md), [FOODPANDA.md](FOODPANDA.md), extra charges in [BILLING.md](BILLING.md), labels and banners in [MENU.md](MENU.md).

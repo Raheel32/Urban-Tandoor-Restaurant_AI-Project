@@ -12,7 +12,7 @@ from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
 
 from .. import table_access as tac
-from .. import activity, assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls
+from .. import activity, assistant as ast, attendance as att, banners as bnr, bills as bil, charges as chg, complaints as cmp, config, customers as cus, days as dys, deals as dls
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
 from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, raast as rst, ratings as rtg
 from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
@@ -22,7 +22,8 @@ from . import DashError
 ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table."), "bills": ("bill.",), "days": ("day.",),
                    "stock": ("inventory.", "po."), "staff": ("staff.",), "ai": ("assistant.",), "accounts": ("customer.",),
                    "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
-                   "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.")}
+                   "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.", "banner."), "charges": ("charge.", "bill.charge"),
+                   "attendance": ("attendance.",)}
 
 
 @dataclass
@@ -69,7 +70,7 @@ def order_out(c: Ctx, o: dict) -> dict:
             "transfer_by": (pay.get("transfer") or {}).get("received_by"),
             "call_reasons": call.get("reasons") if o["status"] == svc.PENDING and svc.needs_call(o) else None,
             "called_by": call.get("confirmed_by"), "rider": o.get("rider"), "printed": bool(o.get("kitchen_printed_at")),
-            "walk_in": bool(o.get("walk_in")), "bill_no": o.get("bill_no"), "paid": pay.get("status") == "paid",
+            "walk_in": bool(o.get("walk_in")), "partner": o.get("partner"), "bill_no": o.get("bill_no"), "paid": pay.get("status") == "paid",
             "can_cancel": may_cancel(c, o)}
 
 
@@ -194,8 +195,11 @@ def search(c: Ctx) -> dict:
     text = " ".join(str(c.q.get("q") or "").split())[:40]
     number = re.fullmatch(r"(?:#|ORD-?)?(?:20\d\d-)?0*(\d{1,6})", text, re.I)
     digits = re.sub(r"\D", "", text)
+    bill_number = re.fullmatch(r"BILL-?(?:20\d\d-)?0*\d{1,6}", text, re.I)
+    if bill_number:                                                 # clearly a bill: do not look for orders with this number
+        return {"rows": [], "short": False, "bills": _find_bills(c, text, []) if c.may("bills.manage") else []}
     if len(text) < 2 and not number:
-        return {"rows": [], "short": True}
+        return {"rows": [], "bills": [], "short": True}
     ors = [{"_id": {"$regex": f"-0*{number[1]}$"}}] if number else []
     if re.search(r"[^\W\d_]", text) and not number:
         ors.append({"customer.name": {"$regex": re.escape(text), "$options": "i"}})
@@ -204,7 +208,22 @@ def search(c: Ctx) -> dict:
     found = c.db["orders"].find({"branch_id": c.branch_id, "$or": ors}, {"_id": 1}).sort("_id", -1).limit(30) if ors else []
     numbers = [o["_id"] for o in found]
     rows = svc.list_orders(c.db, branch_id=c.branch_id, order_nos=numbers, limit=30) if numbers else []
-    return {"rows": [{**order_out(c, o), "date": o.get("business_date")} for o in rows], "short": False}
+    return {"rows": [{**order_out(c, o), "date": o.get("business_date")} for o in rows], "short": False,
+            "bills": _find_bills(c, text, numbers) if c.may("bills.manage") else []}
+
+
+def _find_bills(c: Ctx, text: str, order_nos: list) -> list:
+    """Bills of any day: the last digits of the bill number, part of the name on it, or an order found above."""
+    number = re.fullmatch(r"(?:#|BILL-?)?(?:20\d\d-)?0*(\d{1,6})", text, re.I)
+    ors = [{"_id": {"$regex": f"-0*{number[1]}$"}}] if number else []
+    if re.search(r"[^\W\d_]", text) and not number:
+        ors.append({"customer": {"$regex": re.escape(text), "$options": "i"}})
+    if order_nos and not number:
+        ors.append({"order_nos": {"$in": order_nos}})
+    found = c.db["bills"].find({"branch_id": c.branch_id, "$or": ors}, {"_id": 1}).sort("_id", -1).limit(20) if ors else []
+    rows = [bil.get_bill(c.db, b["_id"]) for b in found]
+    return [{**{k: b.get(k) for k in ("bill_no", "customer", "total", "balance", "status", "table_nos")}, "date": b.get("business_date")}
+            for b in rows]
 
 
 def riders(c: Ctx) -> dict:
@@ -306,9 +325,10 @@ def bill(c: Ctx) -> dict:
         members.append({"name": m["name"], "phone": m["phone"], "masked": svc.mask_phone(m["phone"]), "points": m["points"],
                         "usable": loy.usable_on_bill(c.db, b, m["phone"]) if first else 0, "locked": loy.is_locked(c.db, m["phone"])})
     keep = ("bill_no", "customer", "status", "lines", "subtotal", "discount", "points", "points_staff", "tax", "tax_percent",
-            "service_charge", "delivery_fee", "total", "paid", "balance", "tips", "payments", "order_nos", "delivery_fee_note",
+            "charges", "channel", "delivery_fee", "total", "paid", "balance", "tips", "payments", "order_nos", "delivery_fee_note",
             "created_at")
     return {**{k: b.get(k) for k in keep}, "receipt": bil.receipt_text(b), "can_change": first,
+            "ready_charges": chg.get(c.db, c.branch_id)["charges"] if first else [], "auto_print": pst.get(c.db, c.branch_id)["auto_print_bill"],
             "method": choices.pop() if len(choices) == 1 else "cash", "points_on": loy.is_on(c.db) or bool(b.get("points")),
             "members": members, "day_open": bool(dys.current_day(c.db, c.branch_id)),
             "credits": [{"id": x["_id"], "amount": x["amount_pkr"], "complaint_no": x["complaint_no"],
@@ -328,7 +348,8 @@ def day(c: Ctx) -> dict:
     if not d:
         return base
     t = dys.day_totals(c.db, d)
-    shown = {"card": t["sales_by_method"]["card"], "online": t["sales_by_method"]["online"], "tips": t["tips"],
+    shown = {"card": t["sales_by_method"]["card"], "online": t["sales_by_method"]["online"],
+             "foodpanda": t["sales_by_method"]["foodpanda"], "tips": t["tips"],
              "discounts": t["discounts"], "points": t["points"], "voids": t["bills_voided"], "bills_paid": t["bills_paid"],
              "refunds": out(sum((money(x) for x in t["refunds_by_method"].values()), money(0)))}
     count = None
@@ -551,6 +572,27 @@ def menu(c: Ctx) -> dict:
                      for i in items if mnu.is_coming_soon(i)]}
 
 
+def banners(c: Ctx) -> dict:
+    """Store settings > Banners: this branch's banners, and what they can open."""
+    cat = Catalog(c.db)
+    names = {i["menu_id"]: i["item_name"] for i in cat.items()}
+    return {"rows": [{"id": b["_id"], "title": b["title"], "text": b.get("text") or "", "link": b["link"]["kind"] or "",
+                      "dish_id": b["link"]["id"] or "", "dish": names.get(b["link"]["id"]), "on": b["on"], "until": b.get("until") or "",
+                      "over": bool(b.get("until") and b["until"] < c.now.date().isoformat()), "everywhere": not b["branch_ids"],
+                      "image": bnr.photo_url(b)} for b in bnr.rows(c.db, c.branch_id)],
+            "show_deals": mnu.show_deal_banners(c.db), "all_branches": not c.me.get("branch_ids"), "most": bnr.MAX_BANNERS,
+            "shown": [{"title": x["title"], "deal": x["image"] is None} for x in bnr.for_customers(c.db, cat, c.branch_id, c.now)],
+            "dishes": [{"id": d["id"], "name": d["name"]} for d in mad.list_dishes(c.db, c.branch_id) if d["on"] and not d["draft"]]}
+
+
+def charge_list(c: Ctx) -> dict:
+    return {**chg.get(c.db, c.branch_id), "most": chg.MAX_READY, "most_percent": chg.MAX_PERCENT}
+
+
+def attendance(c: Ctx) -> dict:
+    return {**att.sheet(c.db, c.branch_id, c.q.get("date"), c.now), "statuses": att.STATUSES, "today": c.now.date().isoformat()}
+
+
 def deals(c: Ctx) -> dict:
     cat = Catalog(c.db)
     here, since = cat.branch(c.branch_id), (c.now - timedelta(days=30)).date().isoformat()
@@ -607,7 +649,7 @@ def printing(c: Ctx) -> dict:
         x for x in (s["address"], s["phone"] and f"Tel: {s['phone']}", s["ntn"] and f"NTN: {s['ntn']}") if x]
     ticket = {"order_no": "ORD-2026-00042", "order_type": "pickup", "created_at": c.now.isoformat(),
               "customer": {"name": "Ali Khan"}, "lines": lines}
-    keep = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "name", "address", "phone", "ntn",
+    keep = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "menu_qr", "name", "address", "phone", "ntn",
             "footer", "stations", "updated_at", "updated_by")
     return {**{k: s.get(k) for k in keep}, "logo": (s.get("logo") or {}).get("png_b64"), "limits": pst.TEXT_FIELDS,
             "max_stations": pst.MAX_STATIONS,
@@ -651,6 +693,9 @@ def branches(c: Ctx) -> dict:
 def home(c: Ctx) -> dict:
     """Only the numbers this person's role is about. A number that is missing here gets no card on the screen."""
     r, today_ = {}, c.now.date().isoformat()
+    if c.me.get("username"):
+        r["me"] = att.mine(c.db, c.me, c.now)
+        r["me"]["branch"] = c.my_branches().get(r["me"].pop("branch_id"))
     if c.may("orders.accept", "kitchen.update", "orders.view", "orders.handover"):
         rows = [order_out(c, o) for o in svc.list_orders(c.db, branch_id=c.branch_id, statuses=svc.OPEN_STATUSES, limit=500)]
         by = {s: [o for o in rows if o["status"] == s] for s in svc.OPEN_STATUSES}
@@ -670,7 +715,8 @@ def home(c: Ctx) -> dict:
         r["completed"] = len(done)
         types, dishes = {}, Counter()
         for o in done:
-            t = types.setdefault(o["order_type"], {"type": o["order_type"], "orders": 0, "sales": 0})
+            kind = (o.get("partner") or {}).get("id") or o["order_type"]
+            t = types.setdefault(kind, {"type": kind, "orders": 0, "sales": 0})
             t["orders"] += 1
             t["sales"] += o["total_pkr"]
             for ln in o["lines"]:
@@ -749,6 +795,8 @@ SCREENS = {
     "home": (home, ()), "trends": (trends, ("reports.view",)),
     "board": (board, ("orders.accept", "kitchen.update", "orders.handover", "orders.create")),
     "order-form": (order_form, ("orders.create",)), "order-customer": (order_customer, ("orders.create",)),
+    "banners": (banners, ("store.manage",)), "charges": (charge_list, ("charges.manage",)),
+    "attendance": (attendance, ("attendance.manage",)),
     "raast": (raast_code, ("bills.manage",)), "payments": (payments, ("raast.manage",)),
     "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
     "handover": (handover, ("orders.handover",)), "riders": (riders, ("bills.manage", "riders.manage")),

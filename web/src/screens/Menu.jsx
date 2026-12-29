@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { DishStars } from "../components/Rating.jsx";
 import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
-import { AddOrStep, CartBar, Thumb, TitleBar } from "../components/ui.jsx";
+import { AddOrStep, CartBar, Marks, Thumb, TitleBar } from "../components/ui.jsx";
+
+const soon = (i) => i.status === "DISABLED" || i.status === "NOT_HERE";      // sold out or switched off: a card with its note
 
 export default function Menu() {
   const app = useApp();
@@ -31,15 +33,17 @@ export default function Menu() {
   const dealsOn = deals.length > 0;
   const current = category === "Deals" && dealsOn ? "Deals"
     : category && sections.some((s) => s.category === category) ? category : dealsOn ? "Deals" : sections[0]?.category;
+  const [only, setOnly] = useState("");                         // "special" or "veg": one label, through the whole menu
+  const has = (mark) => sections.some((s) => s.items.some((i) => i[mark] && !soon(i)));
   const words = query.trim().toLowerCase();
   const shown = useMemo(() => {
     if (words) {                                              // searching looks through the whole menu
       return sections.flatMap((s) => s.items).filter((i) =>
-        `${i.name} ${i.description || ""}`.toLowerCase().includes(words));
+        `${i.name} ${i.description || ""}`.toLowerCase().includes(words) && (!only || i[only]));
     }
+    if (only) return sections.flatMap((s) => s.items).filter((i) => i[only]);
     return sections.find((s) => s.category === current)?.items || [];
-  }, [sections, current, words]);
-  const soon = (i) => i.status === "DISABLED" || i.status === "NOT_HERE";      // sold out or switched off: a card with its note
+  }, [sections, current, words, only]);
   const ready = shown.filter((i) => !soon(i));
   const later = shown.filter(soon);
 
@@ -61,7 +65,14 @@ export default function Menu() {
         <label className="sr-only" htmlFor="search">Search the menu</label>
         <input id="search" className="search" type="search" placeholder="Biryani, karahi, shake…" value={query}
                onChange={(e) => setQuery(e.target.value)} />
-        {!words && (
+        {(only || has("special") || has("veg")) && (
+          <div className="chips" role="group" aria-label="Filter">
+            {[["special", "⭐ Chef's Special"], ["veg", "🌿 Sirf veg"]].filter(([k]) => only === k || has(k)).map(([k, label]) => (
+              <button key={k} type="button" className={`chip${only === k ? " on" : ""}`} aria-pressed={only === k} onClick={() => setOnly(only === k ? "" : k)}>{label}</button>
+            ))}
+          </div>
+        )}
+        {!words && !only && (
           <div className="pills" role="tablist" aria-label="Categories">
             {dealsOn && (
               <button role="tab" aria-selected={current === "Deals"} className={`pill${current === "Deals" ? " on" : ""}`}
@@ -77,18 +88,19 @@ export default function Menu() {
         )}
         {error && <div className="alert" role="alert">{error}</div>}
         {!menu && !error && <div className="center"><div className="spinner" aria-label="Loading" /></div>}
-        {!words && current === "Deals" && (
+        {!words && !only && current === "Deals" && (
           <div className="stack">
             {deals.map((d) => <DealCard key={d.deal_id} deal={d} branchId={branchId} />)}
           </div>
         )}
-        {menu && ready.length === 0 && current !== "Deals" && <p className="muted">{words ? "Is naam ka koi dish nahi mila." : "Is category mein abhi kuch nahi."}</p>}
+        {menu && ready.length === 0 && (only || current !== "Deals") && <p className="muted">{words ? "Is naam ka koi dish nahi mila." : "Is category mein abhi kuch nahi."}</p>}
         <div className="grid">
           {ready.map((item) => (
             <article className="dish-card" key={item.menu_id}>
               <Thumb src={item.image} alt={item.name} className="photo" />
               <div className="body">
                 <div className="dish-name">{item.name}</div>
+                <Marks item={item} />
                 <DishStars rating={item.rating} />
                 {item.note && <div className="muted" style={{ fontSize: 12 }}>{item.note}</div>}
                 <div className="price-row">

@@ -17,6 +17,7 @@ const customers = () => import("./screens/customers"), stock = () => import("./s
 const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home");
 const SCREEN: Record<string, ComponentType<{ part: string }>> = {
   "new-order": from(() => import("./screens/neworder"), "NewOrder"), "payment-qr": from(settings, "PaymentQr"),
+  banners: from(() => import("./screens/banners"), "Banners"), charges: from(settings, "Charges"), attendance: from(() => import("./screens/attendance"), "Attendance"),
   home: from(home, "Home"), board: from(orders, "Board"), "kitchen-display": from(orders, "KitchenDisplay"),
   riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),
   reservations: from(floor, "Reservations"), bills: from(money, "Bills"), day: from(money, "DayClose"), chats: from(customers, "LiveChats"),
@@ -249,7 +250,7 @@ function TopBar({ change, alerts, out }: { change: (id: string) => void; alerts:
       {frame && (frame.accepting ? <span className="shop"><i />Taking orders</span> : <Pill tone="bad" icon="pause">{frame.shop_text}</Pill>)}
       {frame && (d && d.minutes <= 1440 ? <span className="muted day-open">Day open since {since}</span> : <Pill tone="bad" icon="clock">{d ? `Day open since ${since}` : "Day not started"}</Pill>)}
       <span className="grow" />
-      {may("orders.view") && !frame?.start_day_first && <Button icon="search" className="find" aria-label="Find an order" onClick={() => setWindow("find")}>Order, name or phone</Button>}
+      {may("orders.view") && !frame?.start_day_first && <Button icon="search" className="find" aria-label="Find an order" onClick={() => setWindow("find")}>Order, bill, name or phone</Button>}
       <Button icon="bell" aria-label={`Alerts, ${fresh} new`} onClick={() => { setWindow("alerts"); setSeen(alerts[0]?.id ?? 0); }}>{fresh > 0 && <b className="count dark">{fresh}</b>}</Button>
       <button type="button" className="me" aria-label={`${me.user.name}, ${me.user.role_label}: my account`} onClick={() => setWindow("me")}>
         <b>{me.user.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</b><span><strong>{me.user.name}</strong><small>{me.user.role_label}</small></span></button>
