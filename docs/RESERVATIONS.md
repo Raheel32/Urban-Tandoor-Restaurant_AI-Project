@@ -136,6 +136,26 @@ The next booking on that table can start at 21:30.
 
 ---------------------------------------------------------------------------------------------------
 
+### The guests' table map
+
+Guests can pick their own table on the **website** (Branches → Book a table) and in the **ordering app** (Book table). It is
+optional: *Any free table* lets the system choose. The map lists the tables by number; it is not a drawing of the room.
+
+| Tile | Meaning |
+|---|---|
+| green | free at that time and right for the group |
+| crossed out | booked, or guests are sitting there |
+| dashed | too small, or kept for bigger groups while a smaller table is free |
+
+Groups that need several tables cannot pick: the system joins neighbouring tables. The AI chat books too, but it cannot pick a
+table number; it sends guests who want to choose to the map.
+
+### Guests who ordered by QR code
+
+Guests who sat down without **Seat walk-in** have no time locked. So a table with an open or unpaid QR order is not given to a
+booking that starts in the next 2 hours 15 minutes (the longest usual stay plus the cleaning time). Paying, **New PIN** (when
+the order is finished) or cancelling the order frees it. An order older than 6 hours no longer counts.
+
 ## 5. API
 
 | Method and path | What it does |
@@ -146,6 +166,8 @@ The next booking on that table can start at 21:30.
 | `PATCH /tables/{table_id}` | `seats`, `label`, `area`, `active` |
 | `GET /reservations/availability` | `branch`, `date`, `time`, `party_size` → available, or `alternatives` |
 | `GET /site/tables` | public, for the website: `branch`, `date`, `guests` → every start time with a free table |
+| `GET /site/table-map` | public: `branch`, `date`, `time`, `guests` → every table with `free`, `taken`, `small` or `bigger` |
+| `POST /chat/{sid}/booking` | public, for the ordering app: the same as `/site/bookings`, and the chat knows the booking |
 | `POST /site/bookings` | public, for the website: book (the customer rules apply; at most `SITE_BOOKINGS_PER_IP_DAY` per internet address) |
 | `POST /reservations` | book (409 with `alternatives` when full); header `Idempotency-Key` makes a retry safe |
 | `POST /reservations/walk-in` | seat guests now |

@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from app import abuse, complaints, config, customers, delivery, hours, livechat, loyalty, ratings
-from app import table_access
+from app import reservations, table_access
 from app import bills as bill_service
 from app import marketing as marketing_consent
 from app import deals as deal_service
@@ -364,6 +364,31 @@ class ChatService:
                 return " ".join([f"Cart moved to {found['branch_name']}."] + notices)
             return f"Branch set to {cart.set_branch(branch)['branch_name']}."
         return self._cart_step(sid, account, act)
+
+    def book_table(self, sid, form: dict, account=None, before=None) -> dict:
+        """The app's booking form. The booking belongs to this chat, so the AI knows it too ("my booking", "cancel it")."""
+        ctx = self.open(sid, account)
+        key = f"app:{form['key']}"
+        details = {"branch": form["branch"], "date": form["date"], "time": form["time"], "party_size": form["guests"],
+                   "guest_name": form.get("name") or (account or {}).get("name"), "note": form.get("note"),
+                   "phone": form.get("phone") or (account or {}).get("_id"),
+                   "table_nos": [form["table_no"]] if form.get("table_no") else None}
+        try:
+            if not self.db[reservations.RESERVATIONS].find_one({"client_key": key}, {"_id": 1}):
+                reservations.prepare_booking(self.db, now_fn=self.now_fn, **details)       # a typing mistake is not counted
+                if before:
+                    before()                                                               # the limit per internet address
+            res = reservations.create_reservation(self.db, source="app", by="guest (app)", session_id=sid, client_key=key,
+                                                  now_fn=self.now_fn, **details)
+        except reservations.ReservationError as exc:
+            raise ChatError(str(exc), exc.status)
+        box, view = ctx.agent.toolbox, reservations.customer_view(res)
+        if res["reservation_no"] not in box.bookings:
+            box.bookings.append(res["reservation_no"])
+            ctx.agent.record_exchange("Table book kar diya", f"Table booked: {view['branch']}, {view['date']} at {view['time']}, "
+                                      f"{view['party_size']} guests. Booking number {view['reservation_no']}.", None)
+            self.save(ctx)
+        return {"booking": view, **self.view(ctx)}
 
     # ------------------------------------------------------------------ at the table (docs/QR_TABLES.md)
     def _at_table(self, sid, account, step) -> dict:

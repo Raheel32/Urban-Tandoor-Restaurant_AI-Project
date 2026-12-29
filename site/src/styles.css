@@ -268,6 +268,19 @@ p { margin: 0 0 1em; text-wrap: pretty; }
 .areas td:nth-child(n+3) { font-family: var(--mono); font-size: .8125rem; font-weight: 500; }
 .areas tr:last-child td { border-bottom: 0; }
 
+/* the table map of the booking form */
+.table-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; }
+.map-table { min-height: 60px; border-radius: 12px; border: 1.5px solid #15803d; background: var(--ok-bg); color: var(--ok); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; cursor: pointer; }
+.map-table strong { font-size: 17px; line-height: 1.1; } .map-table span { font-size: 12px; }
+.map-table:disabled { cursor: default; border: 1.5px dashed var(--line); background: none; color: var(--muted); }
+.map-table.taken { border-style: solid; background: var(--soft-3); text-decoration: line-through; }
+.map-table[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.map-key span { width: 14px; height: 14px; border-radius: 4px; border: 1.5px dashed var(--line); margin-left: 8px; } .map-key span:first-child { margin-left: 0; }
+.map-key .free { border: 1.5px solid #15803d; background: var(--ok-bg); } .map-key .taken { border-style: solid; background: var(--soft-3); }
+.any-table { justify-self: start; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); font: 500 .875rem var(--ui); color: var(--ink); cursor: pointer; } .any-table[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.map-box { display: grid; gap: 12px; border: 0; padding: 0; margin: 0; min-width: 0; } .map-box legend { font-size: .8125rem; font-weight: 500; padding: 0; margin-bottom: 8px; }
+
 /* ---------------------------------------------------------------- track order */
 .narrow { max-width: 960px; }
 .track-find { display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: end; }

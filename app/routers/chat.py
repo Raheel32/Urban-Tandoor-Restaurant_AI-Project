@@ -158,6 +158,18 @@ class TableAskIn(Strict):
     kind: Literal["waiter", "bill"]
 
 
+class BookIn(Strict):
+    branch: str = Field(min_length=1, max_length=60)
+    date: str = Field(max_length=10)
+    time: str = Field(max_length=8)
+    guests: int = Field(ge=1, le=100)
+    table_no: int | None = Field(None, ge=1, le=500, description="Picked on the map; empty = any free table")
+    name: str | None = Field(None, max_length=60, description="Not needed when logged in")
+    phone: str | None = Field(None, max_length=20, description="Not needed when logged in")
+    note: str | None = Field(None, max_length=200)
+    key: str = Field(min_length=16, max_length=64, description="Random, made once per form: pressing twice books once")
+
+
 class ComplaintIn(Strict):
     kind: str = Field(description="late | wrong_item | missing_item | quality | rider | other")
     text: str = Field(min_length=5, max_length=500, description="What went wrong, in the customer's words")
@@ -341,6 +353,15 @@ def table_pin(sid: str, body: TablePinIn, svc: ChatService = Depends(service), a
 @router.post("/{sid}/table/ask", summary="Call the waiter, or ask for the bill")
 def table_ask(sid: str, body: TableAskIn, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
     return run(svc.ask_at_table, sid, body.kind, account=account)
+
+
+@router.post("/{sid}/booking", status_code=201, summary="Book a table with the app's form (free times and map: /site/tables, /site/table-map)")
+def book_table(sid: str, body: BookIn, request: Request, svc: ChatService = Depends(service),
+               account: dict | None = Depends(current_customer), db: Database = Depends(get_db)):
+    if not config.RESERVATIONS_ENABLED:
+        raise HTTPException(403, "Online booking is switched off. Please call the restaurant.")
+    return run(svc.book_table, sid, body.model_dump(), account=account,
+               before=lambda: abuse.take_ip_try(db, ip=client_ip(request), kind="booking", per_day=config.SITE_BOOKINGS_PER_IP_DAY))
 
 
 @router.post("/{sid}/staff", summary="Talk to a real person: a staff member takes over this chat (docs/LIVE_CHAT.md)")

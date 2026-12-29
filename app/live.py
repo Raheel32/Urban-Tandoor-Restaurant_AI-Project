@@ -106,7 +106,7 @@ def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, 
                                        f"({svc.minutes_since(oldest.get('created_at'), now)} min)"
                                        + (f" · {len(waiting) - 1} more" if len(waiting) > 1 else "")})
     if bookings:
-        made = list(db["reservations"].find({"branch_id": branch_id, "source": "chat", "created_at": {"$gte": memory["since"]}},
+        made = list(db["reservations"].find({"branch_id": branch_id, "source": {"$in": ["chat", "app", "website"]}, "created_at": {"$gte": memory["since"]}},
                                             {"reservation_no": 1, "date": 1, "time": 1, "party_size": 1}))
         ids = {r["reservation_no"] for r in made}
         if memory["bookings"] is not None:

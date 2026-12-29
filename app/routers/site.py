@@ -2,6 +2,7 @@
 /site - what the public website (site/) can DO, next to the public reading in /chat (menu, deals, branches).
 
     GET  /site/tables?branch=&date=&guests=   the start times with a free table that day
+    GET  /site/table-map?branch=&date=&time=&guests=   every table at that time: free, taken, too small ... (to pick one)
     POST /site/bookings                       book a table: {branch, date, time, guests, name, phone, key}
     POST /site/track                          {order_no, phone} -> the order's live steps (POST: a phone number must not be
                                               in a web address, where it would end up in history and server logs)
@@ -28,6 +29,7 @@ class BookingIn(BaseModel):
     date: str = Field(..., max_length=10, description="2026-12-31")
     time: str = Field(..., max_length=8, description="20:30")
     guests: int = Field(..., ge=1, le=100)
+    table_no: int | None = Field(None, ge=1, le=500, description="Picked on the map; empty = any free table")
     name: str = Field(..., max_length=80)
     phone: str = Field(..., max_length=20)
     key: str = Field(..., min_length=16, max_length=64, description="Random, made once per form: pressing twice books once")
@@ -53,18 +55,27 @@ def tables(branch: str, date: str, guests: int = Query(..., ge=1, le=100), db: D
         raise HTTPException(exc.status, str(exc))
 
 
+@router.get("/table-map", summary="Every table at one time, for the guest who wants to choose")
+def table_map(branch: str, date: str, time: str, guests: int = Query(..., ge=1, le=100), db: Database = Depends(get_db)):
+    _bookings_on()
+    try:
+        return svc.table_map(db, branch=branch, date=date, time=time, party_size=guests)
+    except svc.ReservationError as exc:
+        raise HTTPException(exc.status, str(exc))
+
+
 @router.post("/bookings", status_code=201, summary="Book a table from the website")
 def book(body: BookingIn, request: Request, db: Database = Depends(get_db)):
     _bookings_on()
-    key = f"site:{body.key}"
+    key, picked = f"site:{body.key}", [body.table_no] if body.table_no else None
     try:
         if not db[svc.RESERVATIONS].find_one({"client_key": key}, {"_id": 1}):      # the same form sent again is not a new try
             svc.prepare_booking(db, branch=body.branch, date=body.date, time=body.time, party_size=body.guests,
-                                guest_name=body.name, phone=body.phone)             # a typing mistake is not counted either
+                                guest_name=body.name, phone=body.phone, table_nos=picked)      # a typing mistake is not counted either
             abuse.take_ip_try(db, ip=client_ip(request), kind="booking", per_day=config.SITE_BOOKINGS_PER_IP_DAY)
         res = svc.create_reservation(db, source="website", by="guest (website)", client_key=key, branch=body.branch,
                                      date=body.date, time=body.time, party_size=body.guests, guest_name=body.name,
-                                     phone=body.phone)
+                                     phone=body.phone, table_nos=picked)
     except svc.ReservationError as exc:
         raise HTTPException(exc.status, str(exc))
     except abuse.LimitReached as exc:
