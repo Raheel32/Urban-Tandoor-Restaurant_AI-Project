@@ -147,7 +147,7 @@ function Board({ onLeave }) {
                 <div style={{ flex: 1 }}><strong>{t.order_no}</strong><div className="muted">{t.at}{t.area ? ` · ${t.area}` : ""}</div></div>
                 <div style={{ textAlign: "right" }}>
                   {t.amount > 0 ? rs(t.amount) : "Paid"}
-                  <div className="muted">{t.money === "with_rider" ? "cash aap ke paas" : t.money === "card_slip" ? "slip jama karein" : "jama ho gaya"}</div>
+                  <div className="muted">{t.money === "with_rider" ? "cash aap ke paas" : t.money === "card_slip" ? "slip jama karein" : t.money === "online_check" ? "counter payment check karega" : "jama ho gaya"}</div>
                 </div>
               </div>
             ))}
@@ -168,7 +168,7 @@ function Board({ onLeave }) {
 function OrderCard({ o, busy, act, free }) {
   const out = o.status === "OUT_FOR_DELIVERY";
   const deliver = (took) => {
-    const words = took === "cash" ? `${rs(o.due_pkr)} cash mil gaya?` : took === "card" ? `${rs(o.due_pkr)} card se ho gaya?` : "Order pohancha diya?";
+    const words = took === "cash" ? `${rs(o.due_pkr)} cash mil gaya?` : took === "card" ? `${rs(o.due_pkr)} card se ho gaya?` : took === "online" ? `Customer ke phone par ${rs(o.due_pkr)} ki payment successful nazar aayi?` : "Order pohancha diya?";
     if (window.confirm(words)) act(o, "deliver", took ? { took } : {});
   };
   return (
@@ -200,6 +200,13 @@ function OrderCard({ o, busy, act, free }) {
       {out && !o.due_pkr && <button className="btn" disabled={busy} onClick={() => deliver()}>✅ Pohancha diya</button>}
       {out && o.due_pkr > 0 && (
         <>
+          {o.raast && (
+            <details><summary>📲 Raast QR dikhayein</summary>
+              <div style={{ textAlign: "center" }}><img src={o.raast.image} alt={`Raast QR code, ${rs(o.raast.amount)}`} style={{ width: 230, height: 230, maxWidth: "100%" }} />
+                <div><strong>{rs(o.raast.amount)}</strong> · {o.raast.title}</div>
+                <button className="btn" disabled={busy} onClick={() => deliver("online")}>Raast se diya</button></div>
+            </details>
+          )}
           <button className={`btn${o.pays_with === "card" ? " outline" : ""}`} disabled={busy} onClick={() => deliver("cash")}>💵 Cash mila {rs(o.due_pkr)}</button>
           <button className={`btn${o.pays_with === "card" ? "" : " outline"}`} disabled={busy} onClick={() => deliver("card")}>💳 Card se diya</button>
         </>

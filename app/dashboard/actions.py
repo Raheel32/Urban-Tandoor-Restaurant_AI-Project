@@ -17,7 +17,8 @@ from .. import menu_settings as mnu
 from .. import orders as svc, pairings as prs, print_settings as pst, reports as rpt, reservations as rsv, riders as rdr
 from .. import staff as stf, tickets as tkt
 from . import DashError
-from .screens import Ctx, _lead_rows
+from .. import raast as rst
+from .screens import Ctx, _lead_rows, may_cancel
 
 LOGO_MAX_BYTES = 2_000_000
 
@@ -73,9 +74,34 @@ def _print(texts: list, title: str, paper: int) -> dict:
 # ---------------------------------------------------------------- orders
 def order_status(c: Ctx) -> dict:
     o, new = _order(c), str(c.q.get("status") or "")
-    stf.require(c.db, c.me, stf.order_status_permission(o["status"], new), c.branch_id)
-    svc.change_status(c.db, o["order_no"], new, by=c.by, reason=_reason(c), phone_confirmed=bool(c.q.get("called")))
+    if not (new == svc.CANCELLED and may_cancel(c, o)):
+        stf.require(c.db, c.me, stf.order_status_permission(o["status"], new), c.branch_id)
+    svc.change_status(c.db, o["order_no"], new, by=c.by, reason=_reason(c), phone_confirmed=bool(c.q.get("called")),
+                      cooked=bool(c.q.get("cooked")))
     return {"message": f"{o['order_no']}: {new.replace('_', ' ').lower()}."}
+
+
+def order_new(c: Ctx) -> dict:
+    """An order staff take themselves: at the counter, on the phone or at a table. It goes straight to the kitchen (they
+    already spoke to the guest). `key` makes a second press of the button give the same order back."""
+    q, kind = c.q, str(c.q.get("type") or "")
+    walk_in = kind == "takeaway"
+    key = str(q.get("key") or "")[:60]
+    o = svc.create_order(
+        c.db, source="staff", by=c.by, client_key=f"staff:{c.branch_id}:{key}" if key else None, branch=c.branch_id,
+        order_type="pickup" if walk_in else kind, walk_in=walk_in, customer_name=q.get("name"), phone=q.get("phone") or None,
+        address=q.get("address"), landmark=q.get("landmark"), delivery_instructions=q.get("instructions"), area=q.get("area") or None,
+        table_no=q.get("table_no"), pickup_time=q.get("pickup_time") or None, payment=q.get("payment") or None,
+        note=q.get("note"), items=q.get("items") or [])
+    no, sent = o["order_no"], o["status"] != svc.PENDING
+    if not sent and dys.ready_for_orders(c.db, c.branch_id):
+        svc.change_status(c.db, no, svc.CONFIRMED, by=c.by)
+        sent = True
+    done = {"order_no": no, "message": f"{no}: PKR {o['total_pkr']:,}. " + (
+        "The kitchen has it." if sent else "It waits on the order board until the day is started.")}
+    if q.get("pay") and c.may("bills.manage"):
+        done["bill_no"] = o.get("bill_no") or bil.create_bill(c.db, order_nos=[no], by=c.by)["bill_no"]
+    return done
 
 
 def order_transfer(c: Ctx) -> dict:
@@ -129,7 +155,7 @@ def rider_hand_in(c: Ctx) -> dict:
 def rider_card(c: Ctx) -> dict:
     no = _order(c)["order_no"]
     rdr.confirm_card(c.db, no, reference=c.q.get("reference"), by=c.by)
-    return {"message": f"{no}: card payment recorded."}
+    return {"message": f"{no}: payment recorded."}
 
 
 def _rider_branches(c: Ctx, wanted) -> list:
@@ -272,7 +298,7 @@ def bill_points(c: Ctx) -> dict:
 
 def bill_print(c: Ctx) -> dict:
     b, s = _bill(c), pst.get(c.db, c.branch_id)
-    return {"print": _print(tkt.bill_tickets(b, s), b["bill_no"], s["paper_mm"])}
+    return {"print": _print(tkt.bill_tickets(b, s, rst.for_bill(c.db, b)), b["bill_no"], s["paper_mm"])}
 
 
 # ---------------------------------------------------------------- the day
@@ -605,6 +631,11 @@ def hours_remove_date(c: Ctx) -> dict:
     return {"message": f"{c.q.get('date')} is a normal day again."}
 
 
+def raast_save(c: Ctx) -> dict:
+    s = rst.save(c.db, c.branch_id, on=bool(c.q.get("on")), iban=c.q.get("iban"), title=c.q.get("title"), by=c.by)
+    return {"message": f"Payment QR is on for {s['title']}." if s["on"] else "Payment QR is off."}
+
+
 def printing_save(c: Ctx) -> dict:
     fields = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "name", "address", "phone",
               "ntn", "footer", "stations")
@@ -666,7 +697,9 @@ def role_save(c: Ctx) -> dict:
 # name in the address: (function, the permissions of which ANY ONE is enough)
 # () = the function checks the permission itself, because it depends on the order or booking.
 ACTIONS = {
-    "order.status": (order_status, ()), "order.transfer": (order_transfer, ("bills.manage", "orders.handover")),
+    "order.status": (order_status, ()), "order.new": (order_new, ("orders.create",)),
+    "raast.save": (raast_save, ("raast.manage",)),
+    "order.transfer": (order_transfer, ("bills.manage", "orders.handover")),
     "order.rider": (order_rider, ("orders.handover",)), "order.print": (order_print, ("kitchen.update",)),
     "order.autoprint": (auto_print, ("kitchen.update",)),
     "rider.hand_in": (rider_hand_in, ("bills.manage",)), "rider.card": (rider_card, ("bills.manage",)),

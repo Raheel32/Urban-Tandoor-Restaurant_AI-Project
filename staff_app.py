@@ -3173,7 +3173,7 @@ def print_bill(bill_no: str) -> None:
     ss = st.session_state
     bill = bil.get_bill(ss.db, bill_no)
     settings = _print_settings(bill.get("branch_id"))
-    ss["print_job"] = {"texts": tkt.bill_tickets(bill, settings), "title": bill_no, "n": time.time(),
+    ss["print_job"] = {"texts": tkt.bill_tickets(bill, settings, raast.for_bill(ss.db, bill)), "title": bill_no, "n": time.time(),
                        "paper_mm": settings["paper_mm"]}
 
 

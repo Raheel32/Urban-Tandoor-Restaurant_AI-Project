@@ -179,3 +179,21 @@ function PrintForm({ d }: { d: Row }) {
     </Page>
   );
 }
+
+// ---------------------------------------------------------------- Payment QR (docs/RAAST.md)
+export function PaymentQr() { const screen = useScreen("payments"); return <Loaded of={screen}>{(d) => <PaymentForm key={d.updated_at ?? "new"} d={d} />}</Loaded>; }
+function PaymentForm({ d }: { d: Row }) {
+  const { act, busy } = useAct(), [f, set] = useForm<Row>({ on: d.on, iban: "", title: d.title ?? "" });
+  return (
+    <Page sub={d.updated_at ? `For this branch only. Last changed ${when(d.updated_at)} by ${d.updated_by || "?"}` : "For this branch only"} actions={<Button kind="main" busy={busy === "raast.save"} onClick={() => act("raast.save", f)}>Save settings</Button>}>
+      <div className="grid two">
+        <Card><h2>Bank account for Raast</h2>
+          <Toggle label="Show the payment QR" hint="On printed bills, the cashier's screen, the guest's phone at the table and the rider's phone." on={f.on} onChange={set("on")} />
+          <Text label={d.account ? "New IBAN (leave empty to keep the saved one)" : "IBAN"} value={f.iban} onChange={set("iban")} placeholder="PK.." autoComplete="off" hint={d.account ? `Saved: ${d.account}` : "24 letters and numbers, from the restaurant's bank app."} />
+          <Text label="Account title" value={f.title} onChange={set("title")} maxLength={60} hint="Exactly as the bank shows it. Guests compare it before they pay." /></Card>
+        <Card><h2>Try it</h2>{d.test ? <div className="pay-code"><img src={d.test.image} alt="Raast QR code to pay PKR 10" /><b>{pkr(d.test.amount)} to {d.test.title}</b><span className="muted small">{d.test.account}</span></div> : <p className="muted">Save the account first. A test code for PKR 10 appears here.</p>}
+          <Note tone="warn">Scan it with a bank app and check the name and the amount before guests use it. The app cannot see when money arrives: staff must check the bank app each time.</Note></Card>
+      </div>
+    </Page>
+  );
+}

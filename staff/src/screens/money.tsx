@@ -4,7 +4,7 @@ import type { Row } from "../api";
 import { download } from "../device";
 import { clock, day, num, pkr, plural, when } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
-import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Select, Stat, Table, Tabs, Text, useForm, useNarrow } from "../ui";
+import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Select, Stat, Table, Tabs, Text, useForm, useNarrow, useSlow } from "../ui";
 import { TYPE } from "./orders";
 
 const DISCOUNTS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"];
@@ -92,9 +92,19 @@ function Pay({ b }: { b: Row }) {
       {cash ? <><Num label="Cash from the guest (PKR)" value={f.received} onChange={set("received")} />
         {all > 0 && <div className="buttons quick" role="group" aria-label="Cash the guest gave">{[all, ...roundUps(all)].map((n) => <Button key={n} aria-pressed={Number(f.received) === n} onClick={() => set("received")(String(n))}>{n === all ? "Exact" : num(n)}</Button>)}</div>}
         <div className={`total change ${change < 0 ? "bad" : "ok"}`} role="status"><b>{change < 0 ? "Missing" : "Give back"}</b><b>{pkr(Math.abs(change))}</b></div></>
-        : <Text label="Card slip or transfer number (optional)" value={f.reference} onChange={set("reference")} />}
-      <Button kind="main" className="big" wide busy={busy === "bill.pay"} disabled={!amount || (cash && change < 0)} onClick={() => act("bill.pay", { bill_no: b.bill_no, method: f.method, amount, tip, received: Number(f.received), reference: f.reference })}>Take {pkr(all)}</Button>
+        : <>{f.method === "online" && <Raast amount={all} />}<Text label={f.method === "online" ? "Transfer number (optional)" : "Card slip number (optional)"} value={f.reference} onChange={set("reference")} /></>}
+      <Button kind="main" className="big" wide busy={busy === "bill.pay"} disabled={!amount || (cash && change < 0)} onClick={() => act("bill.pay", { bill_no: b.bill_no, method: f.method, amount, tip, received: Number(f.received), reference: f.reference })}>{f.method === "online" ? `${pkr(all)} arrived` : `Take ${pkr(all)}`}</Button>
     </div>
+  );
+}
+
+/** The code the guest scans. Nobody tells us when the money comes, so a person must look in the bank app. */
+function Raast({ amount }: { amount: number }) {
+  const { data } = useScreen("raast", { amount: useSlow(amount) });
+  if (!data?.code) return null;
+  return (
+    <div className="pay-code"><img src={data.code.image} alt={`Raast QR code to pay ${pkr(data.code.amount)}`} /><b>Scan to pay {pkr(data.code.amount)}</b><span className="muted small">{data.code.title}, {data.code.account}</span>
+      <Note tone="warn">Check your bank app before you press the button. A screenshot from the guest is not proof.</Note></div>
   );
 }
 

@@ -56,10 +56,11 @@ OPEN_STATUSES = (PENDING, CONFIRMED, READY, OUT_FOR_DELIVERY)
 TRANSITIONS = {
     PENDING: {CONFIRMED, REJECTED, CANCELLED},
     CONFIRMED: {READY, CANCELLED},
-    READY: {OUT_FOR_DELIVERY, COMPLETED, CONFIRMED},      # READY -> CONFIRMED is the kitchen's "undo"
-    OUT_FOR_DELIVERY: {COMPLETED},
+    READY: {OUT_FOR_DELIVERY, COMPLETED, CONFIRMED, CANCELLED},      # READY -> CONFIRMED is the kitchen's "undo"
+    OUT_FOR_DELIVERY: {COMPLETED, CANCELLED},                        # CANCELLED: nobody took the food at the door
 }
 NEEDS_REASON = {REJECTED, CANCELLED}
+WALK_IN = "Walk-in guest"                             # the name of a takeaway guest who gave none (staff orders)
 
 PAYMENT_TEXT = {"pickup": "Pay at the counter", "dine_in": "Pay at the table",
                 "delivery": "Cash on delivery"}
@@ -174,14 +175,14 @@ def _parse_pickup(text, now: datetime) -> datetime | None:
     return when
 
 
-def _check_details(order_type: str, customer_name, phone, address, table_no, note, branch: dict) -> dict:
-    name = " ".join(str(customer_name or "").split())
+def _check_details(order_type: str, customer_name, phone, address, table_no, note, branch: dict, walk_in: bool = False) -> dict:
+    name = " ".join(str(customer_name or "").split()) or (WALK_IN if walk_in else "")
     if not (2 <= len(name) <= 60) or not re.search(r"[^\W\d_]", name):
         raise OrderError("Please give the customer's name (2 to 60 characters).")
     clean_phone = normalize_phone(phone) if phone else None
     if phone and clean_phone is None:
         raise OrderError("That phone number does not look right. Please give a Pakistani mobile number such as 0300 1234567.")
-    if order_type in ("pickup", "delivery") and clean_phone is None:
+    if order_type in ("pickup", "delivery") and clean_phone is None and not (walk_in and order_type == "pickup"):
         raise OrderError(f"A mobile number is needed for {ORDER_TYPE_LABELS[order_type].lower()} orders, "
                          "so the restaurant can call about the order.")
     out: dict = {"customer": {"name": name, "phone": clean_phone}}
@@ -260,12 +261,13 @@ def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_ti
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
                   note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
                   area=None, account: str | None = None, points: int | bool | None = None, for_customer: bool = False,
-                  table_visit: str | None = None, now_fn=now_pkt) -> dict:
+                  table_visit: str | None = None, walk_in: bool = False, now_fn=now_pkt) -> dict:
     """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order.
     `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address.
     account + points = loyalty points of this phone (app/loyalty.py): True = as many as can be used, a number = exactly that
     many (what the customer saw in the summary; refused when it is no longer possible).
     table_visit = proof that the customer gave the PIN of the table (app/table_access.py); needed for_customer + dine_in.
+    walk_in = takeaway for a guest at the counter (only staff): no name or phone number is needed.
     for_customer = the chat or the app: the branch must be open and taking orders (app/hours.py). Staff are not stopped."""
     if order_type not in ORDER_TYPE_LABELS:
         raise OrderError(f"Order type must be one of: {', '.join(ORDER_TYPE_LABELS)}.")
@@ -280,7 +282,10 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
             hours.check_customer_order(db, branch_doc["_id"], branch_doc["branch_name"], now_fn=now_fn)
         except hours.HoursError as exc:
             raise OrderError(str(exc), exc.status) from exc
-    details = _check_details(order_type, customer_name, phone, address, table_no, note, branch_doc)
+    walk_in = walk_in and order_type == "pickup" and not for_customer
+    details = _check_details(order_type, customer_name, phone, address, table_no, note, branch_doc, walk_in)
+    if walk_in:
+        details["walk_in"] = True
     extras = _extras(order_type, landmark, delivery_instructions, payment, pickup_time, now_fn())
     if details.get("delivery"):
         details["delivery"].update(extras.pop("delivery_extra"))
@@ -403,20 +408,23 @@ def _reserve(db, branch_id: str, needs: dict) -> list:
     return done
 
 
-def _consume(db, order: dict, now: datetime) -> None:
-    """The order was completed: the reserved ingredients were really used. Record it like any other stock movement."""
+def _consume(db, order: dict, now: datetime, wasted_by: str | None = None) -> None:
+    """The order was completed: the reserved ingredients were really used. Record it like any other stock movement.
+    wasted_by: it was cancelled after cooking, so the ingredients are gone but nobody paid: recorded as wastage."""
     units = {i["_id"]: i.get("unit") for i in db["ingredients"].find(
         {"_id": {"$in": [r["ingredient_id"] for r in order.get("reserved_stock", [])]}}, {"unit": 1})}
     for r in order.get("reserved_stock", []):
         sid = _stock_id(order["branch_id"], r["ingredient_id"])
-        db["branch_stock"].update_one({"_id": sid}, {"$inc": {"reserved": -r["qty"], "consumed": r["qty"], "on_hand": -r["qty"]}})
+        db["branch_stock"].update_one({"_id": sid}, {"$inc": {"reserved": -r["qty"], "wastage" if wasted_by else "consumed": r["qty"],
+                                                                "on_hand": -r["qty"]}})
         cost = float((db["branch_stock"].find_one({"_id": sid}, {"unit_cost_pkr": 1}) or {}).get("unit_cost_pkr") or 0)
         movement_id = f"{order['order_no']}:{r['ingredient_id']}"
         db["stock_movements"].replace_one({"_id": movement_id}, {
             "_id": movement_id, "movement_id": movement_id, "movement_date": now.date().isoformat(),
-            "branch_id": order["branch_id"], "ingredient_id": r["ingredient_id"], "movement_type": "ORDER_CONSUMPTION",
+            "branch_id": order["branch_id"], "ingredient_id": r["ingredient_id"], "movement_type": "WASTAGE" if wasted_by else "ORDER_CONSUMPTION",
             "qty_signed": -r["qty"], "unit": units.get(r["ingredient_id"]), "reference": order["order_no"],
-            "reason": "Order completed", "data_type": "LIVE", "unit_cost_pkr": cost, "value_pkr": round(-r["qty"] * cost, 2),
+            "reason": "Cancelled after cooking" if wasted_by else "Order completed", **({"by": wasted_by} if wasted_by else {}),
+            "data_type": "LIVE", "unit_cost_pkr": cost, "value_pkr": round(-r["qty"] * cost, 2),
             "created_at": iso(now), "updated_at": iso(now)}, upsert=True)
         refresh_row(db, sid)                                   # keep status / value / suggested-buy in step (inventory.py)
 
@@ -546,9 +554,11 @@ def needs_call(order: dict) -> bool:
 
 # ------------------------------------------------------------------ changing the status
 def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reason: str | None = None,
-                  phone_confirmed: bool = False, rider_took: str | None = None, now_fn=now_pkt) -> dict:
-    """phone_confirmed: the person accepting a 📞 order says they called the customer (required to accept one).
-    rider_took: "cash" / "card" the rider was paid at the door (app/riders.py; empty = what the customer chose)."""
+                  phone_confirmed: bool = False, rider_took: str | None = None, cooked: bool = False, now_fn=now_pkt) -> dict:
+    """cooked: cancelling an order the kitchen already cooked (always so once it is READY): its ingredients are wastage, not
+    back in stock.
+    phone_confirmed: the person accepting a 📞 order says they called the customer (required to accept one).
+    rider_took: "cash" / "card" / "online" the rider was paid at the door (app/riders.py; empty = what the customer chose)."""
     order = db[ORDERS].find_one({"_id": order_no})
     if order is None:
         raise OrderError(f"Order {order_no} was not found.", 404)
@@ -564,6 +574,10 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
     reason = " ".join(str(reason or "").split())[:200] or None
     if new_status in NEEDS_REASON and not reason:
         raise OrderError(f"Please give a reason to mark the order {new_status.lower()}.")
+    if new_status in (REJECTED, CANCELLED) and order.get("bill_no"):
+        raise OrderError(f"Order {order_no} is on bill {order['bill_no']}. Void that bill first (a manager approves it, and money "
+                         "already paid goes back to the guest), then cancel the order.", 409)
+    cooked = new_status == CANCELLED and (cooked or current in (READY, OUT_FOR_DELIVERY))
     if needs_transfer(order) and ((kind == "delivery" and new_status == OUT_FOR_DELIVERY)
                                   or (kind != "delivery" and new_status == COMPLETED)):
         raise OrderError("This order is paid by online transfer: check that the money arrived and press 'Transfer "
@@ -581,7 +595,7 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
         to_set["call_to_confirm.confirmed_by"] = " ".join(str(by or "staff").split())[:60]
         to_set["call_to_confirm.confirmed_at"] = iso(now)
     if new_status in (REJECTED, CANCELLED):
-        to_set["stock_state"] = "released"
+        to_set["stock_state"] = "wasted" if cooked else "released"
     if new_status == COMPLETED:
         to_set["stock_state"] = "consumed"
         to_set["completed_at"] = iso(now)                  # "how was your food?" is asked some time after this
@@ -593,21 +607,24 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
     entry = {"status": new_status, "at": iso(now), "by": " ".join(str(by or "staff").split())[:60]}
     if reason:
         entry["note"] = reason
-    result = db[ORDERS].update_one({"_id": order_no, "status": current},          # only if nobody changed it meanwhile
+    unbilled = {"bill_no": {"$exists": False}, "bill_hold": {"$exists": False}} if new_status in (REJECTED, CANCELLED) else {}
+    result = db[ORDERS].update_one({"_id": order_no, "status": current, **unbilled},          # only if nobody changed it meanwhile
                                    {"$set": to_set, "$push": {"status_history": entry}})
     if result.modified_count != 1:
         raise OrderError(f"Order {order_no} was just changed by someone else. Refresh and try again.", 409)
 
     # stock follows the status, exactly once: only the caller whose conditional update won gets here
     if order.get("stock_state") == "reserved":
-        if new_status in (REJECTED, CANCELLED):
+        if cooked:
+            _consume(db, order, now, wasted_by=entry["by"])
+        elif new_status in (REJECTED, CANCELLED):
             _release(db, order["branch_id"], order.get("reserved_stock", []))
         elif new_status == COMPLETED:
             _consume(db, order, now)
     _points_follow(db, order, new_status, entry["by"], now_fn)
     activity.log(db, "order.status", by=entry["by"], branch_id=order["branch_id"], ref=order_no, now=now,
                  detail=f"{current} -> {new_status}" + (f": {reason}" if reason else "")
-                 + (" (customer called to confirm)" if calling else ""))
+                 + (" (customer called to confirm)" if calling else "") + (" (already cooked: wastage)" if cooked else ""))
     updated = get_order(db, order_no)
     if updated.get("whatsapp_to"):                    # placed on WhatsApp: tell the customer there (docs/WHATSAPP.md)
         try:

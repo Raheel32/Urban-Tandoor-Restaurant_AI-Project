@@ -130,8 +130,9 @@ def kitchen_tickets(db, order: dict, settings: dict | None = None, *, station: s
     return out
 
 
-def bill_ticket(bill: dict, paper_mm: int | None = None, settings: dict | None = None):
-    """The customer's bill. Without settings: plain text (as before). With settings: {"text", "logo"} for page()."""
+def bill_ticket(bill: dict, paper_mm: int | None = None, settings: dict | None = None, pay: dict | None = None):
+    """The customer's bill. Without settings: plain text (as before). With settings: {"text", "logo", "pay"} for page().
+    pay = the Raast code for what is left to pay (app/raast.py for_bill), printed under the bill."""
     from .bills import receipt_text
     if settings is None:
         return receipt_text(bill, for_customer=True, width=columns(paper_mm))
@@ -140,11 +141,11 @@ def bill_ticket(bill: dict, paper_mm: int | None = None, settings: dict | None =
     header += [x for x in (settings.get("address"), settings.get("phone") and f"Tel: {settings['phone']}",
                            settings.get("ntn") and f"NTN: {settings['ntn']}") if x]
     text = receipt_text(bill, for_customer=True, width=columns(mm), header=header, footer=settings.get("footer"))
-    return {"text": text, "logo": (settings.get("logo") or {}).get("png_b64")}
+    return {"text": text, "logo": (settings.get("logo") or {}).get("png_b64"), "pay": pay}
 
 
-def bill_tickets(bill: dict, settings: dict) -> list:
-    return [bill_ticket(bill, settings=settings) for _ in range(settings.get("bill_copies") or 1)]
+def bill_tickets(bill: dict, settings: dict, pay: dict | None = None) -> list:
+    return [bill_ticket(bill, settings=settings, pay=pay) for _ in range(settings.get("bill_copies") or 1)]
 
 
 def page(texts: list, paper_mm: int | None = None, auto_print: bool = True, title: str = "Print") -> str:
@@ -156,7 +157,10 @@ def page(texts: list, paper_mm: int | None = None, auto_print: bool = True, titl
         if isinstance(t, dict):
             logo = (f'<img class="logo" alt="" src="data:image/png;base64,{html.escape(t["logo"])}">'
                     if t.get("logo") else "")
-            return f'<div class="t">{logo}<pre>{html.escape(t.get("text") or "")}</pre></div>'
+            pay = t.get("pay")
+            code = (f'<div class="pay"><b>Scan to pay PKR {pay["amount"]:,}</b><img alt="Raast QR" src="{html.escape(pay["image"])}">'
+                    f'Any bank app (Raast)<br>Account: {html.escape(pay["title"])}</div>' if pay else "")
+            return f'<div class="t">{logo}<pre>{html.escape(t.get("text") or "")}</pre>{code}</div>'
         return f'<pre class="t">{html.escape(t)}</pre>'
     blocks = "".join(block(t) for t in texts)
     script = "<script>window.addEventListener('load', () => setTimeout(() => window.print(), 150));</script>" \
@@ -168,6 +172,8 @@ def page(texts: list, paper_mm: int | None = None, auto_print: bool = True, titl
             f"margin: 0; }} .t {{ width: {mm - 4}mm; }}"
             f".logo {{ display: block; margin: 0 auto 2mm; max-width: {round((mm - 4) * 0.7)}mm; max-height: 28mm; "
             f"image-rendering: pixelated; }}"
+            f".pay {{ text-align: center; margin-top: 2mm; font-family: Arial, sans-serif; }} .pay b {{ font-size: 1.15em; }} "
+            f".pay img {{ display: block; margin: 1mm auto; width: 38mm; height: 38mm; image-rendering: pixelated; }}"
             f".t + .t {{ page-break-before: always; break-before: page; }}"
             f"@media screen {{ body {{ padding: 6px; }} .t {{ border-bottom: 1px dashed #999; padding-bottom: 8px; }} }}"
             f"</style></head><body>{blocks}{script}</body></html>")

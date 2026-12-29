@@ -11,6 +11,7 @@ import { Approval, Button, Card, Check, Dialog, Empty, Loaded, Many, More, Note,
 const LIVE = 8;       // seconds between two looks
 export const TYPE: Record<string, [string, IconName]> = { pickup: ["Pickup", "bag"], dine_in: ["Dine-in", "chair"], delivery: ["Delivery", "bike"] };
 const SOURCE: Record<string, string> = { chat: "Chat", app: "App", whatsapp: "WhatsApp", api: "Staff", staff: "Staff", website: "Website" };
+const GUEST = ["Guest had an emergency", "Guest changed their mind", "Wrong order entered"];       // for cancelling; rejecting has only the others
 const REASONS = ["Item not available", "Kitchen too busy", "Could not reach the customer", "Outside delivery area", "Duplicate order", "Other"];
 export const STATUS_TONE: Record<string, Tone> = { PENDING: "warn", CONFIRMED: "info", READY: "ok", OUT_FOR_DELIVERY: "warn", COMPLETED: "ok", REJECTED: "bad", CANCELLED: "bad" };
 
@@ -28,14 +29,22 @@ export function pace(o: Row): { tone: Tone; text: string; icon: IconName } {
 }
 
 function Reason({ order, status, title, onClose }: { order: Row; status: string; title: string; onClose: () => void }) {
-  const { act, busy } = useAct(), [f, set] = useForm({ reason: REASONS[0], detail: "" });
+  const cancel = status === "CANCELLED", reasons = cancel ? [...GUEST, ...REASONS] : REASONS, ready = ["READY", "OUT_FOR_DELIVERY"].includes(order.status);
+  const { act, busy } = useAct(), { go } = useShared(), may = useMay(), [f, set] = useForm({ reason: reasons[0], detail: "" }), [cooked, setCooked] = useState("");
+  if (order.bill_no) return (                                        // the money comes first: a bill must never stay open for food that was cancelled
+    <Dialog title={`${title} ${short(order.no)}`} onClose={onClose}>
+      <Note tone="warn" icon="cash">This order is on bill {order.bill_no}{order.paid ? ", which is already paid" : ""}. Void the bill first (a manager approves it{order.paid ? " and the money goes back to the guest" : ""}). Then cancel the order here.</Note>
+      <div className="buttons"><Button onClick={onClose}>Close</Button>{may("bills.manage") && <Button kind="main" onClick={() => go(`bills/${order.bill_no}`)}>Open the bill</Button>}</div>
+    </Dialog>);
   return (
     <Dialog title={`${title} ${short(order.no)}`} onClose={onClose}>
-      <p className="muted">{order.customer} · {pkr(order.total)}. The customer is told.</p>
-      <Select label="Reason" value={f.reason} onChange={set("reason")} options={REASONS} />
+      <p className="muted">{order.customer} · {pkr(order.total)}.{order.phone && " The customer is told."}</p>
+      <Select label="Reason" value={f.reason} onChange={set("reason")} options={reasons} />
       <Text label="Details (optional)" value={f.detail} onChange={set("detail")} />
+      {cancel && order.status === "CONFIRMED" && <Select label="Had the kitchen started cooking?" value={cooked} onChange={setCooked} options={[["", "Choose"], ["no", "No, the ingredients go back to stock"], ["yes", "Yes, count it as wastage"]]} />}
+      {cancel && ready && <Note tone="warn">The food is already cooked: its ingredients are counted as wastage.</Note>}
       <div className="buttons"><Button onClick={onClose}>Keep the order</Button>
-        <Button kind="danger" busy={!!busy} onClick={async () => { if (await act("order.status", { order_no: order.no, status, ...f })) onClose(); }}>{title}</Button></div>
+        <Button kind="danger" busy={!!busy} disabled={cancel && order.status === "CONFIRMED" && !cooked} onClick={async () => { if (await act("order.status", { order_no: order.no, status, ...f, cooked: ready || cooked === "yes" })) onClose(); }}>{title}</Button></div>
     </Dialog>
   );
 }
@@ -100,7 +109,7 @@ const PrintSettings = ({ p, onClose, d }: { p: Printer; onClose: () => void; d: 
 /** One order on the board: what it is, for whom, the dishes, and the one button for the next step. Its number opens the rest. */
 function Ticket({ o, tone, time, address, money, children }: { o: Row; tone?: Tone; time: ReactNode; address?: boolean; money?: boolean; children: ReactNode }) {
   const may = useMay(), { act, busy } = useAct(), [open, setOpen] = useState(false);
-  const what = o.type === "dine_in" ? `Table ${o.table_no}` : o.type === "pickup" ? `Pickup${o.pickup_at ? ` at ${clock(o.pickup_at)}` : ""}` : `Delivery${o.area ? ` to ${o.area}` : ""}`;
+  const what = o.type === "dine_in" ? `Table ${o.table_no}` : o.walk_in ? "Takeaway" : o.type === "pickup" ? `Pickup${o.pickup_at ? ` at ${clock(o.pickup_at)}` : ""}` : `Delivery${o.area ? ` to ${o.area}` : ""}`;
   return (
     <article className={`card ticket${tone ? ` edge-${tone}` : ""}`} aria-label={`Order ${short(o.no)}`}>
       <div className="row between"><h3><button type="button" title={`${o.no}: show everything`} onClick={() => setOpen(true)}>{short(o.no)}<Icon name="info" size={16} /></button></h3>{time}</div>
@@ -129,12 +138,12 @@ function NewTicket({ o, ready }: { o: Row; ready: boolean }) {
 }
 
 function CookTicket({ o, p }: { o: Row; p: Printer }) {
-  const { act, busy } = useAct(), may = useMay(), [cancel, setCancel] = useState(false), s = pace(o);
+  const { act, busy } = useAct(), may = useMay(), [cancel, setCancel] = useState(false), s = pace(o), cook = may("kitchen.update");
   return (
     <Ticket o={o} tone={s.tone === "bad" ? "bad" : undefined} time={<span className={`time ${s.tone === "ok" ? "" : s.tone}`} title={`Cooking for ${o.cooking ?? 0} of ${o.estimate || 20} min`}>{s.text}</span>}>
       <div className="buttons">
-        <Button className="next" busy={!!busy} onClick={() => act("order.status", { order_no: o.no, status: "READY" })}>Mark ready</Button>
-        <More label={`More for ${short(o.no)}`} items={[[o.printed ? "Print the ticket again" : "Print the ticket", () => void p.print(o)], may("orders.cancel") && ["Cancel this order", () => setCancel(true)]]} />
+        {cook && <Button className="next" busy={!!busy} onClick={() => act("order.status", { order_no: o.no, status: "READY" })}>Mark ready</Button>}
+        <More label={`More for ${short(o.no)}`} items={[cook && [o.printed ? "Print the ticket again" : "Print the ticket", () => void p.print(o)], o.can_cancel && ["Cancel this order", () => setCancel(true)]]} />
       </div>
       {cancel && <Reason order={o} status="CANCELLED" title="Cancel order" onClose={() => setCancel(false)} />}
     </Ticket>
@@ -142,9 +151,9 @@ function CookTicket({ o, p }: { o: Row; p: Printer }) {
 }
 
 function ReadyTicket({ o, riders, p }: { o: Row; riders: Row[]; p: Printer }) {
-  const { act, busy } = useAct(), may = useMay(), away = o.type === "delivery", gone = o.status === "OUT_FOR_DELIVERY", hand = may("orders.handover");
+  const { act, busy } = useAct(), may = useMay(), away = o.type === "delivery", gone = o.status === "OUT_FOR_DELIVERY", hand = may("orders.handover"), [cancel, setCancel] = useState(false);
   const move = (status: string) => act("order.status", { order_no: o.no, status });
-  const rest: [string, () => void][] = may("kitchen.update") && !gone ? [["Back to cooking", () => void move("CONFIRMED")], ["Print the ticket again", () => void p.print(o)]] : [];
+  const rest: [string, () => void][] = [...(may("kitchen.update") && !gone ? [["Back to cooking", () => void move("CONFIRMED")], ["Print the ticket again", () => void p.print(o)]] as [string, () => void][] : []), ...(o.can_cancel ? [["Cancel this order", () => setCancel(true)]] as [string, () => void][] : [])];
   return (
     <Ticket o={o} address={away && hand} money={hand} tone={gone && o.on_road > (o.ride_minutes || 40) ? "bad" : undefined} time={<span className={`time ${gone ? "" : "ok"}`}>{gone ? `${howLong(o.on_road)} on the road` : "Ready"}</span>}>
       {hand && away && (riders.length > 0 || o.rider) && <Select label="Rider" value={o.rider?.phone ?? ""} disabled={!!busy} onChange={(v) => act("order.rider", { order_no: o.no, phone: v })}
@@ -153,6 +162,7 @@ function ReadyTicket({ o, riders, p }: { o: Row; riders: Row[]; p: Printer }) {
         {hand && <Button kind={gone ? "plain" : "main"} busy={!!busy} disabled={!gone && o.needs_transfer} onClick={() => move(away && !gone ? "OUT_FOR_DELIVERY" : "COMPLETED")}>{gone ? "Delivered" : away ? "Give to rider" : o.type === "dine_in" ? "Mark served" : "Handed over"}</Button>}
         {hand ? <More label={`More for ${short(o.no)}`} items={rest} /> : <Button icon="back" busy={!!busy} onClick={() => move("CONFIRMED")}>Back to cooking</Button>}
       </div>
+      {cancel && <Reason order={o} status="CANCELLED" title="Cancel order" onClose={() => setCancel(false)} />}
     </Ticket>
   );
 }
@@ -178,7 +188,7 @@ export function Board() {
         </section>);
       const after = columns.filter((x) => x[0] === "ready" || x[0] === "out");
       return (
-        <Page actions={may("kitchen.update") && <><Button icon="print" onClick={() => setSettings(true)}>{p.on ? "Auto-print is on" : "Printing"}</Button><Button icon="pot" onClick={() => go("kitchen-display")}>Open kitchen screen</Button></>}>
+        <Page actions={<>{may("orders.create") && <Button kind="main" icon="add" onClick={() => go("new-order")}>New order</Button>}{may("kitchen.update") && <><Button icon="print" onClick={() => setSettings(true)}>{p.on ? "Auto-print is on" : "Printing"}</Button><Button icon="pot" onClick={() => go("kitchen-display")}>Open kitchen screen</Button></>}</>}>
           {!d.day_ready && <Note tone="warn">The day has not been started. Orders wait here and can be accepted after that. {may("day.manage") ? <button type="button" className="link-btn" onClick={() => go("day")}>Start the day</button> : "Ask the cashier or a manager."}</Note>}
           {columns.length > 1 && <div className="stage-tabs"><Tabs label="Which orders" value={shown} onChange={setStage} options={columns.map(([key, title, , list]) => [key, key === "out" ? "On the road" : title, list!.length])} /></div>}
           <div className="board">{columns.filter((x) => x[0] === "new" || x[0] === "cooking").map(column)}{after.length > 0 && <div className="stage-pair">{after.map(column)}</div>}</div>
@@ -273,8 +283,8 @@ function HandIn({ r, open }: { r: Row; open: boolean }) {
         {diff !== 0 && <Text label={diff < 0 ? "Note (required)" : "Note"} value={f.note} onChange={set("note")} placeholder="e.g. gave wrong change to the customer" />}
         {diff < 0 && <Approval permission="cash_out.approve" f={f} set={set} />}
         <Button kind="main" icon="cash" busy={!!busy} disabled={!open || f.counted === "" || !chosen.length} onClick={save}>Receive cash</Button></>}
-      {r.cards.map((o: Row) => <div key={o.order_no} className="row end"><Text label={`Card slip for ${o.order_no}, ${pkr(o.amount)}`} placeholder="Slip number (optional)" value={slips[o.order_no] ?? ""} onChange={(v) => setSlips({ ...slips, [o.order_no]: v })} />
-        <Button busy={!!busy} onClick={() => act("rider.card", { order_no: o.order_no, reference: slips[o.order_no] })}>Confirm slip</Button></div>)}
+      {r.cards.map((o: Row) => <div key={o.order_no} className="row end"><Text label={`${o.online ? "Raast payment" : "Card slip"} for ${o.order_no}, ${pkr(o.amount)}`} hint={o.online ? "Look in the bank app first: is the money there?" : undefined} placeholder={o.online ? "Transfer number (optional)" : "Slip number (optional)"} value={slips[o.order_no] ?? ""} onChange={(v) => setSlips({ ...slips, [o.order_no]: v })} />
+        <Button busy={!!busy} onClick={() => act("rider.card", { order_no: o.order_no, reference: slips[o.order_no] })}>{o.online ? "Money arrived" : "Confirm slip"}</Button></div>)}
     </Card>
   );
 }

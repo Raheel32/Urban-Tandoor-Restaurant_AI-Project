@@ -16,6 +16,7 @@ const orders = () => import("./screens/orders"), floor = () => import("./screens
 const customers = () => import("./screens/customers"), stock = () => import("./screens/stock"), reports = () => import("./screens/reports");
 const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home");
 const SCREEN: Record<string, ComponentType<{ part: string }>> = {
+  "new-order": from(() => import("./screens/neworder"), "NewOrder"), "payment-qr": from(settings, "PaymentQr"),
   home: from(home, "Home"), board: from(orders, "Board"), "kitchen-display": from(orders, "KitchenDisplay"),
   riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),
   reservations: from(floor, "Reservations"), bills: from(money, "Bills"), day: from(money, "DayClose"), chats: from(customers, "LiveChats"),
@@ -87,7 +88,7 @@ function Login({ notice, done }: { notice: string | null; done: () => void }) {
 }
 
 interface Alert { id: number; text: string; kind: string; at: string }
-const ALERT_SCREEN: Record<string, string> = { order: "board", waiting: "board", kitchen: "board", booking: "reservations", chat: "chats", complaint: "complaints", table: "floor" };
+const ALERT_SCREEN: Record<string, string> = { order: "board", waiting: "board", kitchen: "board", cancelled: "board", booking: "reservations", chat: "chats", complaint: "complaints", table: "floor" };
 const plain = (t: string) => t.replace(/^[^\p{L}\p{N}#]+/u, "");          // the API's texts start with an emoji for the old app
 
 function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {

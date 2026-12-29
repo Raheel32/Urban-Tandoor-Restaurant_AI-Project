@@ -67,7 +67,16 @@ def order_out(c: Ctx, o: dict) -> dict:
             "payment": pay.get("method", ""), "needs_transfer": bool(svc.needs_transfer(o)),
             "transfer_by": (pay.get("transfer") or {}).get("received_by"),
             "call_reasons": call.get("reasons") if o["status"] == svc.PENDING and svc.needs_call(o) else None,
-            "called_by": call.get("confirmed_by"), "rider": o.get("rider"), "printed": bool(o.get("kitchen_printed_at"))}
+            "called_by": call.get("confirmed_by"), "rider": o.get("rider"), "printed": bool(o.get("kitchen_printed_at")),
+            "walk_in": bool(o.get("walk_in")), "bill_no": o.get("bill_no"), "paid": pay.get("status") == "paid",
+            "can_cancel": may_cancel(c, o)}
+
+
+def may_cancel(c: Ctx, o: dict) -> bool:
+    """Who may cancel this order now: people with "orders.cancel"; and somebody who makes orders may cancel one that staff
+    made, until the kitchen is ready with it (the guest changed their mind at the counter)."""
+    return o["status"] in svc.OPEN_STATUSES and (c.may("orders.cancel") or (
+        c.may("orders.create") and o.get("source") == "staff" and o["status"] in (svc.PENDING, svc.CONFIRMED)))
 
 
 def _orders(c: Ctx, *statuses, **kw) -> list:
@@ -109,9 +118,65 @@ def board(c: Ctx) -> dict:
         r["new"] = _orders(c, svc.PENDING)
     if c.may("kitchen.update"):
         r |= kitchen(c)
+    elif c.may("orders.create"):                                  # to look at, and to cancel an order they made
+        r |= {"cooking": _orders(c, svc.CONFIRMED), "to_make": []}
     if c.may("orders.handover"):
         r |= handover(c)
     return r
+
+
+def order_form(c: Ctx) -> dict:
+    """Everything the New order screen needs: this branch's dishes, deals, delivery areas and tables."""
+    cat = Catalog(c.db)
+    known, add_ons = {}, {}
+    for i in cat.items():
+        v = mad.view(i, c.branch_id)
+        known[i["menu_id"]] = [{k: s[k] for k in ("id", "name", "price")} for s in (v or {}).get("sizes", []) if s["on"]]
+        add_ons[i["menu_id"]] = [{"id": a["addon_id"], "name": a.get("addon_name") or a["addon_id"], "price": a.get("price_pkr") or 0}
+                                 for a in i.get("addons") or [] if a.get("selectable") == "Yes"]
+    seated = {t["table_no"]: t["state"] for t in rsv.floor(c.db, c.branch_id)}
+    return {"day_ready": dys.ready_for_orders(c.db, c.branch_id), "types": [t for t in config.ORDER_TYPES],
+            "payments": list(config.PAYMENT_CHOICES),
+            "categories": [{"name": s["category"], "dishes": [
+                {"id": d["menu_id"], "name": d["name"], "price": d["price_pkr"], "can": d["can_add"], "low": d["status"] == "LOW",
+                 "sizes": known.get(d["menu_id"], []), "extras": add_ons.get(d["menu_id"], [])}
+                for d in s["items"] if d["status"] not in ("NOT_HERE", "DISABLED")]}
+                for s in cards.menu_sections(cat, c.db, c.branch_id)],
+            "deals": [{"id": d["deal_id"], "name": d["name"], "price": d["price_pkr"], "includes": d["includes"], "choices": d["choices"]}
+                      for d in dls.list_for_branch(c.db, cat, cat.branch(c.branch_id), c.now) if d["can_order"]],
+            "areas": [{"name": z["area"], "fee": z["fee_pkr"], "min": z.get("min_order_pkr"), "free_above": z.get("free_above_pkr")}
+                      for z in dlv.list_zones(c.db, c.branch_id, active_only=True)],
+            "delivery_fee": config.DELIVERY_FEE_PKR,
+            "tables": [{"no": t["table_no"], "label": t["label"], "seated": seated.get(t["table_no"]) == "occupied"}
+                       for t in rsv.list_tables(c.db, c.branch_id, active_only=True)]}
+
+
+def order_customer(c: Ctx) -> dict:
+    """A guest calls: who is this number? The name and address of their last orders, so nobody has to spell them again."""
+    phone = svc.normalize_phone(c.q.get("phone"))
+    if not phone:
+        return {"found": False, "phone": None}
+    past = list(c.db["orders"].find({"customer.phone": phone}, {"customer": 1, "delivery": 1, "status": 1})
+                .sort([("created_at", -1)]).limit(20))
+    if not past:
+        return {"found": False, "phone": phone}
+    home = next((o["delivery"] for o in past if o.get("delivery")), {})
+    return {"found": True, "phone": phone, "name": past[0]["customer"]["name"], "orders": len(past),
+            "address": home.get("address"), "area": home.get("area"), "landmark": home.get("landmark"),
+            "instructions": home.get("instructions")}
+
+
+def raast_code(c: Ctx) -> dict:
+    """The payment QR for an amount (a part of a bill, or a bill with a tip) on the cashier's screen."""
+    s = rst.get(c.db, c.branch_id)
+    return {"on": s["on"], "code": rst.qr(c.db, c.branch_id, c.q.get("amount") or 0, lambda: c.now)}
+
+
+def payments(c: Ctx) -> dict:
+    """Store settings > Payment QR. The full account number never leaves the server."""
+    s = rst.get(c.db, c.branch_id)
+    return {"on": s["on"], "account": rst.mask(s["iban"]), "title": s["title"], "updated_at": s["updated_at"],
+            "updated_by": s["updated_by"], "test": rst.qr(c.db, c.branch_id, 10, lambda: c.now)}
 
 
 def today(c: Ctx) -> dict:
@@ -681,7 +746,10 @@ def starts_day_first(c: Ctx) -> bool:
 # name in the address: (function, the permissions of which ANY ONE is enough; () = everybody who is logged in)
 SCREENS = {
     "home": (home, ()), "trends": (trends, ("reports.view",)),
-    "board": (board, ("orders.accept", "kitchen.update", "orders.handover")), "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
+    "board": (board, ("orders.accept", "kitchen.update", "orders.handover", "orders.create")),
+    "order-form": (order_form, ("orders.create",)), "order-customer": (order_customer, ("orders.create",)),
+    "raast": (raast_code, ("bills.manage",)), "payments": (payments, ("raast.manage",)),
+    "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
     "handover": (handover, ("orders.handover",)), "riders": (riders, ("bills.manage", "riders.manage")),
     "today": (today, ("orders.view",)), "floor": (floor, ("floor.manage",)), "table-qr": (table_qr, ("floor.manage",)),
     "search": (search, ("orders.view",)), "customer": (customer, ("customers.manage",)),

@@ -115,6 +115,19 @@ export default function Table() {
                 <div className="line-sum" style={{ fontWeight: 600, fontSize: 16 }}><span>Total</span><span>{rs(t.total_pkr)}</span></div>
                 <p className="muted" style={{ margin: 0 }}>Discount ya tax ho to bill mein nazar aaye ga.</p></>}
             </section>
+            {(t.pay || []).map((p) => (
+              <section className="box stack" key={p.bill_no} aria-label="QR se payment" style={{ gap: 8, textAlign: "center", alignItems: "center" }}>
+                <h2 className="label" style={{ margin: 0 }}>Bank app se pay karein</h2>
+                <img src={p.image} alt={`Raast QR code, ${rs(p.amount)}`} style={{ width: 220, height: 220, maxWidth: "100%" }} />
+                <strong>{rs(p.amount)}</strong>
+                <p className="muted" style={{ margin: 0 }}>Naam check karein: <b>{p.title}</b><br />Isi phone se pay karna ho to screenshot le kar bank app mein scan karein.</p>
+              </section>
+            ))}
+            {t.pay?.length > 0 && (
+              <button className="btn" disabled={!!working || asked("paid")} onClick={() => step("paid", () => api.tableAsk(app.sid, "paid"))}>
+                {asked("paid") ? "Staff payment check kar raha hai" : "Maine pay kar diya"}
+              </button>
+            )}
             <div className="row">
               <button className="btn outline" disabled={!!working || asked("waiter")} onClick={() => step("waiter", () => api.tableAsk(app.sid, "waiter"))}>
                 {asked("waiter") ? "Waiter aa raha hai" : "Waiter ko bulayein"}
