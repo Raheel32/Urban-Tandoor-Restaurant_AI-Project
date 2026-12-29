@@ -196,3 +196,19 @@ staff_app.py              + Bills and Day Close screens; day status in the sideb
 streamlit_app.py          "Paid" next to the customer's order
 tests/test_billing.py     24 new tests
 ```
+
+## Extra charges
+
+Make the list once in Store settings > **Extra charges** (permission `charges.manage`): an amount (Birthday set-up PKR 1,500)
+or a percent of the food (Service 5%). Nothing is added by itself. On the bill the cashier presses **Add a charge** and picks
+from the list, or types a one-time charge. Only before the first payment. A percent follows the discount. No tax is worked
+out on a charge. Every charge is in Activity with the name of who added it. Code: `app/charges.py`.
+
+## Take the money and print
+
+**Take PKR ... and print** takes the payment and prints the bill in one step. **Take payment without printing** is below it
+(hidden when "Print the bill when it is fully paid" is on).
+
+## Find an old bill
+
+The search at the top finds bills of any day at this branch: the last digits of the number, `BILL-33`, or the name.

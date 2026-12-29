@@ -30,9 +30,8 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from chatbot.clock import now_pkt
-from .money import bill_points, money, out
+from .money import PAY_METHODS as METHODS, bill_points, money, out
 
-METHODS = ("cash", "card", "online")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 REPORTS = {
     "sales": "Sales by day", "items": "Best-selling items", "slow_items": "Slow sellers", "orders": "Orders by type",
@@ -94,7 +93,7 @@ def sales(db, *, branch_id=None, date_from=None, date_to=None, now_fn=now_pkt) -
     day = {d: {"date": d, "bills_paid": 0, **{m: money(0) for m in METHODS}, "refunds": money(0), "tips": money(0),
                "discounts": money(0), "points": money(0)} for d in _days(start, end)}
     for b in bills:
-        kind = kinds.setdefault(" + ".join(b.get("order_types") or []) or "unknown", {"bills_paid": 0, "net_sales": money(0)})
+        kind = kinds.setdefault(b.get("channel") or " + ".join(b.get("order_types") or []) or "unknown", {"bills_paid": 0, "net_sales": money(0)})
         for p in b.get("payments", []):
             if _in(p["at"], start, end):
                 row = day[p["at"][:10]]

@@ -24,7 +24,7 @@ from . import activity
 from . import config
 from .common import branch_names, find_branch, iso
 from . import staff as staff_service
-from .money import ApprovalError, bill_points, clean_reason, money, out
+from .money import PAY_METHODS, ApprovalError, bill_points, clean_reason, money, out
 from .numbering import insert_numbered
 
 log = logging.getLogger(__name__)
@@ -140,10 +140,10 @@ def cash_moves(db, day_no: str) -> list:
 def day_totals(db, day: dict) -> dict:
     """Everything that happened in the drawer during this day, worked out from the bills' payments and refunds."""
     day_no = day["day_no"]
-    sales = {m: money(0) for m in ("cash", "card", "online")}
-    tips = {m: money(0) for m in ("cash", "card", "online")}
-    refunds = {m: money(0) for m in ("cash", "card", "online")}          # refunded bill amounts
-    refund_tips = {m: money(0) for m in ("cash", "card", "online")}      # refunded tips (kept apart, like tips)
+    sales = {m: money(0) for m in PAY_METHODS}
+    tips = {m: money(0) for m in PAY_METHODS}
+    refunds = {m: money(0) for m in PAY_METHODS}          # refunded bill amounts
+    refund_tips = {m: money(0) for m in PAY_METHODS}      # refunded tips (kept apart, like tips)
     bills_paid, discounts, points = 0, money(0), money(0)
     for bill in db[BILLS].find({"$or": [{"payments.day_no": day_no}, {"refunds.day_no": day_no}, {"paid_day_no": day_no}]}):
         for p in bill.get("payments", []):

@@ -1,7 +1,7 @@
 // Home: the sales, what waits for somebody, how the service is going, and what sells. The API leaves out what a role may not see.
 import type { Row } from "../api";
-import { greeting, howLong, longDay, num, pkr, plural, weekday } from "../format";
-import { useMay, useScreen, useShared } from "../state";
+import { clock, greeting, howLong, longDay, num, pkr, plural, weekday } from "../format";
+import { useAct, useMay, useScreen, useShared } from "../state";
 import { Button, Card, Loaded, Share, Shares, Stat, WeekChart, type Tone } from "../ui";
 import { TYPE } from "./orders";
 
@@ -46,8 +46,17 @@ export function Home() {
   return (
     <>
       <header className="page-head"><h1>{greeting()}, {me.user.name.split(" ")[0]}</h1><p className="muted">{longDay()}</p></header>
-      <Loaded of={home}>{(d) => <Numbers d={d} may={may} go={go} />}</Loaded>
+      <Loaded of={home}>{(d) => <>{d.me && <Attend me={d.me} />}<Numbers d={d} may={may} go={go} /></>}</Loaded>
     </>
+  );
+}
+
+/** Check in and out: everybody for themselves, with the time of the server. */
+function Attend({ me }: { me: Row }) {
+  const { act, busy } = useAct();
+  return (
+    <section className="card attend" aria-label="Attendance"><span className="grow"><b>{me.in ? `Checked in since ${clock(me.since)}${me.branch ? ` in ${me.branch}` : ""}` : me.minutes ? "You are checked out" : "You are not checked in"}</b><small className="muted">{me.minutes ? `${howLong(me.minutes)} worked today` : "Press Check in when you start to work"}</small></span>
+      <Button kind={me.in ? "plain" : "main"} icon="clock" busy={!!busy} onClick={() => act(me.in ? "attendance.out" : "attendance.in")}>{me.in ? "Check out" : "Check in"}</Button></section>
   );
 }
 

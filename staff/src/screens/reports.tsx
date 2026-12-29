@@ -36,7 +36,7 @@ function SalesReport({ d }: { d: Row }) {
       {d.by_type?.length > 0 && <Card><h3>How people ordered</h3><Shares>{d.by_type.map((x: Row, i: number) => <Share key={x.type} n={i} name={x.type} note={`${t.net_sales > 0 ? Math.round((x.net_sales / t.net_sales) * 100) : 0}%, ${plural(x.bills_paid, "bill")}`} value={pkr(x.net_sales)} part={x.net_sales / first} />)}</Shares></Card>}
       {d.top?.length > 0 && <Card><h3>Dishes that earned the most</h3><ol className="ranking">{d.top.map((x: Row) => <li key={x.item}><b>{x.item}</b><span className="muted">{num(x.qty)} sold</span><span className="amount">{pkr(x.revenue)}</span></li>)}</ol></Card>}
     </div>
-    <div className="grid four stats">{["cash", "card", "online", "refunds", "tips", "discounts", "points"].map((k) => <Stat key={k} label={TOTALS[k] ?? nice(k)} value={k === "points" ? num(t[k]) : pkr(t[k])} />)}</div>
+    <div className="grid four stats">{["cash", "card", "online", "foodpanda", "refunds", "tips", "discounts", "points"].map((k) => <Stat key={k} label={TOTALS[k] ?? nice(k)} value={k === "points" ? num(t[k]) : pkr(t[k])} />)}</div>
   </>);
 }
 

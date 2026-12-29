@@ -7,9 +7,9 @@ import { Icon } from "../icons";
 import { useAct, useMay, useScreen, useShared } from "../state";
 import { Button, Card, Check, Dialog, Loaded, Note, Page, Search, Select, Tabs, Text, useForm, useNarrow, useSlow } from "../ui";
 
-type Kind = "takeaway" | "pickup" | "delivery" | "dine_in";
+type Kind = "takeaway" | "pickup" | "delivery" | "dine_in" | "foodpanda";
 interface Line { key: string; id: string; deal?: boolean; name: string; size?: Row; extras: Row[]; choices: Row[]; note: string; qty: number; price: number }
-const KINDS: [Kind, string, string][] = [["takeaway", "Takeaway", "pickup"], ["dine_in", "Table", "dine_in"], ["pickup", "Phone pickup", "pickup"], ["delivery", "Delivery", "delivery"]];
+const KINDS: [Kind, string, string][] = [["takeaway", "Takeaway", "pickup"], ["dine_in", "Table", "dine_in"], ["pickup", "Phone pickup", "pickup"], ["delivery", "Delivery", "delivery"], ["foodpanda", "Foodpanda", "pickup"]];
 const PAY: Record<string, string> = { cash: "Cash", card: "Card", online: "Online transfer" };
 const MOST = 20;
 const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -37,12 +37,12 @@ function Form({ d, table }: { d: Row; table: string }) {
 
   const items = cart.reduce((s, l) => s + l.qty, 0), sum = cart.reduce((s, l) => s + l.qty * l.price, 0), area = d.areas.find((a: Row) => a.name === f.area) as Row | undefined;
   const fee: number | null = kind !== "delivery" ? 0 : area ? (area.free_above != null && sum >= area.free_above ? 0 : area.fee) : d.areas.length ? null : d.delivery_fee;
-  const missing = !cart.length ? "Add a dish first." : kind === "dine_in" && !f.table_no ? "Choose the table." : ["pickup", "delivery"].includes(kind) && (!f.phone.trim() || !f.name.trim()) ? "Type the guest's phone number and name."
+  const missing = !cart.length ? "Add a dish first." : kind === "dine_in" && !f.table_no ? "Choose the table." : kind === "foodpanda" && f.foodpanda_no.trim().length < 3 ? "Type the order number from the Foodpanda tablet." : ["pickup", "delivery"].includes(kind) && (!f.phone.trim() || !f.name.trim()) ? "Type the guest's phone number and name."
     : kind === "delivery" && (!f.address.trim() || (d.areas.length > 0 && !f.area)) ? "Type the address and choose the area." : "";
   const send = async (pay: boolean) => {
     const label = d.tables.find((t: Row) => String(t.no) === f.table_no)?.label;
     const r = await act("order.new", {
-      type: kind, key, pay, name: f.name.trim() || (kind === "dine_in" ? label : ""), phone: kind === "takeaway" || kind === "dine_in" ? "" : f.phone,
+      type: kind, key, pay, name: f.name.trim() || (kind === "dine_in" ? label : ""), phone: ["pickup", "delivery"].includes(kind) ? f.phone : "", foodpanda_no: f.foodpanda_no,
       ...(kind === "delivery" ? { address: f.address, area: f.area, landmark: f.landmark, instructions: f.instructions } : {}),
       ...(kind === "dine_in" ? { table_no: Number(f.table_no) } : {}), ...(kind === "pickup" ? { pickup_time: f.pickup_time } : {}), payment: kind === "delivery" ? f.payment : "", note: f.note,
       items: cart.map((l) => (l.deal ? { deal_id: l.id, quantity: l.qty, choices: l.choices.map((c) => c.menu_id), notes: l.note }
@@ -74,6 +74,7 @@ function Form({ d, table }: { d: Row; table: string }) {
             <span className="qty-box"><Button icon={l.qty === 1 ? "trash" : "minus"} aria-label={l.qty === 1 ? `Remove ${l.name}` : `One less ${l.name}`} onClick={() => count(l, -1)} /><b aria-live="polite">{l.qty}</b><Button icon="add" aria-label={`One more ${l.name}`} disabled={l.qty >= MOST} onClick={() => count(l, 1)} /></span></div>)}</div>
           <hr />
           {kind === "takeaway" && <Text label="Name to call out (optional)" value={f.name} onChange={set("name")} />}
+          {kind === "foodpanda" && <><Text label="Foodpanda order number" value={f.foodpanda_no} onChange={set("foodpanda_no")} maxLength={24} hint="From the Foodpanda tablet. Foodpanda's rider asks for this number." /><Note>Accept the order on the Foodpanda tablet too. Foodpanda pays you later, so no money goes in the drawer.</Note></>}
           {kind === "dine_in" && <Select label="Table" value={f.table_no} onChange={set("table_no")} options={[["", "Choose the table"], ...d.tables.map((t: Row) => [String(t.no), `${t.label}${t.seated ? " (guests are here)" : ""}`] as [string, string])]} />}
           {(kind === "pickup" || kind === "delivery") && <Guest f={f} set={set} delivery={kind === "delivery"} areas={d.areas} />}
           {kind === "pickup" && <Text label="Ready at (optional)" type="time" value={f.pickup_time} onChange={set("pickup_time")} hint="Empty means as soon as possible." />}
@@ -85,7 +86,7 @@ function Form({ d, table }: { d: Row; table: string }) {
           <div className="total big"><b>Total</b><strong>{pkr(sum + (fee ?? 0))}</strong></div>
           {missing && cart.length > 0 && <p className="muted small" role="status">{missing}</p>}
           <Button kind={kind === "takeaway" && may("bills.manage") ? "plain" : "main"} wide className="big" icon="pot" busy={busy === "send"} disabled={!!missing || !!busy} onClick={() => send(false)}>Send to kitchen</Button>
-          {may("bills.manage") && kind !== "delivery" && <Button kind={kind === "takeaway" ? "main" : "plain"} wide className="big" icon="cash" busy={busy === "pay"} disabled={!!missing || !!busy} onClick={() => send(true)}>Send and take payment</Button>}
+          {may("bills.manage") && !["delivery", "foodpanda"].includes(kind) && <Button kind={kind === "takeaway" ? "main" : "plain"} wide className="big" icon="cash" busy={busy === "pay"} disabled={!!missing || !!busy} onClick={() => send(true)}>Send and take payment</Button>}
           </div>
         </Card>
       </div>
@@ -96,7 +97,7 @@ function Form({ d, table }: { d: Row; table: string }) {
 }
 
 function useOrder(table: string, d: Row) {
-  const start = { name: "", phone: "", address: "", area: "", landmark: "", instructions: "", table_no: table, pickup_time: "", payment: String(d.payments[0] ?? "cash"), note: "" };
+  const start = { name: "", phone: "", address: "", area: "", landmark: "", instructions: "", table_no: table, foodpanda_no: "", pickup_time: "", payment: String(d.payments[0] ?? "cash"), note: "" };
   const [f, set] = useForm<Row>(start);
   return [f, set, () => Object.entries({ ...start, table_no: "" }).forEach(([k, v]) => set(k)(v))] as const;
 }

@@ -65,7 +65,8 @@ def test_every_screen_answers(db, admin):
 
 
 def test_every_button_has_a_permission_or_checks_it_itself():
-    assert {n for n, (_, p) in ACTIONS.items() if not p} == {"order.status", "booking.status"}
+    assert {n for n, (_, p) in ACTIONS.items() if not p} == {"order.status", "booking.status",
+                                                               "attendance.in", "attendance.out"}     # only for the person who is logged in
     assert [n for n, (_, p) in SCREENS.items() if not p] == ["home"]
 
 

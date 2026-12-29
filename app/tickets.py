@@ -55,7 +55,7 @@ def kitchen_ticket(order: dict, paper_mm: int | None = None, now_fn=now_pkt, rep
                    station: str | None = None, lines: list | None = None, copy: str | None = None) -> str:
     w = columns(paper_mm)
     kind = order["order_type"]
-    where = {"dine_in": f"TABLE {order.get('table_no')}", "pickup": "PICKUP", "delivery": "DELIVERY"}.get(kind, kind.upper())
+    where = {"dine_in": f"TABLE {order.get('table_no')}", "pickup": "FOODPANDA" if order.get("partner") else "PICKUP", "delivery": "DELIVERY"}.get(kind, kind.upper())
     title = (station or "KITCHEN").upper()
     rows = [("*** REPRINT ***".center(w) if reprint else title.center(w))]
     if reprint and station:
@@ -141,7 +141,16 @@ def bill_ticket(bill: dict, paper_mm: int | None = None, settings: dict | None =
     header += [x for x in (settings.get("address"), settings.get("phone") and f"Tel: {settings['phone']}",
                            settings.get("ntn") and f"NTN: {settings['ntn']}") if x]
     text = receipt_text(bill, for_customer=True, width=columns(mm), header=header, footer=settings.get("footer"))
-    return {"text": text, "logo": (settings.get("logo") or {}).get("png_b64"), "pay": pay}
+    return {"text": text, "logo": (settings.get("logo") or {}).get("png_b64"), "pay": pay,
+            "menu": None if pay or not settings.get("menu_qr") else _menu_qr(bill)}
+
+
+def _menu_qr(bill: dict) -> str | None:
+    """A QR code for the ordering app, only on a PAID bill: one paper never shows two codes, so nobody scans the wrong one."""
+    if bill.get("status") != "PAID" or not config.CUSTOMER_APP_URL:
+        return None
+    import segno
+    return segno.make(f"{config.CUSTOMER_APP_URL}/#/menu", error="m", micro=False).svg_data_uri(scale=4, border=3, dark="#000", light="#fff")
 
 
 def bill_tickets(bill: dict, settings: dict, pay: dict | None = None) -> list:
@@ -160,6 +169,9 @@ def page(texts: list, paper_mm: int | None = None, auto_print: bool = True, titl
             pay = t.get("pay")
             code = (f'<div class="pay"><b>Scan to pay PKR {pay["amount"]:,}</b><img alt="Raast QR" src="{html.escape(pay["image"])}">'
                     f'Any bank app (Raast)<br>Account: {html.escape(pay["title"])}</div>' if pay else "")
+            if t.get("menu"):
+                code += (f'<div class="pay menu"><b>Order again from home</b><img alt="Menu QR" src="{html.escape(t["menu"])}">'
+                         'Scan to see our menu</div>')
             return f'<div class="t">{logo}<pre>{html.escape(t.get("text") or "")}</pre>{code}</div>'
         return f'<pre class="t">{html.escape(t)}</pre>'
     blocks = "".join(block(t) for t in texts)
@@ -173,7 +185,7 @@ def page(texts: list, paper_mm: int | None = None, auto_print: bool = True, titl
             f".logo {{ display: block; margin: 0 auto 2mm; max-width: {round((mm - 4) * 0.7)}mm; max-height: 28mm; "
             f"image-rendering: pixelated; }}"
             f".pay {{ text-align: center; margin-top: 2mm; font-family: Arial, sans-serif; }} .pay b {{ font-size: 1.15em; }} "
-            f".pay img {{ display: block; margin: 1mm auto; width: 38mm; height: 38mm; image-rendering: pixelated; }}"
+            f".pay img {{ display: block; margin: 1mm auto; width: 38mm; height: 38mm; image-rendering: pixelated; }} .menu img {{ width: 28mm; height: 28mm; }}"
             f".t + .t {{ page-break-before: always; break-before: page; }}"
             f"@media screen {{ body {{ padding: 6px; }} .t {{ border-bottom: 1px dashed #999; padding-bottom: 8px; }} }}"
             f"</style></head><body>{blocks}{script}</body></html>")

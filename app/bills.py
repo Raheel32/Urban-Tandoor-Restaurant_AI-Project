@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 BILLS, ORDERS, RESERVATIONS = "bills", "orders", "reservations"
 UNPAID, PARTIALLY_PAID, PAID, VOID = "UNPAID", "PARTIALLY_PAID", "PAID", "VOID"
 OPEN_BILL_STATUSES = (UNPAID, PARTIALLY_PAID)
-METHODS = {"cash": "Cash", "card": "Card", "online": "Online transfer"}
+METHODS = {"cash": "Cash", "card": "Card", "online": "Online transfer", "foodpanda": "Foodpanda"}     # app/foodpanda.py
 NOT_BILLABLE = ("REJECTED", "CANCELLED")
 
 
@@ -53,18 +53,21 @@ def amounts(bill: dict) -> dict:
     rate = bill.get("tax_percent")
     tax = money(taxable * money(rate) / 100) if rate is not None else money(0)
     fee = money(bill.get("delivery_fee") or 0)
-    total = taxable + tax + fee
+    # extra charges (app/charges.py): a percent is worked out here, so it follows the discount
+    charges = [{**c, "amount": out(money(taxable * money(c["value"]) / 100) if c["kind"] == "percent" else money(c["value"]))}
+               for c in bill.get("charges") or []]
+    total = taxable + tax + fee + sum((money(c["amount"]) for c in charges), money(0))
     paid = sum((money(p["amount"]) for p in bill.get("payments", [])), money(0)) \
         - sum((money(r["amount"]) for r in bill.get("refunds", [])), money(0))
     tips = sum((money(p.get("tip", 0)) for p in bill.get("payments", [])), money(0))
-    return {"subtotal": subtotal, "discount": discount, "points": points, "tax": tax, "delivery_fee": fee, "total": total,
+    return {"subtotal": subtotal, "discount": discount, "points": points, "tax": tax, "delivery_fee": fee, "charges": charges, "total": total,
             "paid": paid, "tips": tips, "balance": total - paid}
 
 
 def _with_amounts(bill: dict) -> dict:
     a = amounts(bill)
     view = {k: v for k, v in bill.items() if k != "_id"}
-    view.update({"points": out(a["points"]), "subtotal": out(a["subtotal"]), "tax": out(a["tax"]), "total": out(a["total"]), "paid": out(a["paid"]),
+    view.update({"charges": a["charges"], "points": out(a["points"]), "subtotal": out(a["subtotal"]), "tax": out(a["tax"]), "total": out(a["total"]), "paid": out(a["paid"]),
                  "tips": out(a["tips"]), "balance": out(a["balance"])})
     return view
 
@@ -96,6 +99,8 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
     missing = [n for n, o in zip(order_nos, orders) if o is None]
     if missing:
         raise BillError(f"Order {', '.join(missing)} was not found.", 404)
+    if len(orders) > 1 and any(o.get("partner") for o in orders):
+        raise BillError("A Foodpanda order gets its own bill.")
     if len({o["branch_id"] for o in orders}) > 1:
         raise BillError("All orders on one bill must be from the same branch.")
     for o in orders:
@@ -127,7 +132,7 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
            "delivery_fee": out(sum((money(f) for f in fees if f is not None), money(0))),
            "delivery_fee_note": ("Delivery charge not set up: agree it with the customer." if any(f is None for f in fees) else None),
            "tax_percent": config.TAX_PERCENT, "tax_label": config.TAX_LABEL if config.TAX_PERCENT is not None else None,
-           "discount": None, "points_orders": sum(int((o.get("points") or {}).get("used") or 0) for o in orders),
+           "discount": None, "charges": [], "channel": (orders[0].get("partner") or {}).get("id"), "points_orders": sum(int((o.get("points") or {}).get("used") or 0) for o in orders),
            "points_staff": None, "payments": [], "refunds": [], "status": UNPAID, "version": 1,
            "status_history": [{"status": UNPAID, "at": iso(now), "by": clean(by) or "staff"}],
            "business_date": now.date().isoformat(), "created_by": clean(by) or "staff",
@@ -292,6 +297,9 @@ def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, receive
     method = str(method or "").lower()
     if method not in METHODS:
         raise BillError(f"Payment method must be one of: {', '.join(METHODS)}.")
+    if (method == "foodpanda") != (bill.get("channel") == "foodpanda"):    # else cash could be put in a pocket as "Foodpanda"
+        raise BillError("Foodpanda pays this order later: it cannot be paid here another way." if bill.get("channel") == "foodpanda"
+                        else "Only an order entered as a Foodpanda order can be paid by Foodpanda.")
     day = day_service.require_open_day(db, bill["branch_id"])
     a = amounts(bill)
     try:
@@ -411,6 +419,8 @@ def receipt_text(bill: dict, for_customer: bool = False, width: int = 40, header
         row(f"{bill.get('tax_label') or 'Tax'} {bill['tax_percent']:g}%", f"{out(a['tax']):,}")
     if money(bill.get("delivery_fee") or 0):
         row("Delivery", f"{out(bill['delivery_fee']):,}")
+    for c in bill.get("charges") or []:
+        row((f"{c['label']} {c['value']:g}%" if c["kind"] == "percent" else c["label"])[:w - 14], f"{c['amount']:,}")
     row("TOTAL (PKR)", f"{out(a['total']):,}")
     for p in bill.get("payments", []):
         row(f"Paid {METHODS[p['method']]}", f"{p['amount']:,}")
@@ -489,6 +499,8 @@ def customer_receipt(bill: dict) -> dict:
             "subtotal_pkr": bill["subtotal"],
             "discount_pkr": (bill.get("discount") or {}).get("amount") or 0,
             "points_pkr": bill.get("points") or 0, "tax": tax, "delivery_fee_pkr": bill.get("delivery_fee") or 0,
+            "charges": [{"label": c["label"], "percent": c["value"] if c["kind"] == "percent" else None, "amount_pkr": c["amount"]}
+                        for c in bill.get("charges") or []],
             "total_pkr": bill["total"], "paid_pkr": bill["paid"], "tips_pkr": bill["tips"], "balance_pkr": bill["balance"],
             "payments": payments, "text": receipt_text(bill, for_customer=True)}
 

@@ -112,6 +112,6 @@ def qr(db, branch_id: str, amount, now_fn=now_pkt) -> dict | None:
 
 def for_bill(db, bill: dict, now_fn=now_pkt) -> dict | None:
     """The code for what is still to pay on this bill (discount, tax, points and earlier payments are already counted)."""
-    if bill.get("status") not in ("UNPAID", "PARTIALLY_PAID"):
+    if bill.get("status") not in ("UNPAID", "PARTIALLY_PAID") or bill.get("channel") == "foodpanda":
         return None
     return qr(db, bill["branch_id"], bill["balance"], now_fn)

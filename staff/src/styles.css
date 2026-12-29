@@ -178,3 +178,7 @@ dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, calc(100v
 .to-cart { position: sticky; bottom: 84px; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; border-radius: var(--r-in); background: var(--red); color: #fff; } .to-cart span { display: inline-flex; align-items: center; gap: 4px; }
 .pay-code { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; } .pay-code .note { text-align: left; } .cart-end { position: sticky; bottom: -18px; display: flex; flex-direction: column; gap: 10px; background: var(--paper); padding: 10px 0 18px; margin-bottom: -18px; border-top: 1px solid var(--line); } .pay-code img { width: 220px; height: 220px; max-width: 100%; }
 @media (max-width: 1000px) { .taking { grid-template-columns: minmax(0, 1fr); } .cart { position: static; max-height: none; } }
+
+/* Attendance on Home, banners */
+.attend { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; } .attend small { display: block; }
+.banner img { width: 100%; aspect-ratio: 12 / 5; object-fit: cover; border-radius: var(--r-in); display: block; }

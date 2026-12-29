@@ -69,3 +69,8 @@ See **docs/PRINTER_SETUP.md**: USB, Bluetooth and network (Wi-Fi/LAN) printers, 
 buttons. `tests/test_print_settings.py` covers the settings, the logo, stations (and deals split between them), copies,
 the bill text, each station printing once, the Printing screen and the bill printing by itself. The layout was checked by rendering both widths as PDF in Chromium. The tablet was checked in a real browser:
 auto-print called the browser's print once, with the ticket on the page.
+
+## Menu QR on the bill
+
+Printing > On the bill > **Menu QR on paid bills**: a code that opens your ordering app. It prints only on paid bills, never next
+to the payment QR, so guests cannot scan the wrong one. It needs `CUSTOMER_APP_URL`.

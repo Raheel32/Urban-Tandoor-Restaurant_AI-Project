@@ -4,6 +4,7 @@
     kitchen_copies      1-3 kitchen tickets per order (per station)
     bill_copies         1-2 bills
     auto_print_kitchen  kitchen screens print every accepted order by themselves (a screen can still switch it off)
+    menu_qr             a paid bill gets a QR code that opens the ordering app ("order again from home")
     auto_print_bill     the bill prints by itself when it is fully paid
     name, address, phone, ntn, footer     the text at the top and bottom of the customer's bill
     logo                a small black-and-white picture at the top of the bill (stored as PNG in the database)
@@ -33,7 +34,7 @@ class PrintSettingsError(ValueError):
 
 def defaults() -> dict:
     return {"paper_mm": config.PRINT_PAPER_MM, "kitchen_copies": 1, "bill_copies": 1, "auto_print_kitchen": False,
-            "auto_print_bill": False, "name": "URBAN TANDOOR & GRILL", "address": "", "phone": config.RESTAURANT_PHONE or "",
+            "auto_print_bill": False, "menu_qr": False, "name": "URBAN TANDOOR & GRILL", "address": "", "phone": config.RESTAURANT_PHONE or "",
             "ntn": "", "footer": "Thank you! Shukriya!", "logo": None, "stations": []}
 
 
@@ -100,7 +101,7 @@ def save(db, branch_id: str, changes: dict, *, by: str, known_categories=None, n
             upd[key] = _int(value, 1, 3, "Kitchen copies")
         elif key == "bill_copies":
             upd[key] = _int(value, 1, 2, "Bill copies")
-        elif key in ("auto_print_kitchen", "auto_print_bill"):
+        elif key in ("auto_print_kitchen", "auto_print_bill", "menu_qr"):
             upd[key] = bool(value)
         elif key in TEXT_FIELDS:
             upd[key] = clean(value, TEXT_FIELDS[key]) or ""

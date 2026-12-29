@@ -68,6 +68,7 @@ export const api = {
   branches: () => request("GET", "/chat/branches"),
   menu: (branch) => request("GET", `/chat/menu${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
   deliveryAreas: () => request("GET", "/chat/delivery/areas"),
+  banners: (branch) => request("GET", `/chat/banners${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
   deals: (branch) => request("GET", `/chat/deals${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`),
 
   startChat: (sid) => request("POST", "/chat/session", { sid: sid || null }),

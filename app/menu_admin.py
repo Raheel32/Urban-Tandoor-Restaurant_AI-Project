@@ -53,6 +53,14 @@ def is_normal(item: dict, variant: dict) -> bool:
     return variant.get("price_pkr") == item.get("base_price_pkr")
 
 
+def veg_mark(item: dict) -> str:
+    """"yes" / "no" / "" (nobody checked it). The data file only guesses, and a guess never gets the green mark."""
+    hint = str(item.get("dietary_hint") or "").lower()
+    if "candidate" in hint or "verify" in hint:
+        return ""
+    return "yes" if hint.startswith("veg") else "no" if hint.startswith("non") else ""
+
+
 def view(item: dict, branch_id: str) -> dict | None:
     """One row of the Menu screen."""
     offer = next((b for b in item.get("branches") or [] if b["branch_id"] == branch_id), None)
@@ -62,7 +70,7 @@ def view(item: dict, branch_id: str) -> dict | None:
     return {"id": item["_id"], "name": item["item_name"], "category": item.get("category") or "Other", "price": price,
             "on": offer.get("enabled_for_order") == YES, "paused": offer.get("enabled_for_order") == PAUSED,
             "draft": menu_settings.is_coming_soon(item), "status": item.get("catalog_status") or "Active",
-            "recipe": bool(item.get("recipe")),
+            "recipe": bool(item.get("recipe")), "special": bool(item.get("chef_special")), "veg": veg_mark(item),
             "prices": {b["branch_id"]: b.get("price_pkr") for b in item.get("branches") or []},
             "sizes": [{"id": v["variant_id"], "name": v.get("variant_name") or v["variant_id"], "normal": is_normal(item, v),
                        "price": price if is_normal(item, v) else v.get("price_pkr"), "on": v.get("approved_for_orders") == YES}
@@ -205,6 +213,27 @@ def set_on_sale(db, menu_id: str, branch_ids: list, on: bool, *, without_recipe:
     for b in branch_ids:
         activity.log(db, "menu.on" if on else "menu.off", by=by, branch_id=b, ref=item["_id"], now=now_fn(),
                      detail=f"{item['item_name']}: " + ("on sale" if on else "switched off"))
+    return new
+
+
+VEG = {"yes": "Vegetarian", "no": "Non-vegetarian", "": "Not checked"}
+
+
+def set_marks(db, menu_id: str, *, special: bool | None = None, veg: str | None = None, by: str = "staff", now_fn=now_pkt) -> dict:
+    """The labels customers see: Chef's Special, and the green Veg mark. They count at every branch."""
+    item, fields, said = _dish(db, menu_id), {}, []
+    if special is not None:
+        fields["chef_special"] = bool(special)
+        said.append("Chef's Special " + ("on" if special else "off"))
+    if veg is not None:
+        if veg not in VEG:
+            raise MenuAdminError("Choose yes, no or not checked.", 422)
+        fields["dietary_hint"] = VEG[veg]
+        said.append(VEG[veg])
+    if not fields:
+        return item
+    new = _save(db, "menu_items", item, fields, by, now_fn())
+    activity.log(db, "menu.marks", by=by, ref=item["_id"], now=now_fn(), detail=f"{item['item_name']}: {', '.join(said)}")
     return new
 
 

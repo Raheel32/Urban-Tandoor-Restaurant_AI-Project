@@ -128,3 +128,14 @@ export function Toast() {
   if (!msg) return null;
   return <div className={`toast ${msg.kind}`} role="status" aria-live="polite">{msg.text}</div>;
 }
+
+// The labels staff give a dish (dashboard -> Menu). "Veg" only when somebody checked the recipe, never a guess.
+export function Marks({ item }) {
+  if (!item.special && !item.veg) return null;
+  return (
+    <div className="marks">
+      {item.special && <span className="mark special">⭐ Chef's Special</span>}
+      {item.veg && <span className="mark veg">Veg</span>}
+    </div>
+  );
+}
