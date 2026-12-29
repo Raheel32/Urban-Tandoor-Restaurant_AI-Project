@@ -93,3 +93,7 @@ A **new branch** is not made here: it also needs menu prices, stock, delivery ar
 - **Logged out by itself** after `STAFF_IDLE_MINUTES` without use (the kitchen display: `STAFF_TABLET_IDLE_MINUTES`), and after
   `STAFF_TOKEN_HOURS` in any case.
 - **The first admin** is still created in the Streamlit staff app.
+
+## New order and Payment QR
+
+Staff can enter orders themselves: [STAFF_ORDERS.md](STAFF_ORDERS.md). The payment QR: [RAAST.md](RAAST.md).

@@ -46,7 +46,7 @@ export function Floor() {
                 <span><b>{STATE[t.state]?.[0] ?? t.state}</b><small>{t.seated ? howLong(t.seated.seated_minutes) : t.state === "reserved" && t.next ? `at ${t.next.time}` : t.unpaid ? "Not paid yet" : t.orders.length ? plural(t.orders.length, "order") : `${t.seats} seats`}</small></span></button>)}</div>
             </section>
             <aside className="stack">
-              {asked.length > 0 && <Card tone="warn"><h2>Tables calling you</h2><div className="list">{asked.map((a: Row) => <div key={a.id} className="list-row"><span className="grow"><b>{a.label}</b> {a.kind === "bill" ? "wants the bill" : "calls the waiter"}<br /><small className="muted">{a.minutes ? `${howLong(a.minutes)} ago` : "Just now"}</small></span>{a.kind === "bill" && may("bills.manage") && <Button onClick={() => go("bills")}>Bill</Button>}<Button busy={busy === a.id} onClick={() => act("table.done", { id: a.id }, a.id)}>Done</Button></div>)}</div></Card>}
+              {asked.length > 0 && <Card tone="warn"><h2>Tables calling you</h2><div className="list">{asked.map((a: Row) => <div key={a.id} className="list-row"><span className="grow"><b>{a.label}</b> {a.kind === "bill" ? "wants the bill" : a.kind === "paid" ? "says they paid with the QR code: check the bank app" : "calls the waiter"}<br /><small className="muted">{a.minutes ? `${howLong(a.minutes)} ago` : "Just now"}</small></span>{a.kind !== "waiter" && may("bills.manage") && <Button onClick={() => go("bills")}>Bill</Button>}<Button busy={busy === a.id} onClick={() => act("table.done", { id: a.id }, a.id)}>Done</Button></div>)}</div></Card>}
               {!narrow && (one ? <Card><OneTable t={one} heading /></Card> : <Card><h2>Choose a table</h2><p className="muted">Tap a table to see its guests, its PIN and what you can do.</p></Card>)}
             </aside>
           </div>
@@ -73,6 +73,7 @@ function OneTable({ t, heading }: { t: Row; heading?: boolean }) {
       {t.next && <p>Next booking at <b>{t.next.time}</b><br /><span className="muted">{t.next.guest}, {plural(t.next.party, "guest")}{t.next.tables.length > 1 && ` (tables ${t.next.tables.join(" + ")})`}</span></p>}
       {t.pin && <div className="pin-row"><span>PIN for the QR card</span><b className="table-pin">{t.pin}</b></div>}
       {bill && <Button kind="main" wide onClick={() => go("bills")}>Go to bill</Button>}
+      {may("orders.create") && <Button wide icon="add" onClick={() => go(`new-order/${t.no}`)}>Add an order</Button>}
       {t.seated && <Button wide kind={bill ? "plain" : "main"} busy={busy === t.seated.no} onClick={() => set(t.seated, "COMPLETED")}>Clear table</Button>}
       {!t.seated && t.next && t.state === "reserved" && <div className="buttons"><Button kind="main" busy={busy === t.next.no} onClick={() => set(t.next, "SEATED")}>Seat this booking</Button>{may("reservations.manage") && <Button onClick={() => set(t.next, "NO_SHOW")}>No-show</Button>}</div>}
       {t.pin && !t.seated && <Button wide busy={busy === `pin${t.no}`} onClick={() => act("table.new_pin", { table_no: t.no }, `pin${t.no}`)}>New PIN</Button>}

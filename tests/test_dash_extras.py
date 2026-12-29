@@ -221,7 +221,12 @@ def test_the_board_shows_each_role_its_columns(client, db, admin):
     assert len(both["new"]) == 1 and both["cooking"] == [] and both["ready"] == [] and both["out"] == []
     cook, waiter, cashier = As(client, db, "kitchen"), As(client, db, "waiter"), As(client, db, "cashier")
     assert "new" not in cook.get("board").json() and "out" not in cook.get("board").json()
-    assert "cooking" not in waiter.get("board").json() and len(waiter.get("board").json()["new"]) == 1
+    assert len(waiter.get("board").json()["new"]) == 1
+    # who makes orders sees what is cooking (to cancel their own order), but cannot mark it ready
+    assert "cooking" in waiter.get("board").json() and "cooking" in cashier.get("board").json()
+    no = place(db, phone="03111234567")
+    svc.change_status(db, no, svc.CONFIRMED)
+    assert waiter.do("order.status", order_no=no, status="READY").status_code == 403
     assert {"ready", "out"} <= set(cashier.get("board").json()) and "new" not in cashier.get("board").json()
     assert As(client, db, "host").get("board").status_code == 403
 

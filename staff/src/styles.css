@@ -168,3 +168,13 @@ dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, calc(100v
 }
 @media (max-width: 350px) { .flow > .stat { flex-basis: 40%; } .grid.stats, .grid.four, .grid.five, .grid.six { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* New order */
+.taking { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr); gap: 20px; align-items: start; }
+.cart { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; scroll-margin-top: 90px; } .cart .list-row small { display: block; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line-2); background: var(--paper); } .chips button[aria-pressed="true"] { background: var(--red-soft); color: var(--red-2); border-color: var(--red); font-weight: 600; }
+.dishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); gap: 10px; } .dish { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 84px; padding: 12px; text-align: left; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-in); } .dish:hover:enabled { border-color: var(--red); } .dish:disabled { background: var(--hover); color: var(--muted); } .dish .badge { background: var(--red); color: #fff; min-width: 26px; height: 26px; }
+.taking .search { flex: none; } .qty-box { display: inline-flex; align-items: center; gap: 8px; flex: none; } .qty-box b { min-width: 22px; text-align: center; } fieldset.plain { border: 0; padding: 0; }
+.to-cart { position: sticky; bottom: 84px; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; border-radius: var(--r-in); background: var(--red); color: #fff; } .to-cart span { display: inline-flex; align-items: center; gap: 4px; }
+.pay-code { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; } .pay-code .note { text-align: left; } .cart-end { position: sticky; bottom: -18px; display: flex; flex-direction: column; gap: 10px; background: var(--paper); padding: 10px 0 18px; margin-bottom: -18px; border-top: 1px solid var(--line); } .pay-code img { width: 220px; height: 220px; max-width: 100%; }
+@media (max-width: 1000px) { .taking { grid-template-columns: minmax(0, 1fr); } .cart { position: static; max-height: none; } }

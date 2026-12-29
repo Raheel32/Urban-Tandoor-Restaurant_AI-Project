@@ -53,3 +53,8 @@ There is no live map of the rider, and no "could not deliver" button: the rider 
 ## Where it is in the code
 `app/riders.py` (all the rules), `app/routers/riders.py` (`/rider` API), `web/src/rider/RiderApp.jsx` (phone screen),
 `staff_app.py` `rider_picker` and `view_riders`, `tests/test_riders.py`.
+
+## Raast at the door
+
+While an order is on the way, the rider can show a payment QR. **Raast se diya** delivers the order, but staff must check the
+bank app and press **Money arrived** under Orders > Riders. See [RAAST.md](RAAST.md).

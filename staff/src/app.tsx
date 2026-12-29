@@ -16,6 +16,7 @@ const orders = () => import("./screens/orders"), floor = () => import("./screens
 const customers = () => import("./screens/customers"), stock = () => import("./screens/stock"), reports = () => import("./screens/reports");
 const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home");
 const SCREEN: Record<string, ComponentType<{ part: string }>> = {
+  "new-order": from(() => import("./screens/neworder"), "NewOrder"), "payment-qr": from(settings, "PaymentQr"),
   home: from(home, "Home"), board: from(orders, "Board"), "kitchen-display": from(orders, "KitchenDisplay"),
   riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),
   reservations: from(floor, "Reservations"), bills: from(money, "Bills"), day: from(money, "DayClose"), chats: from(customers, "LiveChats"),
@@ -87,7 +88,7 @@ function Login({ notice, done }: { notice: string | null; done: () => void }) {
 }
 
 interface Alert { id: number; text: string; kind: string; at: string }
-const ALERT_SCREEN: Record<string, string> = { order: "board", waiting: "board", kitchen: "board", booking: "reservations", chat: "chats", complaint: "complaints", table: "floor" };
+const ALERT_SCREEN: Record<string, string> = { order: "board", waiting: "board", kitchen: "board", cancelled: "board", booking: "reservations", chat: "chats", complaint: "complaints", table: "floor" };
 const plain = (t: string) => t.replace(/^[^\p{L}\p{N}#]+/u, "");          // the API's texts start with an emoji for the old app
 
 function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {
@@ -287,7 +288,8 @@ function MyAccount({ onClose, out }: { onClose: () => void; out: (reason?: strin
 }
 
 /** Phones: the four most used screens of this role, and More for everything else. */
-function BottomBar({ path }: { path: string }) {
+function BottomBar({ path: at }: { path: string }) {
+  const path = findItem(at)?.hidden ? "board" : at;                          // screens that a button on the board opens
   const { frame, go } = useShared(), may = useMay();
   const [more, setMore] = useState(false);
   const WISH: [string, string, IconName][] = [["board", "Orders", "orders"], ["floor", "Floor", "chair"], ["bills", "Bills", "cash"], ["reservations", "Bookings", "book"], ["stock", "Stock", "stock"], ["stock-count", "Count", "check"], ["chats", "Chats", "chat"]];
@@ -300,7 +302,7 @@ function BottomBar({ path }: { path: string }) {
         return <button key={p} type="button" aria-current={p === path ? "page" : undefined} onClick={() => go(p)}><span><Icon name={icon} size={22} />{n > 0 && <b className="count">{n}</b>}</span>{label}</button>;
       })}
       <button type="button" aria-current={here ? undefined : "page"} onClick={() => setMore(true)}><Icon name="menu" size={22} />More</button>
-      {more && <Dialog title="All screens" onClose={() => setMore(false)}><div className="drawer"><Groups path={path} onPick={() => setMore(false)} /></div></Dialog>}
+      {more && <Dialog title="All screens" onClose={() => setMore(false)}><div className="drawer"><Groups path={at} onPick={() => setMore(false)} /></div></Dialog>}
     </nav>
   );
 }

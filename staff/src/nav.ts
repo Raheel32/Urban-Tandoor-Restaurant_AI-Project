@@ -8,7 +8,8 @@ export interface Group { label: string; icon: IconName; items: Item[] }
 
 export const NAV: Group[] = [
   { label: "Orders", icon: "orders", items: [
-    { path: "board", label: "Order board", may: ["orders.accept", "kitchen.update", "orders.handover"], badge: "new-orders" },
+    { path: "board", label: "Order board", may: ["orders.accept", "kitchen.update", "orders.handover", "orders.create"], badge: "new-orders" },
+    { path: "new-order", label: "New order", may: ["orders.create"], hidden: true },
     { path: "kitchen-display", label: "Kitchen screen", may: ["kitchen.update"], hidden: true },            // a button on the board opens it
     { path: "riders", label: "Riders", may: ["bills.manage", "riders.manage"] },
     { path: "today", label: "Today log", may: ["orders.view"] }] },
@@ -39,7 +40,8 @@ export const NAV: Group[] = [
     { path: "deals", label: "Deals", may: ["store.manage"] },
     { path: "hours", label: "Opening hours", may: ["store.manage"] },
     { path: "areas", label: "Delivery areas", may: ["store.manage"] },
-    { path: "printing", label: "Printing", may: ["printing.manage"] }] },
+    { path: "printing", label: "Printing", may: ["printing.manage"] },
+    { path: "payment-qr", label: "Payment QR", may: ["raast.manage"] }] },
   { label: "Admin", icon: "shield", items: [
     { path: "staff", label: "Staff & PINs", may: ["staff.manage"] },
     { path: "branches", label: "Branches", may: ["branches.manage"] },

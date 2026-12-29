@@ -155,7 +155,7 @@ class TablePinIn(Strict):
 
 
 class TableAskIn(Strict):
-    kind: Literal["waiter", "bill"]
+    kind: Literal["waiter", "bill", "paid"]
 
 
 class BookIn(Strict):

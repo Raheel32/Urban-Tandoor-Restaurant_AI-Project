@@ -2,7 +2,7 @@
 
     POST /rider/login    {"who": phone number or name, "pin"} -> {"token", "rider"}      POST /rider/logout
     GET  /rider/board    ready orders, my orders, today's deliveries, the cash I hold (the screen asks every 15 seconds)
-    POST /rider/orders/{no}/take | release | start | deliver      deliver: {"took": "cash" | "card"}
+    POST /rider/orders/{no}/take | release | start | deliver      deliver: {"took": "cash" | "card" | "online"}
 """
 from typing import Literal
 
@@ -42,7 +42,7 @@ class LoginIn(BaseModel):
 
 class DeliverIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    took: Literal["cash", "card"] | None = None
+    took: Literal["cash", "card", "online"] | None = None
 
 
 @router.post("/login", summary="A rider logs in with their phone number or name, and PIN")

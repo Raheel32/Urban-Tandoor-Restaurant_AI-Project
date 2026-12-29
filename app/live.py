@@ -6,6 +6,7 @@ and bookings it has already announced). Anything not in that memory is new:
 
     order     a new order waiting for "Accept"                (people who can accept orders)
     kitchen   a new order in the kitchen (accepted, or ORDER_AUTO_ACCEPT is on)   (kitchen-only accounts, e.g. the tablet)
+    cancelled an order in the kitchen was cancelled: stop cooking it      (kitchen-only accounts)
     waiting   an order STILL waiting for "Accept" after STAFF_ALERT_REPEAT_SECONDS: rings again until someone accepts
     booking   a new table booking made by a customer in the chat/app        (people who manage the floor or bookings)
     chat      a customer asked to talk to staff, or wrote again in a staff chat   (people who answer chats, app/livechat.py)
@@ -87,6 +88,10 @@ def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, 
     if status:
         open_now = svc.list_orders(db, branch_id=branch_id, statuses=[status], oldest_first=True, limit=200)
         nos = {o["order_no"] for o in open_now}
+        if watch == "kitchen" and memory["orders"]:            # left the kitchen's list because it was cancelled: stop cooking
+            for o in svc.list_orders(db, branch_id=branch_id, statuses=[svc.CANCELLED], order_nos=memory["orders"] - nos):
+                events.append({"kind": "cancelled", "sound": "order",
+                               "text": f"🛑 Stop cooking {o['order_no']}: the order was cancelled"})
         if memory["orders"] is not None:
             for o in open_now:
                 if o["order_no"] not in memory["orders"]:

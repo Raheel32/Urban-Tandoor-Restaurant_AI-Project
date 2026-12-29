@@ -27,7 +27,7 @@ from .common import iso
 
 log = logging.getLogger(__name__)
 ACCESS, REQUESTS = "table_access", "table_requests"
-KINDS = {"waiter": "Call the waiter", "bill": "Bring the bill"}
+KINDS = {"waiter": "Call the waiter", "bill": "Bring the bill", "paid": "Paid with the QR code"}
 MAX_WRONG, WRONG_MINUTES = 20, 60                 # wrong PINs per table before the table must wait for staff
 CODE_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 NEED_PIN = "Please give the 4-digit PIN of the table. The waiter tells it to the guests who sit there."
@@ -148,12 +148,23 @@ def after_payment(db, bill: dict, *, by: str = "staff", now_fn=now_pkt) -> None:
         log.exception("Could not renew the table PIN after %s", bill.get("bill_no"))
 
 
+def to_pay(db, visit: str, now_fn=now_pkt) -> list:
+    """The table's open bills with their Raast code (docs/RAAST.md). Only once staff made the bill: before that a discount or
+    tax can still change the amount."""
+    from . import bills, raast                             # here, not at the top: bills uses this module
+    numbers = sorted({o["bill_no"] for o in orders_of(db, visit) if o.get("bill_no")})
+    found = [(b, raast.for_bill(db, b, now_fn)) for b in (bills.get_bill(db, n) for n in numbers)]
+    return [{"bill_no": b["bill_no"], **code} for b, code in found if code]
+
+
 # ---------------------------------------------------------------- "call the waiter", "ask for the bill"
 def ask(db, access: dict, kind: str, now_fn=now_pkt) -> None:
     if kind not in KINDS:
         raise TableError("Unknown request.")
     if kind == "bill" and not any(_unpaid(o) for o in orders_of(db, access["visit"])):
         raise TableError("There is nothing to pay at this table yet.", 409)
+    if kind == "paid" and not to_pay(db, access["visit"], now_fn):
+        raise TableError("There is no bill to pay at this table.", 409)
     db[REQUESTS].update_one({"_id": f"{access['_id']}:{kind}"},                 # one of each per table; asking again changes nothing
                             {"$setOnInsert": {"branch_id": access["branch_id"], "table_id": access["_id"], "kind": kind,
                                               "table_no": access["table_no"], "at": iso(now_fn())}}, upsert=True)
@@ -186,7 +197,7 @@ def guest_view(db, table: dict | None) -> dict | None:
     view = {"table_no": table["table_no"], "label": doc.get("label") or f"Table {table['table_no']}",
             "branch": {"id": table["branch_id"], "name": branch.get("branch_name")},
             "verified": valid(db, table["branch_id"], table["table_no"], table.get("visit")),
-            "ended": False, "orders": [], "total_pkr": 0, "asked": []}
+            "ended": False, "orders": [], "total_pkr": 0, "asked": [], "pay": []}
     if not view["verified"]:
         view["ended"] = bool(table.get("visit"))                   # they had the right PIN; it was renewed since (bill paid)
         return view
@@ -196,5 +207,6 @@ def guest_view(db, table: dict | None) -> dict | None:
                        "items": [f"{ln['qty']} × {ln['item_name']}{size_suffix(ln.get('size'))}" for ln in o["lines"]]}
                       for o in orders]
     view["total_pkr"] = sum(o["total_pkr"] for o in orders if _unpaid(o))
+    view["pay"] = to_pay(db, table["visit"])
     view["asked"] = [r["kind"] for r in db[REQUESTS].find({"table_id": doc["_id"]}, {"kind": 1})]
     return view

@@ -12,6 +12,7 @@ RIDERS - who carries which delivery, and the cash they collect. See docs/RIDERS.
 * Cash a rider holds is not in the drawer yet. Nothing is recorded as paid until staff confirm it, and then it is an ordinary
   bill payment of the open day. A shortage needs a note and a manager's approval, and becomes a cash-out of the drawer.
 * Card on delivery: the rider brings the slip; staff confirm it the same way (a card payment on the bill).
+* Raast at the door: the guest scans the code on the rider's phone. Staff look in the bank app and confirm it (docs/RAAST.md).
 
     riders           {_id: phone, name, name_key, branch_ids, active, pin_hash, pin_salt, pin_rounds, failed, locked_until}
     rider_sessions   login tokens (only their SHA-256 is stored)
@@ -23,7 +24,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from chatbot.clock import now_pkt
-from . import activity, bills, config, days, orders
+from . import activity, bills, config, days, orders, raast
 from . import staff as staff_service
 from .common import clean, iso
 from .customers import CustomerError, _pin_matches, _token_id, check_new_pin
@@ -33,7 +34,9 @@ from .staff import hash_pin
 log = logging.getLogger(__name__)
 
 RIDERS, SESSIONS, HANDINS = "riders", "rider_sessions", "rider_handins"
-WITH_RIDER, CARD_SLIP, HANDED_IN = "with_rider", "card_slip", "handed_in"
+WITH_RIDER, CARD_SLIP, ONLINE_CHECK, HANDED_IN = "with_rider", "card_slip", "online_check", "handed_in"
+UNSETTLED = [WITH_RIDER, CARD_SLIP, ONLINE_CHECK]               # collected at the door, not on the bill yet
+TOOK = {"cash": WITH_RIDER, "card": CARD_SLIP, "online": ONLINE_CHECK}
 ON_THE_WAY = (orders.READY, orders.OUT_FOR_DELIVERY)
 
 
@@ -229,7 +232,7 @@ def start(db, rider: dict, order_no: str, *, now_fn=now_pkt) -> dict:
 
 
 def deliver(db, rider: dict, order_no: str, took: str | None = None, *, now_fn=now_pkt) -> dict:
-    """took: "cash" or "card" - what the customer paid with at the door (not needed when nothing is left to pay)."""
+    """took: "cash", "card" or "online" (Raast QR) - what the customer paid with at the door (not needed when nothing is left to pay)."""
     o = _own(db, rider, order_no)
     return _move(db, o["_id"], orders.COMPLETED, rider, took=took, now_fn=now_fn)
 
@@ -252,7 +255,7 @@ def due(db, order: dict) -> int | float:
     if bill:
         other = [o["rider_cash"]["amount"] for o in db["orders"].find({
             "bill_no": bill["bill_no"], "_id": {"$ne": order["order_no"]},
-            "rider_cash.status": {"$in": [WITH_RIDER, CARD_SLIP]}}, {"rider_cash": 1})]
+            "rider_cash.status": {"$in": UNSETTLED}}, {"rider_cash": 1})]
         return max(0, out(money(bill["balance"]) - sum((money(x) for x in other), money(0))))
     return out(bills.amounts({"subtotal": order["subtotal_pkr"], "points_orders": (order.get("points") or {}).get("used"),
                               "delivery_fee": order.get("delivery_fee_pkr"),
@@ -264,17 +267,17 @@ def collected(db, order: dict, took: str | None, now: datetime) -> dict | None:
     amount = due(db, order)
     if not amount:
         return None
-    if took not in (None, "cash", "card"):
-        raise RiderError("took must be cash or card.")
+    if took is not None and took not in TOOK:
+        raise RiderError("took must be cash, card or online.")
     took = took or ("card" if (order.get("payment") or {}).get("choice") == "card" else "cash")
     r = order["rider"]
     return {"phone": r["phone"], "name": r["name"], "amount": amount, "at": iso(now),
-            "status": WITH_RIDER if took == "cash" else CARD_SLIP}
+            "status": TOOK[took]}
 
 
 def _held(db, query: dict) -> list:
     """Delivered orders whose money is still with a rider. A bill the cashier already closed no longer counts."""
-    return list(db["orders"].find({"rider_cash.status": {"$in": [WITH_RIDER, CARD_SLIP]}, "payment.status": {"$ne": "paid"},
+    return list(db["orders"].find({"rider_cash.status": {"$in": UNSETTLED}, "payment.status": {"$ne": "paid"},
                                    **query}).sort("rider_cash.at", 1))
 
 
@@ -289,7 +292,7 @@ def outstanding(db, branch_id: str) -> list:
             row["cash"] += money(c["amount"])
             row["orders"].append(item)
         else:
-            row["cards"].append(item)
+            row["cards"].append({**item, "online": c["status"] == ONLINE_CHECK})
     return sorted(({**r, "cash": out(r["cash"])} for r in found.values()), key=lambda r: (-r["cash"], r["name"]))
 
 
@@ -362,14 +365,15 @@ def hand_in(db, *, branch_id: str, phone: str, order_nos: list, counted, note=No
 
 
 def confirm_card(db, order_no: str, *, reference=None, by: str = "staff", now_fn=now_pkt) -> None:
-    """Staff got the card slip of a delivery: record the card payment on the bill."""
+    """Staff got the card slip of a delivery, or saw its Raast payment in the bank app: record the payment on the bill."""
     o = _delivery(db, order_no)
-    if (o.get("rider_cash") or {}).get("status") != CARD_SLIP or not _claim(db, o, CARD_SLIP):
-        raise RiderError("This card payment was already confirmed.", 409)
+    was = (o.get("rider_cash") or {}).get("status")
+    if was not in (CARD_SLIP, ONLINE_CHECK) or not _claim(db, o, was):
+        raise RiderError("This payment was already confirmed.", 409)
     try:
-        _pay(db, o, "card", by, reference=clean(reference, 80), now_fn=now_fn)
+        _pay(db, o, "card" if was == CARD_SLIP else "online", by, reference=clean(reference, 80), now_fn=now_fn)
     except (bills.BillError, days.DayError) as exc:
-        db["orders"].update_one({"_id": o["_id"]}, {"$set": {"rider_cash.status": CARD_SLIP}})
+        db["orders"].update_one({"_id": o["_id"]}, {"$set": {"rider_cash.status": was}})
         raise RiderError(str(exc), exc.status)
 
 
@@ -390,6 +394,8 @@ def _rider_view(db, o: dict, mine: bool) -> dict:
     if mine:
         view.update({"customer": (o.get("customer") or {}).get("name"), "phone": (o.get("customer") or {}).get("phone"),
                      "landmark": d.get("landmark"), "instructions": d.get("instructions"), "note": o.get("note")})
+        if o["status"] == orders.OUT_FOR_DELIVERY:                # the guest can scan and pay at the door
+            view["raast"] = raast.qr(db, o["branch_id"], amount)
     return view
 
 

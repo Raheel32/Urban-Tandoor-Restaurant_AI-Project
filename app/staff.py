@@ -85,6 +85,8 @@ PERMISSIONS = {
     # Marketing consent (docs/MARKETING.md)
     "leads.view": "See which customers agreed to receive offers (Leads; numbers are masked)",
     "leads.export": "Download the offers list with full phone numbers (CSV; every download is logged)",
+    "orders.create": "Make orders for guests: takeaway, phone orders, tables (New order screen)",        # docs/STAFF_ORDERS.md
+    "raast.manage": "Change the bank account of the payment QR code (Raast)",                            # docs/RAAST.md
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added
@@ -93,11 +95,12 @@ ALL = tuple(PERMISSIONS)
 PHASE4_PERMISSIONS = tuple(ALL[:ALL.index("staff.manage") + 1])
 ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
-    "manager": ("Manager", tuple(p for p in ALL if p not in ("staff.manage", "branches.manage"))),
-    "cashier": ("Cashier", ("orders.view", "orders.handover", "bills.manage", "day.start", "chats.reply",
+    "manager": ("Manager", tuple(p for p in ALL if p not in ("staff.manage", "branches.manage", "raast.manage"))),
+    "cashier": ("Cashier", ("orders.view", "orders.create", "orders.handover", "bills.manage", "day.start", "chats.reply",
                             "complaints.manage")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),
-    "waiter": ("Waiter", ("orders.view", "orders.accept", "orders.handover", "floor.manage", "bills.manage")),
+    "waiter": ("Waiter", ("orders.view", "orders.create", "orders.accept", "orders.handover", "floor.manage",
+                          "bills.manage")),
     "kitchen": ("Kitchen", ("orders.view", "kitchen.update", "orders.cancel", "inventory.view", "inventory.receive",
                             "inventory.waste", "inventory.count")),
 }
