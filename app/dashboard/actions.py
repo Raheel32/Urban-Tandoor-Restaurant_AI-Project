@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from chatbot.catalog import Catalog
 
+from .. import table_access as tac
 from .. import assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
 from .. import hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt, menu_admin as mad
 from .. import menu_settings as mnu
@@ -163,7 +164,23 @@ def _tables(nos: list) -> str:
 def walk_in(c: Ctx) -> dict:
     r = rsv.seat_walk_in(c.db, branch=c.branch_id, party_size=c.q.get("party") or 2, guest_name=c.q.get("name") or None,
                          table_nos=c.q.get("tables") or None, by=c.by)
-    return {"message": f"Walk-in seated at {_tables(r['table_nos'])} ({r['reservation_no']})."}
+    return {"message": f"Walk-in seated at {_tables(r['table_nos'])}. {_pins(c, r)}"}
+
+
+def _pins(c: Ctx, r: dict) -> str:
+    """What the waiter tells the guests, so they can order from their phones."""
+    pins = [f"{no}: {tac.get(c.db, c.branch_id, no)['pin']}" for no in r["table_nos"]]
+    return f"Table PIN: {pins[0].split(': ')[1]}." if len(pins) == 1 else f"Table PINs: {', '.join(pins)}."
+
+
+def table_new_pin(c: Ctx) -> dict:
+    a = tac.new_pin(c.db, c.branch_id, int(c.q["table_no"]), by=c.by, why="changed by staff")
+    return {"message": f"Table {a['table_no']} has a new PIN: {a['pin']}. The old one no longer works."}
+
+
+def table_done(c: Ctx) -> dict:
+    r = tac.done(c.db, c.branch_id, c.q.get("id"), by=c.by)
+    return {"message": f"Table {r['table_no']}: done."}
 
 
 def booking_create(c: Ctx) -> dict:
@@ -177,8 +194,8 @@ def booking_status(c: Ctx) -> dict:
     no, new = c.q.get("reservation_no"), str(c.q.get("status") or "")
     _mine(c, rsv.get_reservation(c.db, no), "booking")
     stf.require(c.db, c.me, stf.RESERVATION_STATUS_PERMISSION.get(new, "reservations.manage"), c.branch_id)
-    rsv.change_status(c.db, no, new, by=c.by, reason=_reason(c))
-    return {"message": f"{no}: {new.replace('_', ' ').lower()}."}
+    r = rsv.change_status(c.db, no, new, by=c.by, reason=_reason(c))
+    return {"message": f"{no}: {new.replace('_', ' ').lower()}." + (f" {_pins(c, r)}" if new == rsv.SEATED else "")}
 
 
 # ---------------------------------------------------------------- bills
@@ -186,6 +203,11 @@ def bill_create(c: Ctx) -> dict:
     if c.q.get("reservation_no"):
         _mine(c, rsv.get_reservation(c.db, c.q["reservation_no"]), "booking")
         b = bil.create_bill(c.db, reservation_no=c.q["reservation_no"], by=c.by)
+    elif c.q.get("order_nos"):                                        # all orders of one table
+        orders = [svc.get_order(c.db, no) for no in list(c.q["order_nos"])[:50]]
+        for o in orders:
+            _mine(c, o, "order")
+        b = bil.create_bill(c.db, order_nos=[o["order_no"] for o in orders], by=c.by)
     else:
         b = bil.create_bill(c.db, order_nos=[_order(c)["order_no"]], by=c.by)
     return {"message": f"Bill {b['bill_no']} made: PKR {b['total']:,}.", "bill_no": b["bill_no"]}
@@ -641,7 +663,8 @@ ACTIONS = {
     "order.autoprint": (auto_print, ("kitchen.update",)),
     "rider.hand_in": (rider_hand_in, ("bills.manage",)), "rider.card": (rider_card, ("bills.manage",)),
     "rider.add": (rider_add, ("riders.manage",)), "rider.save": (rider_save, ("riders.manage",)),
-    "table.walk_in": (walk_in, ("floor.manage",)), "booking.create": (booking_create, ("reservations.manage",)),
+    "table.walk_in": (walk_in, ("floor.manage",)), "table.new_pin": (table_new_pin, ("floor.manage",)),
+    "table.done": (table_done, ("floor.manage",)), "booking.create": (booking_create, ("reservations.manage",)),
     "booking.status": (booking_status, ()),
     "bill.create": (bill_create, ("bills.manage",)), "bill.discount": (bill_discount, ("bills.manage",)),
     "bill.pay": (bill_pay, ("bills.manage",)), "bill.void": (bill_void, ("bills.manage",)),

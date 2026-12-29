@@ -74,11 +74,11 @@ def fresh_sound(kind: str, n: int) -> bytes:
 
 def new_memory(branch_id: str, now=None) -> dict:
     return {"branch": branch_id, "orders": None, "bookings": None, "chats": None, "complaints": None,
-            "since": iso(now or now_pkt()),
+            "tables": None, "since": iso(now or now_pkt()),
             "last_ring": 0.0, "rings": 0}
 
 
-def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, complaints: bool = False, now_fn=now_pkt,
+def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, complaints: bool = False, tables: bool = False, now_fn=now_pkt,
           clock=time.time) -> list:
     """What is new since the last check. `watch` = "accept" (new PENDING orders) or "kitchen" (new CONFIRMED orders)
     or "" (no order alerts). Returns events [{"kind", "text", "sound"}] and updates `memory` in place."""
@@ -144,6 +144,14 @@ def check(db, memory: dict, *, watch: str, bookings: bool, chats: bool = False, 
                                    "text": f"⚠️ Complaint {c['complaint_no']} about {c['order_no']}: "
                                            f"{KINDS.get(c['kind'], c['kind'])}"})
         memory["complaints"] = ids
+    if tables:                                             # "call the waiter" / "bring the bill" (app/table_access.py)
+        from . import table_access
+        asked = {f"{r['_id']}@{r['at']}": r for r in table_access.open_requests(db, branch_id)}
+        for key, r in asked.items():
+            if memory.get("tables") is not None and key not in memory["tables"]:
+                events.append({"kind": "table", "sound": "chat", "text": f"🙋 Table {r['table_no']} "
+                               + ("wants the bill" if r["kind"] == "bill" else "calls the waiter")})
+        memory["tables"] = set(asked)
     if events:
         memory["last_ring"] = clock()
         memory["rings"] += 1

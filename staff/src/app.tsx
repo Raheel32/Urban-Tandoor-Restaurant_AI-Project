@@ -87,7 +87,7 @@ function Login({ notice, done }: { notice: string | null; done: () => void }) {
 }
 
 interface Alert { id: number; text: string; kind: string; at: string }
-const ALERT_SCREEN: Record<string, string> = { order: "new-orders", waiting: "new-orders", kitchen: "kitchen", booking: "reservations", chat: "chats", complaint: "complaints" };
+const ALERT_SCREEN: Record<string, string> = { order: "new-orders", waiting: "new-orders", kitchen: "kitchen", booking: "reservations", chat: "chats", complaint: "complaints", table: "floor" };
 const plain = (t: string) => t.replace(/^[^\p{L}\p{N}#]+/u, "");          // the API's texts start with an emoji for the old app
 
 function Frame({ me, out }: { me: Me; out: (reason?: string) => void }) {

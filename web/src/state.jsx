@@ -36,6 +36,7 @@ export function AppProvider({ children }) {
     sid: null, cart: { branch: null, lines: [], items_count: 0, subtotal_pkr: 0 }, orders: [], account: null,
     messagesLeft: null, reviewWaiting: false,
     messages: [], suggestions: { quick_replies: [], upsell: null },
+    table: null,                                         // the table whose QR code was scanned (docs/QR_TABLES.md)
     live: null, liveChat: false,                         // talk to staff (docs/LIVE_CHAT.md)
     sending: false, busy: false,
     menus: {}, me: null, toast: null, cartOpen: false,
@@ -88,6 +89,7 @@ export function AppProvider({ children }) {
       reviewWaiting: data.review_waiting ?? old.reviewWaiting,
       suggestions: data.suggestions || old.suggestions,
       live: data.live !== undefined ? data.live : old.live,
+      table: data.table !== undefined ? data.table : old.table,
       liveChat: data.live_chat ?? old.liveChat,
       messages: data.messages || old.messages,
     }));

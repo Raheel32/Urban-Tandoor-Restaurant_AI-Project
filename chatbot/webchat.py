@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from app import abuse, complaints, config, customers, delivery, hours, livechat, loyalty, ratings
+from app import table_access
 from app import bills as bill_service
 from app import marketing as marketing_consent
 from app import deals as deal_service
@@ -112,6 +113,9 @@ class ChatService:
         booking = state.get("_booking_review")          # a table-booking summary waiting for "yes" (same idea)
         if isinstance(booking, dict) and time.time() - float(booking.get("at") or 0) < config.CHAT_REVIEW_MINUTES * 60:
             box.booking_review = {k: booking.get(k) for k in ("token", "turn", "details")}
+        table = state.get("_table")
+        if isinstance(table, dict) and table.get("branch_id") and table.get("table_no"):
+            box.table = {k: table.get(k) for k in ("branch_id", "table_no", "visit")}
         upsold = [m for m in state.get("_upsold") or [] if isinstance(m, str)][-30:]
         return Ctx(sid, agent, found["message_count"], notices, upsold)
 
@@ -123,6 +127,8 @@ class ChatService:
             state["_review"] = {**box.review, "at": time.time()}
         if box.booking_review:
             state["_booking_review"] = {**box.booking_review, "at": time.time()}
+        if box.table:
+            state["_table"] = box.table
         state["_upsold"] = ctx.upsold[-30:]
         self.store.save(ctx.sid, state, ctx.count)
 
@@ -177,6 +183,7 @@ class ChatService:
         return {"sid": ctx.sid, "cart": self.cart_view(ctx), "orders": list(ctx.agent.toolbox.orders),
                 "live": self.live_public(live), "live_chat": config.LIVE_CHAT_ENABLED,
                 "bookings": list(ctx.agent.toolbox.bookings),
+                "table": table_access.guest_view(self.db, ctx.agent.toolbox.table),
                 "account": {"name": acc.get("name"), "phone_masked": order_service.mask_phone(acc["_id"])} if acc else None,
                 "messages_left": max(0, config.CHAT_MAX_MESSAGES_PER_SESSION - ctx.count),
                 "review_waiting": bool(ctx.agent.toolbox.review), "notices": list(ctx.notices)}
@@ -358,6 +365,63 @@ class ChatService:
             return f"Branch set to {cart.set_branch(branch)['branch_name']}."
         return self._cart_step(sid, account, act)
 
+    # ------------------------------------------------------------------ at the table (docs/QR_TABLES.md)
+    def _at_table(self, sid, account, step) -> dict:
+        ctx = self.open(sid, account)
+        try:
+            message = step(ctx.agent)
+        except (table_access.TableError, CartError) as exc:
+            raise ChatError(str(exc), getattr(exc, "status", 422))
+        self.save(ctx)
+        return {"message": message, **self.view(ctx), "suggestions": self.suggestions(ctx)}
+
+    def scan_table(self, sid, code: str, account=None) -> dict:
+        """The guest scanned the QR code on a table: the chat now knows the branch and the table. No PIN yet."""
+        def step(agent):
+            access, box, cart = table_access.by_code(self.db, code), agent.toolbox, agent.cart
+            here = {"branch_id": access["branch_id"], "table_no": access["table_no"]}
+            same = box.table and {k: box.table[k] for k in here} == here
+            box.table = {**here, "visit": box.table.get("visit") if same else None}
+            if cart.branch_id != access["branch_id"]:              # dishes chosen earlier come along, at this branch's prices
+                if cart.lines:
+                    return " ".join(cart.move_to_branch(access["branch_id"])[1]) or None
+                cart.set_branch(access["branch_id"])
+            return None
+        return self._at_table(sid, account, step)
+
+    def enter_table_pin(self, sid, pin: str, table_no: int | None = None, account=None) -> dict:
+        """The PIN from the waiter. With a table number: a guest whose phone could not scan the code."""
+        def step(agent):
+            box, branch = agent.toolbox, agent.cart.branch_id
+            where = (box.table["branch_id"], box.table["table_no"]) if box.table and table_no in (None, box.table["table_no"]) \
+                else (branch, table_no)
+            if not all(where):
+                raise table_access.TableError("Please choose the branch and the table number first.")
+            access = table_access.check_pin(self.db, *where, pin, self.now_fn)
+            box.table = {"branch_id": access["branch_id"], "table_no": access["table_no"], "visit": access["visit"]}
+            return None
+        return self._at_table(sid, account, step)
+
+    def ask_at_table(self, sid, kind: str, account=None) -> dict:
+        """'Call the waiter' or 'Bring the bill': only from a phone that gave the PIN."""
+        def step(agent):
+            t = agent.toolbox.table
+            if not t or not table_access.valid(self.db, t["branch_id"], t["table_no"], t.get("visit")):
+                raise table_access.TableError(table_access.NEED_PIN, 403)
+            table_access.ask(self.db, table_access.get(self.db, t["branch_id"], t["table_no"]), kind, self.now_fn)
+            return None
+        return self._at_table(sid, account, step)
+
+    def leave_table(self, sid, account=None) -> dict:
+        def step(agent):
+            agent.toolbox.table = None
+            return None
+        return self._at_table(sid, account, step)
+
+    def table(self, sid, account=None) -> dict:
+        """Only the table part: the table page asks for it every few seconds."""
+        return {"table": table_access.guest_view(self.db, self.open(sid, account).agent.toolbox.table)}
+
     def add(self, sid, menu_id: str, quantity=1, variant_id=None, addon_ids=None, notes=None, account=None) -> dict:
         def act(cart):
             item = self.catalog.get(menu_id) or self.catalog.best_by_name(menu_id or "")
@@ -450,7 +514,7 @@ class ChatService:
         waiting = ctx.agent.toolbox.review
         if not waiting:
             raise ChatError("This order summary has expired or changed. Please check your order again.", 409)
-        details = {k: v for k, v in waiting["details"].items() if k not in ("branch", "points") and v not in (None, "")}
+        details = {k: v for k, v in waiting["details"].items() if k not in ("branch", "points", "table_visit") and v not in (None, "")}
         return self._review(ctx, {**details, **({"use_points": True} if on else {})},
                             said="Mere points use karein" if on else "Points use na karein")
 

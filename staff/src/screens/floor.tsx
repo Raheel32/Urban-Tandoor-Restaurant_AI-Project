@@ -1,5 +1,7 @@
 // Front of house: the tables now, and the bookings of a day.
+import qrcode from "qrcode-generator";
 import { useState } from "react";
+import { printPage } from "../device";
 import type { Row } from "../api";
 import { day, howLong, plural, today } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
@@ -28,33 +30,57 @@ function TablePicker({ party, date, time, verb, pick, busy }: { party: number; d
 
 export function Floor() {
   const screen = useScreen("floor", {}, 12), { act, busy } = useAct(), may = useMay(), { go } = useShared();
-  const [show, setShow] = useState("all"), [walk, setWalk] = useState(false);
+  const [show, setShow] = useState("all"), [walk, setWalk] = useState(false), [codes, setCodes] = useState(false);
   const set = (r: Row, status: string) => act("booking.status", { reservation_no: r.no, status }, r.no);
   return (
     <Loaded of={screen}>{(d) => {
-      const n = (s: string) => d.tables.filter((t: Row) => t.state === s).length, rows = d.tables.filter((t: Row) => show === "all" || t.state === show);
+      const n = (s: string) => d.tables.filter((t: Row) => t.state === s).length, asked = d.tables.flatMap((t: Row) => t.asked.map((a: Row) => ({ ...a, label: t.label }))).sort((a: Row, b: Row) => b.minutes - a.minutes), rows = d.tables.filter((t: Row) => show === "all" || t.state === show);
       return (
-        <Page title="Floor" sub={`${plural(d.tables.length, "table")}. Seat walk-ins, seat bookings and clear tables.`} actions={<Button kind="main" icon="add" onClick={() => setWalk(true)}>Seat walk-in</Button>}>
+        <Page title="Floor" sub={`${plural(d.tables.length, "table")}. Seat walk-ins, seat bookings and clear tables.`} actions={<><Button icon="qr" onClick={() => setCodes(true)}>QR codes</Button><Button kind="main" icon="add" onClick={() => setWalk(true)}>Seat walk-in</Button></>}>
+          {asked.length > 0 && <Card tone="warn"><h2>Tables that need you</h2><div className="list">{asked.map((a: Row) => <div key={a.id} className="list-row"><span><b>{a.label}</b> {a.kind === "bill" ? "wants the bill" : "calls the waiter"}<br /><small className="muted">{a.minutes ? `${howLong(a.minutes)} ago` : "Just now"}</small></span><span className="row">{a.kind === "bill" && may("bills.manage") && <Button onClick={() => go("bills")}>Go to bill</Button>}<Button kind="main" busy={busy === a.id} onClick={() => act("table.done", { id: a.id }, a.id)}>Done</Button></span></div>)}</div></Card>}
           <Tabs label="Show tables" value={show} onChange={setShow} options={[["all", "All", d.tables.length], ["free", "Free", n("free")], ["occupied", "Occupied", n("occupied")], ["reserved", "Reserved soon", n("reserved")]]} />
           <div className="grid six even">{rows.map((t: Row) => {
             const [text, tone] = STATE[t.state] ?? [t.state, "plain"], r = t.seated ?? t.next;
             return (
               <Card key={t.no} tone={t.state === "reserved" ? "warn" : undefined}>
                 <div className="row between"><h3>{t.label}</h3><small className="muted">{t.seats} seats</small></div>
-                <div><Pill tone={tone}>{text}</Pill></div>
+                <div className="row between"><Pill tone={tone}>{text}</Pill>{t.pin && <span className="small">PIN <b className="table-pin">{t.pin}</b></span>}</div>
                 {t.seated && <p className="small"><b>{t.seated.guest}</b><br />{plural(t.seated.party, "guest")} · {howLong(t.seated.seated_minutes)}</p>}
                 {!t.seated && t.orders.length > 0 && <p className="small">Open order: {t.orders.join(", ")}</p>}
+                {!t.seated && t.unpaid && <p className="small bad-text">Not paid yet</p>}
                 {t.next && <p className="small muted">Next {t.next.time}: {t.next.guest}, {t.next.party} guests{t.next.tables.length > 1 && ` (tables ${t.next.tables.join(" + ")})`}</p>}
                 {!r && !t.orders.length && <p className="small muted">{t.state === "free" ? "Ready for walk-in" : ""}</p>}
                 {t.seated && <><Button busy={busy === t.seated.no} onClick={() => set(t.seated, "COMPLETED")}>Clear table</Button>{may("bills.manage") && t.orders.length > 0 && <Button kind="quiet" onClick={() => go("bills")}>Go to bill</Button>}</>}
+                {!t.seated && (t.unpaid || t.orders.length > 0) && may("bills.manage") && <Button kind="quiet" onClick={() => go("bills")}>Go to bill</Button>}
+                {t.pin && !t.seated && <Button kind="quiet" busy={busy === `pin${t.no}`} onClick={() => act("table.new_pin", { table_no: t.no }, `pin${t.no}`)}>New PIN</Button>}
                 {!t.seated && t.next && t.state === "reserved" && <div className="buttons"><Button kind="main" busy={busy === t.next.no} onClick={() => set(t.next, "SEATED")}>Seat</Button>{may("reservations.manage") && <Button onClick={() => set(t.next, "NO_SHOW")}>No-show</Button>}</div>}
               </Card>);
           })}</div>
           {!rows.length && <p className="card muted">No table is in this state.</p>}
+          {codes && <Codes onClose={() => setCodes(false)} />}
           {walk && <WalkIn onClose={() => setWalk(false)} />}
         </Page>
       );
     }}</Loaded>
+  );
+}
+const svg = (url: string) => { const q = qrcode(0, "M"); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
+const safe = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Six cards on an A4 page: cut them out and put one on each table. */
+const cards = (rows: Row[], branch: string) => `<!doctype html><meta charset="utf-8"><title>Table QR codes</title><style>
+@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",sans-serif;color:#111;display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+section{height:86mm;border:1px dashed #999;padding:5mm;text-align:center;break-inside:avoid;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+svg{width:42mm;height:42mm}h1{font-size:22pt;margin:0;line-height:1}p{margin:0;font-size:10pt;line-height:1.35}small{font-size:8pt;color:#444}</style>${rows.map((t) => `<section><p><b>Urban Tandoor &amp; Grill</b><br><small>${safe(branch)}</small></p>${svg(t.url)}<h1>${safe(t.label)}</h1><p>Scan karein, menu dekhein aur order karein.<br><b>Table PIN waiter se lein.</b></p></section>`).join("")}`;
+function Codes({ onClose }: { onClose: () => void }) {
+  const screen = useScreen("table-qr"), [pick, setPick] = useState("");
+  return (
+    <Dialog title="QR codes for the tables" onClose={onClose}>
+      <Loaded of={screen}>{(d) => { const rows = pick ? d.tables.filter((t: Row) => String(t.no) === pick) : d.tables, one = rows[0]; return (<>
+        <p className="muted">Guests scan the code, see the menu and order. The code never changes, so print it once. The PIN is not on the card: the waiter tells it to the guests.</p>
+        <Select label="Which table" value={pick} onChange={setPick} options={[["", `All ${d.tables.length} tables at ${d.branch}`], ...d.tables.map((t: Row) => [String(t.no), t.label] as [string, string])]} />
+        {one && <div className="qr-card"><div aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg(one.url) }} /><b>{one.label}</b><a href={one.url} target="_blank" rel="noreferrer">Open this table's page</a></div>}
+        <Button kind="main" icon="print" disabled={!one} onClick={() => printPage(cards(rows, d.branch))}>{pick ? "Print this card" : `Print ${d.tables.length} cards`}</Button></>); }}</Loaded>
+    </Dialog>
   );
 }
 function WalkIn({ onClose }: { onClose: () => void }) {

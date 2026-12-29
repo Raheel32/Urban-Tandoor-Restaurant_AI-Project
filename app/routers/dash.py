@@ -26,7 +26,7 @@ from .auth import current_staff
 
 log = logging.getLogger("api")
 router = APIRouter(prefix="/dash", tags=["Staff dashboard"])
-MEMORY_KEYS = ("orders", "bookings", "complaints")
+MEMORY_KEYS = ("orders", "bookings", "complaints", "tables")
 _sweep = {"at": 0.0, "lock": threading.Lock()}
 
 
@@ -128,7 +128,7 @@ def pulse(branch_id: str, body: dict = Body(default_factory=dict), me: dict = De
         _whatsapp_sweep(db)
     memory = _memory(body.get("memory"), branch_id)
     events = live.check(db, memory, watch=watch, bookings=c.may("reservations.manage", "floor.manage"), chats=chats,
-                        complaints=c.may("complaints.manage"))
+                        complaints=c.may("complaints.manage"), tables=c.may("floor.manage"))
     for key in MEMORY_KEYS:
         memory[key] = sorted(memory[key]) if memory[key] is not None else None
     return {**shown, "events": events, "memory": memory}

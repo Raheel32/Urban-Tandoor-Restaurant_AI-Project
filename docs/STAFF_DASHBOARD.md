@@ -65,6 +65,7 @@ All colours, sizes and corners have a name at the top of `staff/src/styles.css`.
 | Up or down, sales by order type | Sales & pairings → Sales by day. Compared with the same number of days just before |
 | What a customer spent, points, addresses, last orders | Customer list |
 | Prices, dishes on and off | Menu & deals ([MENU.md](MENU.md)) |
+| Table PINs, QR codes to print, guests who call the waiter | Floor ([QR_TABLES.md](QR_TABLES.md)) |
 | Branches: address, tables | Admin → Branches. Only admins (`branches.manage`) |
 | Your last AI questions, Helpful / Not helpful | Ask AI. Kept 30 days, only you see your own; a vote goes to the Activity log |
 

@@ -113,7 +113,9 @@ ORDERING_RULES = """\
 ORDERING (real orders; the code enforces these steps too)
 - Order types: {types}. Ask which one the customer wants if they have not said.
 - Collect the details one question at a time: the customer's name; a mobile number for pickup and delivery; the full delivery
-  address (house/flat, street, block, area) for delivery; the table number for dine-in. Ask only for what the order type needs.
+  address (house/flat, street, block, area) for delivery; the table number and the 4-digit table PIN for dine-in (the waiter tells it to guests
+  at the table; needed once). If the guest scanned the QR code the system may know both already: call review_order without them
+  first and ask only for what it says is missing. Ask only for what the order type needs.
 - DELIVERY AREA: for delivery, ask which area they are in (if not said yet) and call check_delivery with it. Tell them the
   fee, the time and, if it applies, the minimum order or how much more gives free delivery. Pass the area it returns to
   review_order. If it says branch_switch_needed, ask whether to move the cart to that branch (set_branch with

@@ -92,6 +92,11 @@ export const api = {
     request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember, marketing: !!marketing }),
   order: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}`),
   receipt: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/receipt`),
+  scanTable: (sid, code) => request("POST", `/chat/${sid}/table`, { code }),            // at the table: docs/QR_TABLES.md
+  tablePin: (sid, pin) => request("POST", `/chat/${sid}/table/pin`, { pin }),
+  tableAsk: (sid, kind) => request("POST", `/chat/${sid}/table/ask`, { kind }),
+  table: (sid) => request("GET", `/chat/${sid}/table`),
+  leaveTable: (sid) => request("DELETE", `/chat/${sid}/table`),
   cancel: (sid, orderNo) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/cancel`),
   deleteChat: (sid) => request("DELETE", `/chat/${sid}`),
 

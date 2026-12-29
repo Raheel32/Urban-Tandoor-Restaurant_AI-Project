@@ -16,7 +16,7 @@ export function Bills({ part }: { part: string }) {
   const screen = useScreen("bills", {}, 12), { act, busy } = useAct(), { go } = useShared(), may = useMay();
   const [tab, setTab] = useState<"ready" | "open" | "done">("ready");
   const d = screen.data, pick = part || d?.open[0]?.bill_no;
-  const make = async (r: Row) => { const b = await act("bill.create", { order_no: r.order_no, reservation_no: r.reservation_no }, r.order_no ?? r.reservation_no); if (b) { go(`bills/${b.bill_no}`); setTab("open"); } };
+  const make = async (r: Row) => { const b = await act("bill.create", { order_no: r.order_no, reservation_no: r.reservation_no, order_nos: r.order_nos }, r.key ?? r.order_no); if (b) { go(`bills/${b.bill_no}`); setTab("open"); } };
   useEffect(() => { if (part) setTab("open"); }, []);                                             // eslint-disable-line
   return (
     <Loaded of={screen}>{(d) => (
@@ -24,10 +24,10 @@ export function Bills({ part }: { part: string }) {
         {!d.day_open && <Note tone="warn">The day has not been started: bills can be made, but payments wait. {may("day.manage") ? <button type="button" className="link-btn" onClick={() => go("day")}>Start the day</button> : "Ask a manager to start the day."}</Note>}
         <div className="split">
           <section className="stack"><Tabs label="Bills" value={tab} onChange={setTab} options={[["ready", "Ready to bill", d.ready.length], ["open", "Open bills", d.open.length], ["done", "Paid", d.done.length]]} />
-            {tab === "ready" && (d.ready.length ? d.ready.map((r: Row) => <Card key={r.order_no ?? r.reservation_no}>
-              <div className="total"><b>{r.reservation_no ? `Table ${r.tables.join(", ")}` : r.order_no}</b><b>{pkr(r.total)}</b></div>
-              <p className="muted small">{r.customer} · {r.reservation_no ? plural(r.orders, "order") : TYPE[r.type]?.[0]} · {r.status_text}</p>
-              <Button busy={busy === (r.order_no ?? r.reservation_no)} onClick={() => make(r)}>{r.reservation_no ? "Bill this table" : "Make bill"}</Button></Card>) : <p className="card muted">Nothing is waiting. New orders appear here until they are billed.</p>)}
+            {tab === "ready" && (d.ready.length ? d.ready.map((r: Row) => <Card key={r.key ?? r.order_no}>
+              <div className="total"><b>{r.tables ? `Table ${r.tables.join(", ")}` : r.order_no}</b><b>{pkr(r.total)}</b></div>
+              <p className="muted small">{r.customer} · {r.tables ? plural(r.orders, "order") : TYPE[r.type]?.[0]} · {r.status_text}</p>
+              <Button busy={busy === (r.key ?? r.order_no)} onClick={() => make(r)}>{r.tables ? "Bill this table" : "Make bill"}</Button></Card>) : <p className="card muted">Nothing is waiting. New orders appear here until they are billed.</p>)}
             {tab === "open" && (d.open.length ? d.open.map((b: Row) => <button key={b.bill_no} type="button" className={`card${b.bill_no === pick ? " picked" : ""}`} aria-pressed={b.bill_no === pick} onClick={() => go(`bills/${b.bill_no}`)}>
               <span className="total"><b>{b.customer}</b><b>{pkr(b.balance)}</b></span><span className="row between"><small className="muted">{b.bill_no}</small><Pill tone="warn">{b.status === "PARTIALLY_PAID" ? "Part paid" : "To pay"}</Pill></span></button>) : <p className="card muted">No open bills.</p>)}
             {tab === "done" && (d.done.length ? <Card><div className="list">{d.done.map((b: Row) => <button key={b.bill_no} type="button" className="list-row" onClick={() => go(`bills/${b.bill_no}`)}><span>{b.customer}<br /><small className="muted">{b.bill_no}{b.paid_with.length > 0 && ` · ${b.paid_with.join(", ")}`}</small></span><span className="right">{pkr(b.total)}<br /><Pill tone={b.status === "PAID" ? "ok" : "bad"}>{b.status === "PAID" ? "Paid" : "Void"}</Pill></span></button>)}</div></Card> : <p className="card muted">No bill has been paid today.</p>)}

@@ -18,11 +18,13 @@ export default function Checkout() {
   const saved = me?.addresses || [];
   const zones = app.areas?.enabled ? app.areas.areas : [];          // delivery areas (empty = any address, fee by phone)
   const zoneOf = (ref) => zones.find((z) => z.zone_id === ref || z.area === ref);
+  // The QR code of a table was scanned: dine-in at that table. The PIN is asked once (docs/QR_TABLES.md).
+  const atTable = app.table && app.table.branch.id === app.cart.branch?.id && types.includes("dine_in") ? app.table : null;
   const [f, setF] = useState({
-    order_type: types.includes("delivery") ? "delivery" : types[0], name: "", phone: "",
+    order_type: atTable ? "dine_in" : types.includes("delivery") ? "delivery" : types[0], name: "", phone: "",
     address_id: saved[0]?.id || "new", address: "", landmark: "", delivery_instructions: "",
     area: zoneOf(saved[0]?.area)?.zone_id || "",
-    when: "asap", time: "", table_no: "", payment: payments[0] || "cash", note: "",
+    when: "asap", time: "", table_no: atTable?.table_no || "", table_pin: "", payment: payments[0] || "cash", note: "",
   });
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e });
   useEffect(() => {                                     // addresses arrive after login
@@ -56,6 +58,8 @@ export default function Checkout() {
   }
 
   const delivery = f.order_type === "delivery";
+  const dineIn = f.order_type === "dine_in";
+  const needsPin = !(atTable?.verified && Number(f.table_no) === atTable.table_no);
   const zone = delivery ? zoneOf(f.area) : null;
   const otherBranch = zone && app.cart.branch && zone.branch_id !== app.cart.branch.id;
   const subtotal = app.cart.subtotal_pkr;
@@ -66,7 +70,8 @@ export default function Checkout() {
   };
   const details = () => {
     const d = { order_type: f.order_type, payment: f.payment, note: f.note || null };
-    if (!me) { d.name = f.name; d.phone = f.phone; }
+    if (!me && dineIn) d.name = f.name.trim() || `Table ${f.table_no} guest`;
+    else if (!me) { d.name = f.name; d.phone = f.phone; }
     if (delivery) {
       if (f.address_id !== "new") d.address_id = f.address_id;
       else d.address = f.address;
@@ -75,7 +80,10 @@ export default function Checkout() {
       if (f.area) d.area = f.area;
     }
     if (f.order_type === "pickup") d.pickup_time = f.when === "asap" ? "asap" : f.time;
-    if (f.order_type === "dine_in") d.table_no = f.table_no ? Number(f.table_no) : null;
+    if (dineIn) {
+      d.table_no = f.table_no ? Number(f.table_no) : null;
+      if (needsPin) d.table_pin = f.table_pin;
+    }
     return d;
   };
 
@@ -151,7 +159,7 @@ export default function Checkout() {
             {points?.used > 0 && <div className="line-sum" style={{ color: "var(--red)" }}><span>🎁 Points</span><span>−{rs(points.used)}</span></div>}
             <div className="divider" />
             <div className="line-sum" style={{ fontWeight: 600, fontSize: 16 }}><span>Total</span><span>{rs(r.total_pkr)}</span></div>
-            <div className="muted">{r.name} · {r.phone}{r.payment ? ` · ${r.payment}` : ""}</div>
+            <div className="muted">{r.table_no ? `Table ${r.table_no} · ` : ""}{r.name}{r.phone ? ` · ${r.phone}` : ""}{r.payment ? ` · ${r.payment}` : ""}</div>
             {r.delivery_address && <div className="muted">📍 {r.delivery_address}{r.landmark && r.landmark !== "none" ? ` (near ${r.landmark.replace(/^near\s+/i, "")})` : ""}</div>}
             {r.rider_instructions && r.rider_instructions !== "none" && <div className="muted">🛵 {r.rider_instructions}</div>}
             {r.pickup_time && <div className="muted">⏰ Ready by {r.pickup_time}</div>}
@@ -166,14 +174,14 @@ export default function Checkout() {
             </label>
           )}
           {points?.will_earn > 0 && <p className="muted" style={{ margin: 0 }}>🎁 Is order se {points.will_earn} points milenge.</p>}
-          {!me && app.settings?.loyalty?.enabled && (
+          {!me && r.phone && app.settings?.loyalty?.enabled && (
             <p className="muted" style={{ margin: 0 }}>🎁 Account wale customers ko har order pe points milte hain. Neeche PIN bana lein.</p>
           )}
           {(r.charges_note || []).map((n) => <p className="muted" key={n} style={{ margin: 0 }}>{n}</p>)}
           {r.phone_check && <div className="note">📞 Order ke baad restaurant is number pe call karke confirm karega, phir khana banega.</div>}
           {r.transfer && <div className="note">💳 Online transfer: order ke baad account details milengi. Transfer check hone ke baad hi khana niklega.</div>}
 
-          {!me && (
+          {!me && r.phone && (
             <section className="box stack">
               <label className="check">
                 <input type="checkbox" checked={pin.want} onChange={(e) => setPin({ ...pin, want: e.target.checked })} />
@@ -193,7 +201,7 @@ export default function Checkout() {
               )}
             </section>
           )}
-          {!(me && me.marketing?.ok) && (
+          {r.phone && !(me && me.marketing?.ok) && (
             <label className="check">
               <input type="checkbox" checked={offers} onChange={(e) => setOffers(e.target.checked)} />
               Mujhe offers aur naye deals bhejein (SMS / WhatsApp). Kabhi bhi band kar sakte hain.
@@ -224,13 +232,13 @@ export default function Checkout() {
 
         {!me && (
           <div className="stack">
-            <label className="field">Naam
-              <input className="input" required minLength={2} maxLength={60} autoComplete="name" value={f.name} onChange={set("name")} />
+            <label className="field">{dineIn ? "Naam (optional)" : "Naam"}
+              <input className="input" required={!dineIn} minLength={2} maxLength={60} autoComplete="name" value={f.name} onChange={set("name")} />
             </label>
-            <label className="field">Mobile number
+            {!dineIn && <label className="field">Mobile number
               <input className="input" required type="tel" inputMode="tel" autoComplete="tel" placeholder="0300 1234567"
                      value={f.phone} onChange={set("phone")} />
-            </label>
+            </label>}
             <p className="muted" style={{ margin: 0 }}>Pehle bhi order kiya hai? <a href="#/login">Login karein</a></p>
           </div>
         )}
@@ -318,20 +326,31 @@ export default function Checkout() {
           </section>
         )}
 
-        {f.order_type === "dine_in" && (
-          <label className="field">Table number
-            <input className="input" type="number" min={1} max={500} required value={f.table_no} onChange={set("table_no")} />
-          </label>
+        {dineIn && (
+          <section className="stack" style={{ gap: 8 }}>
+            {atTable ? <div className="note"><strong>{atTable.label}</strong> · {atTable.branch.name}. Khana isi table par aaye ga.</div> : (
+              <label className="field">Table number
+                <input className="input" type="number" min={1} max={500} required value={f.table_no} onChange={set("table_no")} />
+              </label>
+            )}
+            {needsPin && (
+              <label className="field">Table PIN
+                <input className="input pin" inputMode="numeric" autoComplete="off" required minLength={4} maxLength={4} pattern="[0-9]{4}"
+                       value={f.table_pin} onChange={(e) => setF({ ...f, table_pin: e.target.value.replace(/\D/g, "") })} />
+                <span className="hint">4 digit ka PIN waiter se poochein. Sirf ek baar likhna hai.</span>
+              </label>
+            )}
+          </section>
         )}
 
-        <section>
+        {!dineIn && <section>
           <h2 className="label">Payment</h2>
           <div className="chips" role="group" aria-label="Payment">
             {payments.map((p) => (
               <button type="button" key={p} className="chip" aria-pressed={f.payment === p} onClick={() => set("payment")(p)}>{PAY_LABEL[p]}</button>
             ))}
           </div>
-        </section>
+        </section>}
 
         <label className="field">Kitchen ke liye note <span className="hint">(optional)</span>
           <input className="input" maxLength={200} placeholder="kam mirch" value={f.note} onChange={set("note")} />

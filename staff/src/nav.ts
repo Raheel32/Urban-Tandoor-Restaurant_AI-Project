@@ -14,7 +14,7 @@ export const NAV: Group[] = [
     { path: "riders", label: "Riders", may: ["bills.manage", "riders.manage"] },
     { path: "today", label: "Today log", may: ["orders.view"] }] },
   { label: "Front of house", icon: "chair", items: [
-    { path: "floor", label: "Floor", may: ["floor.manage"] },
+    { path: "floor", label: "Floor", may: ["floor.manage"], badge: "floor" },
     { path: "reservations", label: "Reservations", may: ["reservations.manage"] }] },
   { label: "Money", icon: "cash", items: [
     { path: "bills", label: "Bills", may: ["bills.manage"] },

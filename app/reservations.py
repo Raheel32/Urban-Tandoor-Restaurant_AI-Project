@@ -30,6 +30,7 @@ from pymongo.errors import BulkWriteError, DuplicateKeyError
 
 from chatbot.clock import PKT, now_pkt
 from . import activity
+from . import table_access
 from . import config
 from .common import branch_names, find_branch, iso
 from .numbering import insert_numbered
@@ -274,7 +275,8 @@ def _in_use_by_orders(db, branch_id: str) -> set:
     from .orders import OPEN_STATUSES
     query = {"branch_id": branch_id, "order_type": "dine_in", "status": {"$in": list(OPEN_STATUSES)},
              "reservation_no": {"$exists": False}}
-    return {table_id(branch_id, o["table_no"]) for o in db["orders"].find(query, {"table_no": 1}) if o.get("table_no")}
+    nos = {o["table_no"] for o in db["orders"].find(query, {"table_no": 1}) if o.get("table_no")}
+    return {table_id(branch_id, no) for no in nos | table_access.unpaid_tables(db, branch_id)}
 
 
 def _choose(tables: list, busy: set, party: int) -> list | None:
@@ -635,6 +637,11 @@ def change_status(db, reservation_no: str, new_status: str, *, by: str = "staff"
         db[SLOTS].update_many({"hold": hold}, {"$set": {"reservation_no": reservation_no}})
     if new_status == COMPLETED:
         _release_slots(db, reservation_no, from_dt=now)    # guests left: the rest of their time is free again
+        for no in res["table_nos"]:                        # and their table PIN stops working
+            try:
+                table_access.new_pin(db, res["branch_id"], no, by=entry["by"], why=f"{reservation_no} cleared", now_fn=now_fn)
+            except table_access.TableError:                # the table was taken out of use meanwhile
+                pass
     if new_status in (CANCELLED, NO_SHOW):
         _release_slots(db, reservation_no)
     activity.log(db, "reservation.status", by=entry["by"], branch_id=res["branch_id"], ref=reservation_no, now=now,
@@ -721,20 +728,22 @@ def floor(db, branch_id: str, now_fn=now_pkt) -> list:
         if o.get("table_no"):
             orders_by_table.setdefault(table_id(branch_id, o["table_no"]), []).append(o["order_no"])
     soon = now + timedelta(minutes=config.RES_RESERVED_SOON_MINUTES)
+    unpaid = {table_id(branch_id, no) for no in table_access.unpaid_tables(db, branch_id)}      # eaten, not paid yet
     out = []
     for t in list_tables(db, branch_id):
         tid = t["table_id"]
         nxt = upcoming.get(tid)
         if not t.get("active", True):
             state = "inactive"
-        elif tid in seated or tid in orders_by_table:
+        elif tid in seated or tid in orders_by_table or tid in unpaid:
             state = "occupied"
         elif nxt and _parse_iso(nxt["start"]) <= soon:
             state = "reserved"
         else:
             state = "free"
         out.append({**t, "state": state, "seated": public(seated[tid]) if tid in seated else None,
-                    "next_booking": public(nxt) if nxt else None, "open_orders": orders_by_table.get(tid, [])})
+                    "next_booking": public(nxt) if nxt else None, "open_orders": orders_by_table.get(tid, []),
+                    "unpaid": tid in unpaid})
     return out
 
 
