@@ -1,11 +1,14 @@
 """The nine additions to the staff dashboard: prices and switches (app/menu_admin.py), branches, order search, sales compared,
 counting notes, customer profile, recent AI questions."""
+from datetime import timedelta
+
 import pytest
 
 from app import activity, assistant as ast, bills as bil, days as dys, menu_admin as mad, orders as svc, reports as rpt, staff as stf
 from app.ingest import ingest
 from chatbot.cards import menu_sections
 from chatbot.catalog import Catalog
+from chatbot.clock import now_pkt
 from tests.test_dash import GULSHAN, PECHS, As, admin, place  # noqa: F401  (admin is a fixture)
 
 BIRYANI, KARAHI, DRAFT = "MENU001", "MENU003", "MENU033"         # KARAHI has two sizes; DRAFT has no recipe
@@ -200,3 +203,51 @@ def test_recent_questions_are_private_and_can_be_judged(client, db, admin):
     assert boss.get("questions").json()["rows"] == [] and boss.do("ask.vote", id=qid, helpful=True).status_code == 404
     assert admin.do("ask.vote", id=qid, helpful=False).status_code == 200
     assert activity.search(db, action="assistant.not_helpful")
+
+
+# ---------------------------------------------------------------- the new Home and the order board
+def finish(db, no, when=None):
+    for status in (svc.CONFIRMED, svc.READY, svc.COMPLETED):
+        svc.change_status(db, no, status, by="test")
+    if when:                                                          # as if it was sold on another day
+        history = [{**h, "at": when.isoformat()} for h in db["orders"].find_one({"_id": no})["status_history"]]
+        db["orders"].update_one({"_id": no}, {"$set": {"business_date": when.date().isoformat(), "status_history": history}})
+
+
+def test_the_board_shows_each_role_its_columns(client, db, admin):
+    place(db)
+    admin.do("day.start", opening_float=5000)
+    both = admin.get("board").json()
+    assert len(both["new"]) == 1 and both["cooking"] == [] and both["ready"] == [] and both["out"] == []
+    cook, waiter, cashier = As(client, db, "kitchen"), As(client, db, "waiter"), As(client, db, "cashier")
+    assert "new" not in cook.get("board").json() and "out" not in cook.get("board").json()
+    assert "cooking" not in waiter.get("board").json() and len(waiter.get("board").json()["new"]) == 1
+    assert {"ready", "out"} <= set(cashier.get("board").json()) and "new" not in cashier.get("board").json()
+    assert As(client, db, "host").get("board").status_code == 403
+
+
+def test_home_shows_money_only_to_money_roles(client, db, admin):
+    admin.do("day.start", opening_float=5000)
+    finish(db, place(db))
+    home = admin.get("home").json()
+    assert home["completed"] == 1 and home["types"][0]["type"] == "pickup" and home["types"][0]["sales"] == home["sales"] > 0
+    assert home["best"] == [{"dish": "Chicken Biryani", "sold": 1}]
+    kitchen = As(client, db, "kitchen").get("home").json()
+    assert kitchen["completed"] == 1 and kitchen["best"] and "sales" not in kitchen and "types" not in kitchen
+    assert admin.get("today").json()["sales"] == home["sales"]
+    assert client.get(f"/dash/{PECHS}/screen/today", headers=As(client, db, "host").h).json()["sales"] is None
+
+
+def test_the_sales_chart_puts_last_week_next_to_this_week(client, db, admin):
+    admin.do("day.start", opening_float=5000)
+    now = now_pkt()
+    earlier, later = now - timedelta(days=7, minutes=1), now - timedelta(days=7) + timedelta(minutes=1)
+    finish(db, place(db))
+    finish(db, place(db, phone="03111234567"), earlier)
+    finish(db, place(db, phone="03121234567"), later)
+    t = admin.get("trends").json()
+    price = admin.get("home").json()["sales"]
+    assert len(t["days"]) == 7 and t["days"][-1]["date"] == now.date().isoformat() and t["days"][-1]["sales"] == price
+    if earlier.date() == later.date() == (now - timedelta(days=7)).date():                # not in the minute around midnight
+        assert t["days"][-1]["before"] == 2 * price and t["last_week"]["sales"] == price and t["last_week"]["completed"] == 1
+    assert As(client, db, "cashier").get("trends").status_code == 403

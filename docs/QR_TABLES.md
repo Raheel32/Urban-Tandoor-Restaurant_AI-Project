@@ -5,7 +5,7 @@ proves that they really sit there, so nobody can send an order to "Table 5" from
 
 ## Set it up (once)
 
-1. Staff dashboard → **Front of house → Floor → QR codes**.
+1. Staff dashboard → **Front of house → Floor → QR cards**.
 2. Click **Print cards**. There are six cards on an A4 page. Cut them out and put each card on its table.
 3. Do the same for the other branch (choose it at the top first).
 
@@ -16,9 +16,9 @@ another address, change that and print the cards again.
 
 | Step | Who | What |
 |---|---|---|
-| 1 | Waiter | Seats the guests (**Seat walk-in** shows the PIN) or reads the PIN on the table's card on the Floor screen, and tells it to them |
+| 1 | Waiter | Seats the guests (**Seat a guest** shows the PIN) or reads the PIN on the table's card on the Floor screen, and tells it to them |
 | 2 | Guest | Scans the code, chooses dishes, types the PIN once and sends the order |
-| 3 | Staff | Accept the order as always (**New orders**) |
+| 3 | Staff | Accept the order as always (**Orders → Order board**) |
 | 4 | Guest | Can order more, call the waiter, or ask for the bill. Every phone at the table sees the same list and total |
 | 5 | Staff | **Bills → Bill this table**: all orders of the table on one bill |
 | 6 | System | The bill is paid: the table gets a **new PIN**. The old phones can't order any more |

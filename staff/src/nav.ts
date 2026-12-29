@@ -2,15 +2,14 @@
 // (the same list as SCREENS in app/dashboard/screens.py, where it is really checked).
 import type { IconName } from "./icons";
 
-export interface Item { path: string; label: string; may: string[]; badge?: string; tabs?: string[] }
+// Each group is one line in the menu; its screens are the tabs at the top of the page.
+export interface Item { path: string; label: string; may: string[]; badge?: string; hidden?: boolean }
 export interface Group { label: string; icon: IconName; items: Item[] }
 
 export const NAV: Group[] = [
   { label: "Orders", icon: "orders", items: [
-    { path: "new-orders", label: "New orders", may: ["orders.accept"], badge: "new-orders" },
-    { path: "kitchen", label: "Kitchen", may: ["kitchen.update"] },
-    { path: "kitchen-display", label: "Kitchen display", may: ["kitchen.update"] },
-    { path: "handover", label: "Pickup & delivery", may: ["orders.handover"] },
+    { path: "board", label: "Order board", may: ["orders.accept", "kitchen.update", "orders.handover"], badge: "new-orders" },
+    { path: "kitchen-display", label: "Kitchen screen", may: ["kitchen.update"], hidden: true },            // a button on the board opens it
     { path: "riders", label: "Riders", may: ["bills.manage", "riders.manage"] },
     { path: "today", label: "Today log", may: ["orders.view"] }] },
   { label: "Front of house", icon: "chair", items: [
@@ -32,11 +31,14 @@ export const NAV: Group[] = [
     { path: "purchasing", label: "Purchasing", may: ["purchasing.manage", "inventory.receive"] },
     { path: "stock-count", label: "Stock count", may: ["inventory.count"] }] },
   { label: "Reports", icon: "report", items: [
-    { path: "reports", label: "Sales & pairings", may: ["reports.view"], tabs: ["pairings"] },
+    { path: "reports", label: "All reports", may: ["reports.view"] },
+    { path: "pairings", label: "Pairings", may: ["reports.view"] },
     { path: "ask", label: "Ask AI", may: ["assistant.use"] }] },
   { label: "Store settings", icon: "shop", items: [
-    { path: "menu", label: "Menu & deals", may: ["store.manage"], tabs: ["deals"] },
-    { path: "hours", label: "Hours & areas", may: ["store.manage"], tabs: ["areas"] },
+    { path: "menu", label: "Menu", may: ["store.manage"] },
+    { path: "deals", label: "Deals", may: ["store.manage"] },
+    { path: "hours", label: "Opening hours", may: ["store.manage"] },
+    { path: "areas", label: "Delivery areas", may: ["store.manage"] },
     { path: "printing", label: "Printing", may: ["printing.manage"] }] },
   { label: "Admin", icon: "shield", items: [
     { path: "staff", label: "Staff & PINs", may: ["staff.manage"] },
@@ -44,5 +46,6 @@ export const NAV: Group[] = [
     { path: "activity", label: "Activity", may: ["activity.view"] }] },
 ];
 
-export const findItem = (path: string) => NAV.flatMap((g) => g.items).find((i) => i.path === path || i.tabs?.includes(path));
-export const isOn = (item: Item, path: string) => item.path === path || !!item.tabs?.includes(path);
+/** Addresses from before the order board. Old bookmarks and tablets keep working. */
+export const MOVED: Record<string, string> = { "new-orders": "board", kitchen: "board", handover: "board" };
+export const findItem = (path: string) => NAV.flatMap((g) => g.items).find((i) => i.path === path);

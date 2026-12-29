@@ -21,5 +21,10 @@ export function howLong(minutes?: number | null): string {
 }
 export const nice = (s: string) => { const t = s.replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
 export const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const weekday = (iso: string, long = false) => { const d = DAYS[new Date(`${iso.slice(0, 10)}T00:00:00Z`).getUTCDay()]; return long ? d : d.slice(0, 3); };
+/** "Tuesday 29 Dec 2026" */
+export const longDay = (iso = today()) => `${weekday(iso, true)} ${day(iso)}`;
+export const greeting = () => { const h = new Date(Date.now() + 5 * 3600e3).getUTCHours(); return h < 5 || h >= 17 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"; };
 /** Today in the restaurant's time zone (Pakistan), whatever the computer's clock is set to. */
 export const today = (add = 0) => new Date(Date.now() + 5 * 3600e3 + add * 86400e3).toISOString().slice(0, 10);

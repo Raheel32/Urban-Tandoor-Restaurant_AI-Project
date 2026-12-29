@@ -1,10 +1,10 @@
 // Money: bills (discount, points, payments, void) and the day (start, cash in and out, blind count, close).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Row } from "../api";
 import { download } from "../device";
 import { clock, day, num, pkr, plural, when } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
-import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Select, Stat, Table, Tabs, Text, useForm } from "../ui";
+import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Select, Stat, Table, Tabs, Text, useForm, useNarrow } from "../ui";
 import { TYPE } from "./orders";
 
 const DISCOUNTS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"];
@@ -14,25 +14,31 @@ const VOIDS = ["Wrong order billed", "Customer left without paying", "Duplicate 
 
 export function Bills({ part }: { part: string }) {
   const screen = useScreen("bills", {}, 12), { act, busy } = useAct(), { go } = useShared(), may = useMay();
-  const [tab, setTab] = useState<"ready" | "open" | "done">("ready");
-  const d = screen.data, pick = part || d?.open[0]?.bill_no;
-  const make = async (r: Row) => { const b = await act("bill.create", { order_no: r.order_no, reservation_no: r.reservation_no, order_nos: r.order_nos }, r.key ?? r.order_no); if (b) { go(`bills/${b.bill_no}`); setTab("open"); } };
-  useEffect(() => { if (part) setTab("open"); }, []);                                             // eslint-disable-line
+  const [all, setAll] = useState(false), [allReady, setAllReady] = useState(false), side = useRef<HTMLDivElement>(null), narrow = useNarrow();
+  const pick = part || screen.data?.open[0]?.bill_no, waiting = screen.data ? screen.data.ready.length + screen.data.open.length : 0;
+  const make = async (r: Row) => { const b = await act("bill.create", { order_no: r.order_no, reservation_no: r.reservation_no, order_nos: r.order_nos }, r.key ?? r.order_no); if (b) go(`bills/${b.bill_no}`); };
+  useEffect(() => { if (part && narrow && screen.data) side.current?.scrollIntoView({ block: "start" }); }, [part, narrow, !screen.data]);      // eslint-disable-line
   return (
     <Loaded of={screen}>{(d) => (
-      <Page title="Bills" sub="Make a bill, take the payment, work out the change">
+      <Page>
         {!d.day_open && <Note tone="warn">The day has not been started: bills can be made, but payments wait. {may("day.manage") ? <button type="button" className="link-btn" onClick={() => go("day")}>Start the day</button> : "Ask a manager to start the day."}</Note>}
-        <div className="split">
-          <section className="stack"><Tabs label="Bills" value={tab} onChange={setTab} options={[["ready", "Ready to bill", d.ready.length], ["open", "Open bills", d.open.length], ["done", "Paid", d.done.length]]} />
-            {tab === "ready" && (d.ready.length ? d.ready.map((r: Row) => <Card key={r.key ?? r.order_no}>
-              <div className="total"><b>{r.tables ? `Table ${r.tables.join(", ")}` : r.order_no}</b><b>{pkr(r.total)}</b></div>
-              <p className="muted small">{r.customer} · {r.tables ? plural(r.orders, "order") : TYPE[r.type]?.[0]} · {r.status_text}</p>
-              <Button busy={busy === (r.key ?? r.order_no)} onClick={() => make(r)}>{r.tables ? "Bill this table" : "Make bill"}</Button></Card>) : <p className="card muted">Nothing is waiting. New orders appear here until they are billed.</p>)}
-            {tab === "open" && (d.open.length ? d.open.map((b: Row) => <button key={b.bill_no} type="button" className={`card${b.bill_no === pick ? " picked" : ""}`} aria-pressed={b.bill_no === pick} onClick={() => go(`bills/${b.bill_no}`)}>
-              <span className="total"><b>{b.customer}</b><b>{pkr(b.balance)}</b></span><span className="row between"><small className="muted">{b.bill_no}</small><Pill tone="warn">{b.status === "PARTIALLY_PAID" ? "Part paid" : "To pay"}</Pill></span></button>) : <p className="card muted">No open bills.</p>)}
-            {tab === "done" && (d.done.length ? <Card><div className="list">{d.done.map((b: Row) => <button key={b.bill_no} type="button" className="list-row" onClick={() => go(`bills/${b.bill_no}`)}><span>{b.customer}<br /><small className="muted">{b.bill_no}{b.paid_with.length > 0 && ` · ${b.paid_with.join(", ")}`}</small></span><span className="right">{pkr(b.total)}<br /><Pill tone={b.status === "PAID" ? "ok" : "bad"}>{b.status === "PAID" ? "Paid" : "Void"}</Pill></span></button>)}</div></Card> : <p className="card muted">No bill has been paid today.</p>)}
+        <div className="bills">
+          <section className="stack">
+            <Card><div className="row between"><h2>Not paid yet</h2><span className="muted">{waiting ? `${plural(waiting, "bill")}, ${pkr([...d.open.map((b: Row) => b.balance), ...d.ready.map((r: Row) => r.total)].reduce((s: number, n: number) => s + n, 0))}` : ""}</span></div>
+              {waiting === 0 && <p className="muted">Everything is paid. New orders appear here until they are billed.</p>}
+              <div className="list">
+                {d.open.map((b: Row) => <div key={b.bill_no} className={`list-row${b.bill_no === pick ? " picked" : ""}`}><span className="grow"><b>{b.customer}</b><small className="muted">{b.bill_no}{b.status === "PARTIALLY_PAID" && ", part paid"}</small></span><b className="amount">{pkr(b.balance)}</b>
+                  <Button aria-pressed={b.bill_no === pick} onClick={() => go(`bills/${b.bill_no}`)}>{b.bill_no === pick ? "Open" : "Pay"}</Button></div>)}
+                {d.ready.slice(0, allReady ? undefined : 8).map((r: Row) => <div key={r.key ?? r.order_no} className="list-row"><span className="grow"><b>{r.tables ? `Table ${r.tables.join(", ")}` : `${TYPE[r.type]?.[0]}, ${r.customer}`}</b><small className="muted">{r.tables ? `${r.customer}, ${plural(r.orders, "order")}` : `${r.order_no}, ${r.status_text.toLowerCase()}`}</small></span><b className="amount">{pkr(r.total)}</b>
+                  <Button busy={busy === (r.key ?? r.order_no)} onClick={() => make(r)}>Make bill</Button></div>)}
+              </div>
+              {d.ready.length > 8 && <button type="button" className="link-btn" onClick={() => setAllReady(!allReady)}>{allReady ? "Show fewer" : `Show all ${d.ready.length} without a bill`}</button>}</Card>
+            <Card><div className="row between"><h2>Paid today</h2><span className="muted">{d.done.length ? plural(d.done.length, "bill") : ""}</span></div>
+              {!d.done.length && <p className="muted">No bill has been paid today.</p>}
+              <div className="list">{d.done.slice(0, all ? undefined : 6).map((b: Row) => <button key={b.bill_no} type="button" className={`list-row${b.bill_no === pick ? " picked" : ""}`} onClick={() => go(`bills/${b.bill_no}`)}><span className="grow"><b>{b.customer}</b><small className="muted">{b.bill_no}{b.paid_with.length > 0 && `, ${b.paid_with.join(" + ").toLowerCase()}`}</small></span>{b.status !== "PAID" && <Pill tone="bad">Void</Pill>}<span className="amount">{pkr(b.total)}</span></button>)}</div>
+              {d.done.length > 6 && <button type="button" className="link-btn" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${d.done.length}`}</button>}</Card>
           </section>
-          {pick ? <Bill key={pick} no={pick} /> : <Card className="empty"><h2>No bill is open</h2><p className="muted">Choose an order under Ready to bill to make its bill.</p></Card>}
+          <div ref={side} className="bill-side">{pick ? <Bill key={pick} no={pick} /> : <Card className="empty"><h2>No bill is open</h2><p className="muted">Press Make bill next to an order.</p></Card>}</div>
         </div>
       </Page>)}</Loaded>
   );
@@ -74,19 +80,20 @@ function Pay({ b }: { b: Row }) {
   const [f, set] = useForm({ method: b.method as string, amount: String(b.balance), tip: "0", other: "", received: String(b.balance), reference: "" });
   const amount = Number(f.amount) || 0, tip = f.tip === "other" ? Number(f.other) || 0 : Math.round(amount * Number(f.tip)) / 100, all = Math.round((amount + tip) * 100) / 100;
   useEffect(() => { set("received")(String(all)); }, [all]);                                       // eslint-disable-line
-  const change = (Number(f.received) || 0) - all, cash = f.method === "cash";
+  const change = (Number(f.received) || 0) - all, cash = f.method === "cash", extra = tip > 0 || amount !== b.balance;
   return (
-    <div className="card soft">
-      <b>Payment method</b>
-      <div className="buttons">{([["cash", "Cash", "cash"], ["card", "Card", "card"], ["online", "Online", "qr"]] as const).map(([v, t, i]) => <Button key={v} icon={i} kind={f.method === v ? "main" : "plain"} aria-pressed={f.method === v} onClick={() => set("method")(v)}>{t}</Button>)}</div>
-      <div className="row two"><Num label="Amount towards the bill (PKR)" max={b.balance} value={f.amount} onChange={set("amount")} />
-        <Select label="Tip" value={f.tip} onChange={set("tip")} options={[["0", "No tip"], ...me.tips.map((t) => [String(t), `${t}%`] as [string, string]), ["other", "Other amount"]]} /></div>
-      {f.tip === "other" && <Num label="Tip (PKR)" value={f.other} onChange={set("other")} />}
-      {cash && all > 0 && <div className="buttons quick" role="group" aria-label="Cash the guest gave">{[all, ...roundUps(all)].map((n) => <Button key={n} aria-pressed={Number(f.received) === n} onClick={() => set("received")(String(n))}>{n === all ? "Exact" : num(n)}</Button>)}</div>}
-      {cash ? <div className="row two end"><Num label="Cash received (PKR)" value={f.received} onChange={set("received")} />
-        <div className={`total card${change < 0 ? " edge-bad" : ""}`} style={{ flexDirection: "row", padding: "10px 14px" }}><span>{change < 0 ? "Missing" : "Change due"}</span><strong>{pkr(Math.abs(change))}</strong></div></div>
+    <div className="pay">
+      <h3 id="how">How is the guest paying?</h3>
+      <div className="choices" role="group" aria-labelledby="how">{([["cash", "Cash", "cash"], ["card", "Card", "card"], ["online", "Online", "qr"]] as const).map(([v, t, i]) => <Button key={v} icon={i} aria-pressed={f.method === v} onClick={() => set("method")(v)}>{t}</Button>)}</div>
+      <details open={extra || undefined}><summary>Add a tip, or pay only a part</summary><div className="stack">
+        <div className="row two"><Num label="Amount (PKR)" max={b.balance} value={f.amount} onChange={set("amount")} />
+          <Select label="Tip" value={f.tip} onChange={set("tip")} options={[["0", "No tip"], ...me.tips.map((t) => [String(t), `${t}%`] as [string, string]), ["other", "Other amount"]]} /></div>
+        {f.tip === "other" && <Num label="Tip (PKR)" value={f.other} onChange={set("other")} />}</div></details>
+      {cash ? <><Num label="Cash from the guest (PKR)" value={f.received} onChange={set("received")} />
+        {all > 0 && <div className="buttons quick" role="group" aria-label="Cash the guest gave">{[all, ...roundUps(all)].map((n) => <Button key={n} aria-pressed={Number(f.received) === n} onClick={() => set("received")(String(n))}>{n === all ? "Exact" : num(n)}</Button>)}</div>}
+        <div className={`total change ${change < 0 ? "bad" : "ok"}`} role="status"><b>{change < 0 ? "Missing" : "Give back"}</b><b>{pkr(Math.abs(change))}</b></div></>
         : <Text label="Card slip or transfer number (optional)" value={f.reference} onChange={set("reference")} />}
-      <Button kind="main" icon="circle" wide busy={busy === "bill.pay"} disabled={!amount || (cash && change < 0)} onClick={() => act("bill.pay", { bill_no: b.bill_no, method: f.method, amount, tip, received: Number(f.received), reference: f.reference })}>Take {pkr(all)}</Button>
+      <Button kind="main" className="big" wide busy={busy === "bill.pay"} disabled={!amount || (cash && change < 0)} onClick={() => act("bill.pay", { bill_no: b.bill_no, method: f.method, amount, tip, received: Number(f.received), reference: f.reference })}>Take {pkr(all)}</Button>
     </div>
   );
 }
@@ -137,7 +144,7 @@ export function DayClose() {
   const step = (n: number, text: string, on: boolean) => <button key={n} type="button" aria-pressed={on} disabled>{n} {text}</button>;
   return (
     <Loaded of={screen}>{(d) => (
-      <Page title="Day close" sub={d.day ? `${d.day.day_no} · opened ${when(d.day.opened_at)} by ${d.day.opened_by} · opening cash ${pkr(d.day.opening_float)}` : "The day has not been started"} actions={d.day && <Button icon="cash" onClick={() => setMove(true)}>Cash in or out</Button>}>
+      <Page sub={d.day ? `${d.day.day_no} · opened ${when(d.day.opened_at)} by ${d.day.opened_by} · opening cash ${pkr(d.day.opening_float)}` : "The day has not been started"} actions={d.day && <Button icon="cash" onClick={() => setMove(true)}>Cash in or out</Button>}>
         {!d.day && <Card className="narrow"><h2>Start the day</h2><p className="muted">Count the cash in the drawer. Accepting orders and taking payments need an open day.</p>
           <Num label="Opening cash in the drawer (PKR)" value={cash ?? d.default_float} onChange={setCash} /><Button kind="main" icon="play" busy={!!busy} onClick={() => act("day.start", { opening_float: Number(cash ?? d.default_float) })}>Start day</Button></Card>}
         {d.day && <>

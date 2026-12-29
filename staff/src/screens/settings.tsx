@@ -6,13 +6,12 @@ import { clock, day, pkr, plural, today, when } from "../format";
 import { useAct, useScreen, useShared } from "../state";
 import { Button, Card, Check, Dialog, Loaded, Many, More, Note, Num, Page, Pill, Search, Select, Table, Tabs, Text, Toggle, useForm } from "../ui";
 
-const Two = <T extends string>({ here, options }: { here: T; options: [T, string][] }) => { const { go } = useShared(); return <Tabs label="Part" value={here} onChange={go} options={options} />; };
 
 // ---------------------------------------------------------------- Menu
 export function Menu() {
   const screen = useScreen("menu"), { act, busy } = useAct(), [show, setShow] = useState<"sale" | "soon">("sale"), [search, setSearch] = useState(""), [category, setCategory] = useState(""), [id, setId] = useState<string | null>(null), { branch } = useShared();
   return (
-    <Page title="Menu" sub={`Prices and dishes on sale at ${branch.name}`} actions={<Two here="menu" options={[["menu", "Menu"], ["deals", "Deals"]]} />}>
+    <Page sub={`Prices and dishes on sale at ${branch.name}`}>
       <Loaded of={screen}>{(d) => {
         const w = search.trim().toLowerCase(), all = d.dishes.filter((r: Row) => r.draft === (show === "soon")), one = d.dishes.find((r: Row) => r.id === id);
         const rows = all.filter((r: Row) => (!category || r.category === category) && (!w || `${r.name} ${r.category}`.toLowerCase().includes(w))), n = (draft: boolean) => d.dishes.filter((r: Row) => r.draft === draft).length;
@@ -58,7 +57,7 @@ function Size({ dish, s, locked }: { dish: string; s: Row; locked: boolean }) {
 export function Deals({ part }: { part: string }) {
   const screen = useScreen("deals"), { act, busy } = useAct(), [show, setShow] = useState("All"), [edit, setEdit] = useState<Row | null>(null), [gone, setGone] = useState<Row | null>(null), { go } = useShared();
   return (
-    <Page title="Deals" sub="Only approved deals can be ordered, and only when every dish in them can be" actions={<><Two here="deals" options={[["menu", "Menu"], ["deals", "Deals"]]} /><Button kind="main" icon="add" onClick={() => setEdit({})}>New deal</Button></>}>
+    <Page sub="Only approved deals can be ordered, and only when every dish in them can be" actions={<><Button kind="main" icon="add" onClick={() => setEdit({})}>New deal</Button></>}>
       <Loaded of={screen}>{(d) => (<>
         {d.rows.filter((r: Row) => r.normal && r.price > r.normal).map((r: Row) => <Note key={r.id} tone="warn">{r.name} costs {pkr(r.price - r.normal)} more than its dishes bought one by one. <button type="button" className="link-btn" onClick={() => setEdit(r)}>Review</button></Note>)}
         <Tabs label="Show" value={show} onChange={setShow} options={[["All", "All", d.rows.length], ...d.statuses.map((s: string) => [s, s, d.rows.filter((r: Row) => r.status === s).length] as [string, string, number])]} />
@@ -100,11 +99,10 @@ function DealForm({ r, d, onClose }: { r: Row; d: Row; onClose: () => void }) {
 }
 
 // ---------------------------------------------------------------- Opening hours
-const PARTS: ["hours" | "areas", string][] = [["hours", "Opening hours"], ["areas", "Delivery areas"]];
 export function Hours() {
   const screen = useScreen("hours", {}, 30), { act, busy } = useAct(), [f, set] = useForm({ minutes: "30", reason: "" }), [date, setDate] = useState(today(1)), [why, setWhy] = useState("");
   return (
-    <Page title="Opening hours" sub="When customers can order in the chat and the app" actions={<Two here="hours" options={PARTS} />}>
+    <Page sub="When customers can order in the chat and the app">
       <Loaded of={screen}>{(d) => (<>
         <Card><div className="row between"><h2>{d.text}</h2><Pill tone={d.accepting ? "ok" : "bad"} icon={d.accepting ? "circle" : "pause"}>{d.accepting ? "Taking customer orders" : "Not taking orders"}</Pill></div><p className="muted small">{d.hours_text} Customers can order until {d.last_call} minutes before closing. Staff can always enter orders.</p></Card>
         <Card><h2>Pause customer orders</h2>{d.closed_now ? <><Note tone="warn" icon="pause">Paused until {clock(d.closed_now.until)}: {d.closed_now.reason} (by {d.closed_now.by || "staff"}).</Note><Button kind="main" icon="play" busy={!!busy} onClick={() => act("hours.open")}>Open again now</Button></>
@@ -132,7 +130,7 @@ export function Areas() {
   const [only, setOnly] = useState<"all" | "check">("all"), [edit, setEdit] = useState<Row | null>(null), [gone, setGone] = useState<Row | null>(null), [file, setFile] = useState(false), [problems, setProblems] = useState<string[]>([]);
   const upload = async (f?: File) => { if (!f) return; const r = await act("zone.import", { text: await f.text() }); if (r) { setProblems(r.problems); if (!r.problems.length) setFile(false); } };
   return (
-    <Page title="Delivery areas" sub="Where this branch delivers, the fee and the time" actions={<><Two here="areas" options={PARTS} /><Button kind="main" icon="add" onClick={() => setEdit({})}>Add area</Button><More label="More for delivery areas" items={[["Download as a file (CSV)", async () => { const r = await act("zone.export"); if (r) download("delivery_areas.csv", r.csv); }], me.user.all_branches && ["Upload a file", () => { setProblems([]); setFile(true); }]]} /></>}>
+    <Page sub="Where this branch delivers, the fee and the time" actions={<><Button kind="main" icon="add" onClick={() => setEdit({})}>Add area</Button><More label="More for delivery areas" items={[["Download as a file (CSV)", async () => { const r = await act("zone.export"); if (r) download("delivery_areas.csv", r.csv); }], me.user.all_branches && ["Upload a file", () => { setProblems([]); setFile(true); }]]} /></>}>
       <Loaded of={screen}>{(d) => { const sample = d.rows.filter((r: Row) => r.sample).length; return (<>
         <Card><form className="row end" onSubmit={(e) => { e.preventDefault(); setSent(ask); }}><div style={{ flex: "2 1 220px" }}><Text label="Check an address" value={ask.address} onChange={(v) => setAsk({ ...ask, address: v })} placeholder="House 7, Block 13-D, Gulshan-e-Iqbal" /></div><div style={{ flex: "0 1 140px" }}><Num label="Order total (PKR)" value={ask.total} onChange={(v) => setAsk({ ...ask, total: v })} /></div><Button type="submit" icon="search">Check</Button></form>
           {d.check && (d.check.ok ? <Note tone={d.check.here ? "ok" : "warn"} icon="pin"><b>{d.check.area}</b>{!d.check.here && ` (from ${d.check.branch_name}, not this branch)`}: {d.check.free ? "free delivery" : `fee ${pkr(d.check.fee_pkr)}`}, about {d.check.eta_minutes} min.{d.check.short_for_min_pkr ? ` ${pkr(d.check.short_for_min_pkr)} below the minimum order.` : ""}</Note> : <Note tone="warn">{d.check.text}</Note>)}</Card>
@@ -168,7 +166,7 @@ function PrintForm({ d }: { d: Row }) {
   const line = (k: string, label: string) => <Text label={label} value={f[k] ?? ""} onChange={set(k)} maxLength={d.limits[k]} />;
   const link = `${location.origin}/#/kitchen-display?autoprint=1`, stations: string[] = (d.stations as Row[]).map((s) => s.name);
   return (
-    <Page title="Printing" sub={d.updated_at ? `For this branch only. Last changed ${when(d.updated_at)} by ${d.updated_by || "?"}` : "For this branch only"} actions={tab !== "test" && <Button kind="main" busy={busy === "printing.save"} onClick={() => act("printing.save", f)}>Save settings</Button>}>
+    <Page sub={d.updated_at ? `For this branch only. Last changed ${when(d.updated_at)} by ${d.updated_by || "?"}` : "For this branch only"} actions={tab !== "test" && <Button kind="main" busy={busy === "printing.save"} onClick={() => act("printing.save", f)}>Save settings</Button>}>
       <Tabs label="Part" value={tab} onChange={setTab} options={[["paper", "Paper and copies"], ["bill", "On the bill"], ["stations", "Kitchen stations"], ["test", "Test"]]} />
       <div className="grid two">
         {tab === "paper" && <Card><h2>Paper width</h2><Tabs label="Paper width" value={String(f.paper_mm)} onChange={(v) => set("paper_mm")(Number(v))} options={[["80", "80 mm (standard)"], ["58", "58 mm (small)"]]} /><hr /><COUNT label="Kitchen tickets" hint="For each order and station" value={f.kitchen_copies} max={3} onChange={set("kitchen_copies")} /><COUNT label="Bills" hint="2 = one for the customer, one for the shop" value={f.bill_copies} max={2} onChange={set("bill_copies")} /><hr />

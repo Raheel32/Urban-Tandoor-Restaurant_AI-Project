@@ -1,6 +1,6 @@
 # The menu: prices, dishes on sale, and "Coming soon"
 
-## Change a price or switch a dish off (React dashboard → Store settings → Menu & deals)
+## Change a price or switch a dish off (React dashboard → Store settings → Menu)
 
 Needs the **store.manage** permission (managers and admins). Choose the branch at the top first.
 

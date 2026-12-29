@@ -4,11 +4,12 @@ import { useState } from "react";
 import { printPage } from "../device";
 import type { Row } from "../api";
 import { day, howLong, plural, today } from "../format";
+import { Icon } from "../icons";
 import { useAct, useMay, useScreen, useShared } from "../state";
-import { Button, Card, Dialog, Empty, Loaded, Note, Num, Page, Pill, Select, Tabs, Text, useForm, useSlow, type Tone } from "../ui";
+import { Button, Card, Dialog, Empty, Loaded, Note, Num, Page, Pill, Select, Tabs, Text, useForm, useNarrow, useSlow, type Tone } from "../ui";
 
 const CANCEL = ["Guest called to cancel", "Restaurant closed", "Booked by mistake", "Other"];
-const STATE: Record<string, [string, Tone]> = { free: ["Free", "ok"], occupied: ["Occupied", "plain"], reserved: ["Reserved soon", "warn"], inactive: ["Not in use", "plain"] };
+const STATE: Record<string, [string, Tone]> = { free: ["Free", "ok"], occupied: ["Seated", "plain"], reserved: ["Booked soon", "warn"], inactive: ["Not in use", "plain"] };
 
 /** Free tables that suit the party, now or at a time; a tap books or seats there. */
 function TablePicker({ party, date, time, verb, pick, busy }: { party: number; date?: string; time?: string; verb: string; pick: (tables?: number[]) => void; busy: boolean }) {
@@ -29,39 +30,53 @@ function TablePicker({ party, date, time, verb, pick, busy }: { party: number; d
 }
 
 export function Floor() {
-  const screen = useScreen("floor", {}, 12), { act, busy } = useAct(), may = useMay(), { go } = useShared();
-  const [show, setShow] = useState("all"), [walk, setWalk] = useState(false), [codes, setCodes] = useState(false);
-  const set = (r: Row, status: string) => act("booking.status", { reservation_no: r.no, status }, r.no);
+  const screen = useScreen("floor", {}, 12), { act, busy } = useAct(), may = useMay(), { go } = useShared(), narrow = useNarrow();
+  const [no, setNo] = useState<number | null>(null), [walk, setWalk] = useState(false), [codes, setCodes] = useState(false);
   return (
     <Loaded of={screen}>{(d) => {
-      const n = (s: string) => d.tables.filter((t: Row) => t.state === s).length, asked = d.tables.flatMap((t: Row) => t.asked.map((a: Row) => ({ ...a, label: t.label }))).sort((a: Row, b: Row) => b.minutes - a.minutes), rows = d.tables.filter((t: Row) => show === "all" || t.state === show);
+      const asked = d.tables.flatMap((t: Row) => t.asked.map((a: Row) => ({ ...a, label: t.label }))).sort((a: Row, b: Row) => b.minutes - a.minutes), one = d.tables.find((t: Row) => t.no === no);
+      const states = Object.entries(STATE).map(([k, [text]]) => [k, text, d.tables.filter((t: Row) => t.state === k).length] as const).filter(([k, , n]) => n > 0 || k !== "inactive");
       return (
-        <Page title="Floor" sub={`${plural(d.tables.length, "table")}. Seat walk-ins, seat bookings and clear tables.`} actions={<><Button icon="qr" onClick={() => setCodes(true)}>QR codes</Button><Button kind="main" icon="add" onClick={() => setWalk(true)}>Seat walk-in</Button></>}>
-          {asked.length > 0 && <Card tone="warn"><h2>Tables that need you</h2><div className="list">{asked.map((a: Row) => <div key={a.id} className="list-row"><span><b>{a.label}</b> {a.kind === "bill" ? "wants the bill" : "calls the waiter"}<br /><small className="muted">{a.minutes ? `${howLong(a.minutes)} ago` : "Just now"}</small></span><span className="row">{a.kind === "bill" && may("bills.manage") && <Button onClick={() => go("bills")}>Go to bill</Button>}<Button kind="main" busy={busy === a.id} onClick={() => act("table.done", { id: a.id }, a.id)}>Done</Button></span></div>)}</div></Card>}
-          <Tabs label="Show tables" value={show} onChange={setShow} options={[["all", "All", d.tables.length], ["free", "Free", n("free")], ["occupied", "Occupied", n("occupied")], ["reserved", "Reserved soon", n("reserved")]]} />
-          <div className="grid six even">{rows.map((t: Row) => {
-            const [text, tone] = STATE[t.state] ?? [t.state, "plain"], r = t.seated ?? t.next;
-            return (
-              <Card key={t.no} tone={t.state === "reserved" ? "warn" : undefined}>
-                <div className="row between"><h3>{t.label}</h3><small className="muted">{t.seats} seats</small></div>
-                <div className="row between"><Pill tone={tone}>{text}</Pill>{t.pin && <span className="small">PIN <b className="table-pin">{t.pin}</b></span>}</div>
-                {t.seated && <p className="small"><b>{t.seated.guest}</b><br />{plural(t.seated.party, "guest")} · {howLong(t.seated.seated_minutes)}</p>}
-                {!t.seated && t.orders.length > 0 && <p className="small">Open order: {t.orders.join(", ")}</p>}
-                {!t.seated && t.unpaid && <p className="small bad-text">Not paid yet</p>}
-                {t.next && <p className="small muted">Next {t.next.time}: {t.next.guest}, {t.next.party} guests{t.next.tables.length > 1 && ` (tables ${t.next.tables.join(" + ")})`}</p>}
-                {!r && !t.orders.length && <p className="small muted">{t.state === "free" ? "Ready for walk-in" : ""}</p>}
-                {t.seated && <><Button busy={busy === t.seated.no} onClick={() => set(t.seated, "COMPLETED")}>Clear table</Button>{may("bills.manage") && t.orders.length > 0 && <Button kind="quiet" onClick={() => go("bills")}>Go to bill</Button>}</>}
-                {!t.seated && (t.unpaid || t.orders.length > 0) && may("bills.manage") && <Button kind="quiet" onClick={() => go("bills")}>Go to bill</Button>}
-                {t.pin && !t.seated && <Button kind="quiet" busy={busy === `pin${t.no}`} onClick={() => act("table.new_pin", { table_no: t.no }, `pin${t.no}`)}>New PIN</Button>}
-                {!t.seated && t.next && t.state === "reserved" && <div className="buttons"><Button kind="main" busy={busy === t.next.no} onClick={() => set(t.next, "SEATED")}>Seat</Button>{may("reservations.manage") && <Button onClick={() => set(t.next, "NO_SHOW")}>No-show</Button>}</div>}
-              </Card>);
-          })}</div>
-          {!rows.length && <p className="card muted">No table is in this state.</p>}
+        <Page actions={<><Button icon="qr" onClick={() => setCodes(true)}>QR cards</Button><Button kind="main" onClick={() => setWalk(true)}>Seat a guest</Button></>}>
+          <div className="floor">
+            <section className="stack" aria-label="Tables">
+              <div className="key">{states.map(([k, text, n]) => <span key={k}><i className={k} />{text} <b>{n}</b></span>)}</div>
+              <div className="tables">{d.tables.map((t: Row) => <button key={t.no} type="button" className={`tile-table ${t.state}`} aria-pressed={t.no === no} onClick={() => setNo(t.no)}>
+                <span className="row between"><strong>{t.label.replace(/^Table /, "")}</strong>{t.asked.length > 0 && <span className="calling"><Icon name="bell" size={16} /><span className="hidden">calls</span></span>}</span>
+                <span><b>{STATE[t.state]?.[0] ?? t.state}</b><small>{t.seated ? howLong(t.seated.seated_minutes) : t.state === "reserved" && t.next ? `at ${t.next.time}` : t.unpaid ? "Not paid yet" : t.orders.length ? plural(t.orders.length, "order") : `${t.seats} seats`}</small></span></button>)}</div>
+            </section>
+            <aside className="stack">
+              {asked.length > 0 && <Card tone="warn"><h2>Tables calling you</h2><div className="list">{asked.map((a: Row) => <div key={a.id} className="list-row"><span className="grow"><b>{a.label}</b> {a.kind === "bill" ? "wants the bill" : "calls the waiter"}<br /><small className="muted">{a.minutes ? `${howLong(a.minutes)} ago` : "Just now"}</small></span>{a.kind === "bill" && may("bills.manage") && <Button onClick={() => go("bills")}>Bill</Button>}<Button busy={busy === a.id} onClick={() => act("table.done", { id: a.id }, a.id)}>Done</Button></div>)}</div></Card>}
+              {!narrow && (one ? <Card><OneTable t={one} heading /></Card> : <Card><h2>Choose a table</h2><p className="muted">Tap a table to see its guests, its PIN and what you can do.</p></Card>)}
+            </aside>
+          </div>
+          {narrow && one && <Dialog title={one.label} onClose={() => setNo(null)}><OneTable t={one} /></Dialog>}
           {codes && <Codes onClose={() => setCodes(false)} />}
           {walk && <WalkIn onClose={() => setWalk(false)} />}
         </Page>
       );
     }}</Loaded>
+  );
+}
+/** The chosen table: who sits there, what comes next, the PIN, and the buttons that make sense now. */
+function OneTable({ t, heading }: { t: Row; heading?: boolean }) {
+  const { act, busy } = useAct(), may = useMay(), { go } = useShared(), [text, tone] = STATE[t.state] ?? [t.state, "plain"];
+  const set = (r: Row, status: string) => act("booking.status", { reservation_no: r.no, status }, r.no);
+  const seats = <span className="muted">{t.seats} seats{t.area ? `, ${t.area}` : ""}</span>, bill = may("bills.manage") && (t.unpaid || t.orders.length > 0);
+  return (
+    <>
+      {heading ? <div className="row between"><h2>{t.label}</h2>{seats}</div> : seats}
+      <div><Pill tone={tone}>{text}</Pill></div>
+      {t.seated && <p><b>{t.seated.guest}</b><br /><span className="muted">{plural(t.seated.party, "guest")}, seated for {howLong(t.seated.seated_minutes)}</span></p>}
+      {t.orders.length > 0 && <p className="muted">Open orders: {t.orders.join(", ")}</p>}
+      {t.unpaid && <p className="bad-text">Not paid yet</p>}
+      {t.next && <p>Next booking at <b>{t.next.time}</b><br /><span className="muted">{t.next.guest}, {plural(t.next.party, "guest")}{t.next.tables.length > 1 && ` (tables ${t.next.tables.join(" + ")})`}</span></p>}
+      {t.pin && <div className="pin-row"><span>PIN for the QR card</span><b className="table-pin">{t.pin}</b></div>}
+      {bill && <Button kind="main" wide onClick={() => go("bills")}>Go to bill</Button>}
+      {t.seated && <Button wide kind={bill ? "plain" : "main"} busy={busy === t.seated.no} onClick={() => set(t.seated, "COMPLETED")}>Clear table</Button>}
+      {!t.seated && t.next && t.state === "reserved" && <div className="buttons"><Button kind="main" busy={busy === t.next.no} onClick={() => set(t.next, "SEATED")}>Seat this booking</Button>{may("reservations.manage") && <Button onClick={() => set(t.next, "NO_SHOW")}>No-show</Button>}</div>}
+      {t.pin && !t.seated && <Button wide busy={busy === `pin${t.no}`} onClick={() => act("table.new_pin", { table_no: t.no }, `pin${t.no}`)}>New PIN</Button>}
+    </>
   );
 }
 const svg = (url: string) => { const q = qrcode(0, "M"); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); };
@@ -100,7 +115,7 @@ export function Reservations() {
   const set = (r: Row, status: string) => act("booking.status", { reservation_no: r.no, status }, r.no);
   const which = date === today() ? "today" : date === today(1) ? "tomorrow" : "other";
   return (
-    <Page title="Reservations" sub={screen.data ? `${plural(screen.data.rows.length, "booking")} on ${day(date)}` : " "} actions={<Button kind="main" icon="add" onClick={() => setAdd(true)}>New booking</Button>}>
+    <Page sub={screen.data ? `${plural(screen.data.rows.length, "booking")} on ${day(date)}` : " "} actions={<Button kind="main" icon="add" onClick={() => setAdd(true)}>New booking</Button>}>
       <div className="row"><Tabs label="Day" value={which} onChange={(v) => setDate(v === "tomorrow" ? today(1) : today())} options={[["today", "Today"], ["tomorrow", "Tomorrow"]]} />
         <input type="date" aria-label="Pick a date" style={{ width: "auto" }} value={date} min={today(-30)} max={screen.data?.last_day} onChange={(e) => e.target.value && setDate(e.target.value)} /></div>
       <Loaded of={screen}>{(d) => {

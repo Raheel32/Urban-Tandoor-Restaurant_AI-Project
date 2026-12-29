@@ -1,7 +1,6 @@
 # Urban Tandoor staff dashboard (`staff/`)
 
-The staff's app in React + TypeScript: orders, kitchen, floor, bills, stock, customers, reports and settings, in the design of
-`assets/stitch_urban_tandoor_web_redesign`. How it is built and how to add a screen: [docs/STAFF_DASHBOARD.md](../docs/STAFF_DASHBOARD.md).
+The staff's app in React + TypeScript: orders, kitchen, floor, bills, stock, customers, reports and settings. How it is built and how to add a screen: [docs/STAFF_DASHBOARD.md](../docs/STAFF_DASHBOARD.md).
 
 ```
  staff/ (React, in the browser)  ──  /auth/login, /dash/...  ──▶  the API (FastAPI)  ──▶  MongoDB Atlas
