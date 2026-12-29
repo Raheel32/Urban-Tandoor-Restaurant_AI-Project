@@ -119,7 +119,7 @@ RES_GRACE_MINUTES = int(os.getenv("RES_GRACE_MINUTES", "15"))              # lat
 RES_MIN_LEAD_MINUTES = int(os.getenv("RES_MIN_LEAD_MINUTES", "30"))        # customers book at least this far ahead
 RES_MAX_DAYS_AHEAD = int(os.getenv("RES_MAX_DAYS_AHEAD", "30"))
 RES_MAX_PARTY = int(os.getenv("RES_MAX_PARTY", "12"))                      # bigger groups: call the restaurant
-RES_NO_SHOW_LIMIT = int(os.getenv("RES_NO_SHOW_LIMIT", "2"))               # no-shows in 90 days before chat booking stops
+RES_NO_SHOW_LIMIT = int(os.getenv("RES_NO_SHOW_LIMIT", "0"))               # 0 = never block a number; 2 = block after 2 no-shows in 90 days
 RES_RESERVED_SOON_MINUTES = int(os.getenv("RES_RESERVED_SOON_MINUTES", "60"))  # floor shows a table "reserved" this early
 
 # ---- bills and Day Close (see docs/BILLING.md) ----
