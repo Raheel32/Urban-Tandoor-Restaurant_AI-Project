@@ -22,6 +22,7 @@ ACTIVITY = "activity_log"
 ACTION_TEXT = {
     "order.placed": "Order placed", "order.status": "Order status changed",
     "reservation.booked": "Table booked", "reservation.walk_in": "Walk-in seated", "reservation.status": "Booking status changed",
+    "reservation.unblocked": "Number may book online again",
     "table.updated": "Table changed", "table.added": "Table added", "table.new_pin": "New table PIN",
     "table.pin_blocked": "Too many wrong table PINs", "table.request_done": "Table request done", "branch.address": "Branch address changed",
     "menu.price": "Price changed", "menu.size": "Dish size changed", "menu.on": "Dish switched on", "menu.off": "Dish switched off",

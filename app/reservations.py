@@ -48,6 +48,8 @@ TRANSITIONS = {BOOKED: {SEATED, NO_SHOW, CANCELLED}, SEATED: {COMPLETED}}
 STATUS_TEXT = {BOOKED: "Confirmed", SEATED: "Seated", COMPLETED: "Completed", NO_SHOW: "Missed (no-show)",
                CANCELLED: "Cancelled"}
 
+BLOCKED = "This mobile number cannot book online at the moment. The problem is the number, not the day or time. Please call the restaurant"
+
 
 class ReservationError(Exception):
     """A rule was broken. The message can be shown to a guest or staff member as it is."""
@@ -259,8 +261,40 @@ def _check_guest(name, phone, phone_required: bool) -> dict:
 def guest_no_shows(db, phone: str | None, now: datetime) -> int:
     if not phone:
         return 0
-    return db[RESERVATIONS].count_documents({"guest.phone": phone, "status": NO_SHOW,
-                                             "start": {"$gte": iso(now - timedelta(days=90))}})
+    return db[RESERVATIONS].count_documents({"guest.phone": phone, **_no_shows(now)})
+
+
+def _no_shows(now: datetime) -> dict:
+    """The no-shows that count: the last 90 days, without the ones staff have forgiven."""
+    return {"status": NO_SHOW, "start": {"$gte": iso(now - timedelta(days=90))}, "forgiven": {"$exists": False}}
+
+
+def is_blocked(db, phone: str | None, now: datetime) -> bool:
+    """Too many no-shows to book online. RES_NO_SHOW_LIMIT=0 switches the rule off."""
+    return config.RES_NO_SHOW_LIMIT > 0 and guest_no_shows(db, phone, now) >= config.RES_NO_SHOW_LIMIT
+
+
+def blocked_numbers(db, branch_id: str, now_fn=now_pkt) -> list:
+    """For staff: the numbers that cannot book online and missed at least one booking at this branch, latest first.
+    No-shows count at both branches together, as in the rule itself."""
+    now, found = now_fn(), {}
+    phones = db[RESERVATIONS].distinct("guest.phone", {"branch_id": branch_id, **_no_shows(now)})
+    for r in db[RESERVATIONS].find({"guest.phone": {"$in": [p for p in phones if p]}, **_no_shows(now)}).sort("start", -1):
+        row = found.setdefault(r["guest"]["phone"], {"phone": r["guest"]["phone"], "name": r["guest"]["name"], "missed": []})
+        row["missed"].append({"no": r["_id"], "date": r["date"], "time": r["time"], "branch": r["branch_name"]})
+    return [r for r in found.values() if 0 < config.RES_NO_SHOW_LIMIT <= len(r["missed"])]
+
+
+def allow_online_booking(db, phone, *, branch_id: str | None = None, by: str = "staff", now_fn=now_pkt) -> int:
+    """Staff trust this guest again: the earlier no-shows stay in the list, but no longer count. A new one counts again."""
+    phone, now = normalize_phone(phone) if phone else None, now_fn()
+    result = db[RESERVATIONS].update_many({"guest.phone": phone, **_no_shows(now)}, {"$set": {"forgiven": {"by": by, "at": iso(now)}}}) \
+        if phone else None
+    if not result or not result.modified_count:
+        raise ReservationError("This number is not blocked.", 409)
+    activity.log(db, "reservation.unblocked", by=by, branch_id=branch_id, ref=phone, now=now,
+                 detail=f"{result.modified_count} missed bookings no longer count")
+    return result.modified_count
 
 
 # ------------------------------------------------------------------ which tables are free
@@ -547,8 +581,9 @@ def prepare_booking(db, *, branch, date, time, party_size, guest_name=None, phon
     party = _check_party(party_size, staff, b)
     _check_time(start, now, staff)
     guest = _check_guest(guest_name, phone, phone_required=True)
-    if not staff and guest_no_shows(db, guest["phone"], now) >= config.RES_NO_SHOW_LIMIT:
-        raise ReservationError("We could not book this online. Please call the restaurant to book.", 403)
+    if not staff and is_blocked(db, guest["phone"], now):          # why it is blocked is only for staff (Reservations screen)
+        raise ReservationError(BLOCKED + (f" ({config.RESTAURANT_PHONE})" if config.RESTAURANT_PHONE else "")
+                               + ". The staff can book it for you.", 403)
     if not staff:                                    # abuse protection: upcoming bookings per phone (docs/PROTECTION.md)
         from .abuse import LimitReached, check_new_booking
         try:

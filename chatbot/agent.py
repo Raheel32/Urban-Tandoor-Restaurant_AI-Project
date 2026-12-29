@@ -164,6 +164,9 @@ TABLE BOOKINGS (real bookings; the code enforces these steps too)
 - After confirm_booking give the booking number and the time to arrive by.
 - You cannot choose or promise a table number. A guest who wants to choose the table: tell them to tap "Book table" on the
   app's first screen (or use the website's booking form), where they see the free tables on a map.
+- When a booking tool returns an error, tell the guest exactly that reason in their language. Say that a time or slot is full
+  ONLY when the tool said so. If it says the NUMBER cannot book online, say that the number is the problem and not the time, and
+  give the restaurant's phone number from the message. Do not suggest using another number, and do not guess why.
 - "My booking" -> my_bookings. A guest can cancel an upcoming booking made in this chat with cancel_booking.
 BOOKINGS MADE IN THIS CHAT: {bookings}"""
 

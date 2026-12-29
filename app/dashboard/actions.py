@@ -198,6 +198,14 @@ def booking_status(c: Ctx) -> dict:
     return {"message": f"{no}: {new.replace('_', ' ').lower()}." + (f" {_pins(c, r)}" if new == rsv.SEATED else "")}
 
 
+def booking_allow(c: Ctx) -> dict:
+    phone = str(c.q.get("phone") or "")
+    if phone not in {r["phone"] for r in rsv.blocked_numbers(c.db, c.branch_id)}:
+        raise DashError("This number is not blocked (any more).")
+    rsv.allow_online_booking(c.db, phone, branch_id=c.branch_id, by=c.by)
+    return {"message": f"{phone} can book online again."}
+
+
 # ---------------------------------------------------------------- bills
 def bill_create(c: Ctx) -> dict:
     if c.q.get("reservation_no"):
@@ -665,7 +673,7 @@ ACTIONS = {
     "rider.add": (rider_add, ("riders.manage",)), "rider.save": (rider_save, ("riders.manage",)),
     "table.walk_in": (walk_in, ("floor.manage",)), "table.new_pin": (table_new_pin, ("floor.manage",)),
     "table.done": (table_done, ("floor.manage",)), "booking.create": (booking_create, ("reservations.manage",)),
-    "booking.status": (booking_status, ()),
+    "booking.status": (booking_status, ()), "booking.allow": (booking_allow, ("reservations.manage",)),
     "bill.create": (bill_create, ("bills.manage",)), "bill.discount": (bill_discount, ("bills.manage",)),
     "bill.pay": (bill_pay, ("bills.manage",)), "bill.void": (bill_void, ("bills.manage",)),
     "bill.credit": (bill_credit, ("bills.manage",)), "bill.points": (bill_points, ("bills.manage",)),

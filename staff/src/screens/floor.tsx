@@ -116,6 +116,8 @@ export function Reservations() {
                 {r.status === "BOOKED" && <div className="row">{may("floor.manage") && <Button kind="main" busy={busy === r.no} onClick={() => set(r, "SEATED")}>Seat</Button>}<Button onClick={() => set(r, "NO_SHOW")}>No-show</Button><Button kind="quiet" onClick={() => setCancel(r)}>Cancel booking</Button></div>}
                 {r.status === "SEATED" && may("floor.manage") && <div className="row"><Button busy={busy === r.no} onClick={() => set(r, "COMPLETED")}>Clear table</Button></div>}
               </Card>))}</section>)}
+            {d.blocked.length > 0 && <Card><h2>Numbers that can't book online</h2><p className="muted">They missed too many bookings in the last 90 days. You can still book for them with New booking.</p>
+              <div className="list">{d.blocked.map((b: Row) => <div key={b.phone} className="list-row"><span><b>{b.name}</b> · <a href={`tel:${b.phone}`}>{b.phone}</a><br /><small className="muted">Missed {plural(b.missed.length, "booking")}: {b.missed.slice(0, 4).map((m: Row) => `${day(m.date)} ${m.time}`).join(", ")}{b.missed.length > 4 && " …"}</small></span><Button busy={busy === b.phone} onClick={() => act("booking.allow", { phone: b.phone }, b.phone)}>Allow online booking again</Button></div>)}</div></Card>}
             {add && <NewBooking date={date} d={d} onClose={() => setAdd(false)} />}
           </>
         );

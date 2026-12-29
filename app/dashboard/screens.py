@@ -182,6 +182,7 @@ def reservations(c: Ctx) -> dict:
     day = c.q.get("day") or c.now.date().isoformat()
     return {"day": day, "slot_minutes": config.RES_SLOT_MINUTES,
             "last_day": (c.now.date() + timedelta(days=config.RES_MAX_DAYS_AHEAD)).isoformat(),
+            "blocked": rsv.blocked_numbers(c.db, c.branch_id),
             "rows": [booking_out(c, r) for r in rsv.list_reservations(c.db, branch_id=c.branch_id, date=day)]}
 
 
