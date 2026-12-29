@@ -11,10 +11,11 @@ import Tracking from "./screens/Tracking.jsx";
 import Login from "./screens/Login.jsx";
 import Account from "./screens/Account.jsx";
 import Receipt from "./screens/Receipt.jsx";
+import Book from "./screens/Book.jsx";
 import Table, { ScanTable } from "./screens/Table.jsx";
 
 const SCREENS = { home: Home, menu: Menu, checkout: Checkout, order: Tracking, receipt: Receipt, login: Login,
-                  account: Account, add: AddFromSite, table: Table, t: ScanTable };
+                  account: Account, add: AddFromSite, table: Table, t: ScanTable, book: Book };
 
 // "+ Add to order" on the website opens the app here: add the dish once, then show the dish's category
 // with the cart bar.

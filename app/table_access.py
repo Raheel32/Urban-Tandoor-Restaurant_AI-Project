@@ -126,12 +126,12 @@ def _unpaid(order: dict) -> bool:
     return (order.get("payment") or {}).get("status") != "paid"
 
 
-def unpaid_tables(db, branch_id: str) -> set:
-    """Table numbers whose guests still have something to pay: they are still sitting there."""
+def unpaid_tables(db, branch_id: str, extra: dict | None = None) -> set:
+    """Table numbers whose guests still have something to pay: they are still sitting there. `extra` = a filter on the orders."""
     from .orders import CANCELLED, ORDERS, REJECTED
     visits = {a["visit"]: a["table_no"] for a in db[ACCESS].find({"branch_id": branch_id}, {"visit": 1, "table_no": 1})}
     rows = db[ORDERS].find({"table_visit": {"$in": list(visits)}, "status": {"$nin": [REJECTED, CANCELLED]},
-                            "payment.status": {"$ne": "paid"}}, {"table_visit": 1})
+                            "payment.status": {"$ne": "paid"}, **(extra or {})}, {"table_visit": 1})
     return {visits[o["table_visit"]] for o in rows}
 
 

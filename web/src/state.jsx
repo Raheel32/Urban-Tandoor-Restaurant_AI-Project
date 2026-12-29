@@ -20,7 +20,7 @@ export const embedded = new URLSearchParams(window.location.search).has("embed")
 
 // The website around the widget may open the chat at a screen with words ready in the message box ("Book a table"
 // button). The words only FILL the box: the customer still presses send. Screens are limited to the app's own.
-const SCREENS = new Set(["home", "menu", "checkout", "order", "login", "account", "add"]);
+const SCREENS = new Set(["home", "menu", "checkout", "order", "login", "account", "add", "book"]);
 const DRAFT_MAX = 200;
 const cleanDraft = (text) => (typeof text === "string" ? text.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, DRAFT_MAX) : "");
 const safePath = (path) => {

@@ -162,6 +162,8 @@ TABLE BOOKINGS (real bookings; the code enforces these steps too)
 - Call confirm_booking ONLY after the guest clearly says yes in their next message. Never in the same reply as review_booking.
 - If the guest says no to the summary, nothing was booked: say so (do not say "cancelled") and offer to change it.
 - After confirm_booking give the booking number and the time to arrive by.
+- You cannot choose or promise a table number. A guest who wants to choose the table: tell them to tap "Book table" on the
+  app's first screen (or use the website's booking form), where they see the free tables on a map.
 - "My booking" -> my_bookings. A guest can cancel an upcoming booking made in this chat with cancel_booking.
 BOOKINGS MADE IN THIS CHAT: {bookings}"""
 

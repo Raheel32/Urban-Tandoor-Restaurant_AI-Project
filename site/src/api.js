@@ -55,6 +55,7 @@ async function ask(method, path, body) {
 
 export const api = {
   tables: (branch, date, guests) => ask("GET", `/site/tables?${new URLSearchParams({ branch, date, guests })}`),
+  tableMap: (branch, date, time, guests) => ask("GET", `/site/table-map?${new URLSearchParams({ branch, date, time, guests })}`),
   book: (booking) => ask("POST", "/site/bookings", booking),
   track: (order_no, phone) => ask("POST", "/site/track", { order_no, phone }),
   settings: () => getJson("/chat/settings"),

@@ -264,6 +264,26 @@ def guest_no_shows(db, phone: str | None, now: datetime) -> int:
 
 
 # ------------------------------------------------------------------ which tables are free
+def _sitting_now(db, branch_id: str, now: datetime) -> set:
+    """Tables where guests sit whom nobody seated on the Floor screen: they ordered by QR code, so no time is locked for them.
+    An order that was forgotten (older than 6 hours) no longer counts."""
+    from .orders import OPEN_STATUSES
+    mine = {"reservation_no": {"$exists": False}, "created_at": {"$gte": iso(now - timedelta(hours=6))}}
+    rows = db["orders"].find({"branch_id": branch_id, "order_type": "dine_in", "status": {"$in": list(OPEN_STATUSES)}, **mine},
+                             {"table_no": 1})
+    nos = {o["table_no"] for o in rows if o.get("table_no")} | table_access.unpaid_tables(db, branch_id, mine)
+    return {table_id(branch_id, no) for no in nos}
+
+
+def _stay_until(now: datetime) -> datetime:
+    """Nobody knows when those guests will leave: their table is not promised to anybody for the longest usual stay."""
+    return now + timedelta(minutes=max(config.RES_STAY_MINUTES) + config.RES_GAP_MINUTES)
+
+
+def _busy_for_booking(db, branch_id: str, start: datetime, end: datetime, now: datetime) -> set:
+    return _busy(db, branch_id, start, end) | (_sitting_now(db, branch_id, now) if start < _stay_until(now) else set())
+
+
 def _busy(db, branch_id: str, start: datetime, end: datetime) -> set:
     """Table ids with any slot taken between start and end."""
     query = {"branch_id": branch_id, "slot": {"$gte": _floor(start).strftime(SLOT_FMT), "$lt": end.strftime(SLOT_FMT)}}
@@ -338,7 +358,7 @@ def _alternatives(db, branch: dict, start: datetime, party: int, now: datetime, 
                 _check_open(db, branch, t, stay or stay_minutes(party), staff, lambda: now)
             except ReservationError:
                 continue
-            if _choose(tables, _busy(db, branch["_id"], t, t + hold), party):
+            if _choose(tables, _busy_for_booking(db, branch["_id"], t, t + hold, now), party):
                 found.append(t)
             if len(found) >= 4:
                 return [x.strftime("%H:%M") for x in sorted(found)]
@@ -363,7 +383,8 @@ def availability(db, *, branch, date, time, party_size, stay_minutes_wanted=None
     except ReservationError as exc:
         return {**result, "available": False, "closed": str(exc),
                 "alternatives": _alternatives(db, b, start, party, now, staff, tables, stay)}
-    chosen = _choose(tables, _busy(db, b["_id"], start, start + timedelta(minutes=stay + config.RES_GAP_MINUTES)), party)
+    chosen = _choose(tables, _busy_for_booking(db, b["_id"], start, start + timedelta(minutes=stay + config.RES_GAP_MINUTES), now),
+                     party)
     result = {"branch": b["branch_name"], "date": start.date().isoformat(), "time": start.strftime("%H:%M"),
               "party_size": party, "stay_minutes": stay, "available": bool(chosen)}
     if chosen:
@@ -390,6 +411,7 @@ def free_times(db, *, branch, date, party_size, now_fn=now_pkt) -> dict:
     query = {"branch_id": b["_id"], "slot": {"$gte": day.strftime(SLOT_FMT), "$lt": (day + timedelta(days=1) + hold).strftime(SLOT_FMT)}}
     for s in db[SLOTS].find(query, {"table_id": 1, "slot": 1}):
         taken.setdefault(s["slot"], set()).add(s["table_id"])
+    sitting, until = _sitting_now(db, b["_id"], now), _stay_until(now)
     times, start = [], day
     while start.date() == day.date():
         open_then = any(s <= start and start + stay <= e for s, e in periods) and not (closed_until and start < closed_until)
@@ -397,11 +419,50 @@ def free_times(db, *, branch, date, party_size, now_fn=now_pkt) -> dict:
             _check_time(start, now, False)
         except ReservationError:
             open_then = False
-        if open_then and _choose(tables, set().union(*(taken.get(x, set()) for x in _slots(start, start + hold))), party):
+        if open_then and _choose(tables, set().union(sitting if start < until else set(),
+                                                     *(taken.get(x, set()) for x in _slots(start, start + hold))), party):
             times.append(start.strftime("%H:%M"))
         start += timedelta(minutes=config.RES_SLOT_MINUTES)
     return {"branch": b["branch_name"], "date": day.date().isoformat(), "party_size": party, "times": times,
             "max_party": config.RES_MAX_PARTY, "last_date": (now + timedelta(days=config.RES_MAX_DAYS_AHEAD)).date().isoformat()}
+
+
+def _offered(tables: list, busy: set, party: int) -> set:
+    """Which tables a GUEST may pick: free ones of the best-fitting size, or of the next size when those are taken. So two
+    guests do not take a table for six while a smaller one is free (the same rule as for staff in table_options)."""
+    for size in sorted({t["seats"] for t in tables if t["seats"] >= party}):
+        free = {t["table_no"] for t in tables if t["seats"] == size and t["table_id"] not in busy}
+        if free:
+            return free
+    return set()
+
+
+def _check_guest_choice(tables: list, busy: set, party: int, table_nos) -> None:
+    if len(table_nos) != 1 or int(table_nos[0]) not in _offered(tables, busy, party):
+        raise ReservationError(f"Table {table_nos[0]} is not free for {party} at that time. Please choose another table.", 409)
+
+
+def table_map(db, *, branch, date, time, party_size, now_fn=now_pkt) -> dict:
+    """For the guests' table map: every table in use with its state at that time. No names, no booking numbers."""
+    b = _branch(db, branch)
+    expire_no_shows(db, now_fn, b["_id"])
+    now = now_fn()
+    start, party = parse_when(date, time, now), _check_party(party_size, False, b)
+    _check_time(start, now, False)
+    stay = stay_minutes(party)
+    _check_open(db, b, start, stay, False, now_fn)
+    tables = list_tables(db, b["_id"], active_only=True)
+    busy = _busy_for_booking(db, b["_id"], start, start + timedelta(minutes=stay + config.RES_GAP_MINUTES), now)
+    offered = _offered(tables, busy, party)
+
+    def state(t):
+        return ("free" if t["table_no"] in offered else "taken" if t["table_id"] in busy
+                else "small" if t["seats"] < party else "bigger")
+    return {"branch": b["branch_name"], "date": start.date().isoformat(), "time": start.strftime("%H:%M"), "party_size": party,
+            "stay_minutes": stay, "available": bool(_choose(tables, busy, party)),
+            "joined": not offered and bool(_choose(tables, busy, party)),              # big group: we join tables for them
+            "tables": [{"table_no": t["table_no"], "label": t["label"], "seats": t["seats"], "area": t.get("area") or "Main hall",
+                        "state": state(t)} for t in tables]}
 
 
 def _joined_options(tables: list, busy: set, party: int, limit: int = 8) -> list:
@@ -434,8 +495,9 @@ def table_options(db, *, branch, party_size, date=None, time=None, now_fn=now_pk
     if date is None and time is None:
         start, busy_extra = now, _in_use_by_orders(db, b["_id"])
     else:
-        start, busy_extra = parse_when(date, time, now), set()
+        start = parse_when(date, time, now)
         _check_time(start, now, staff=True)
+        busy_extra = _sitting_now(db, b["_id"], now) if start < _stay_until(now) else set()
     stay = stay_minutes(party)
     busy = _busy(db, b["_id"], start, start + timedelta(minutes=stay + config.RES_GAP_MINUTES)) | busy_extra
     tables = list_tables(db, b["_id"], active_only=True)
@@ -497,7 +559,9 @@ def prepare_booking(db, *, branch, date, time, party_size, guest_name=None, phon
     _check_open(db, b, start, stay, staff, now_fn)
     hold_until = start + timedelta(minutes=stay + config.RES_GAP_MINUTES)
     tables = list_tables(db, b["_id"], active_only=True)
-    busy = _busy(db, b["_id"], start, hold_until)
+    busy = _busy_for_booking(db, b["_id"], start, hold_until, now)
+    if table_nos and not staff:                      # a guest picked a table on the map: only the ones the map offers
+        _check_guest_choice(tables, busy, party, table_nos)
     chosen = _given(tables, busy, party, table_nos) if table_nos else _choose(tables, busy, party)
     if not chosen:
         alternatives = _alternatives(db, b, start, party, now, staff, tables, stay)

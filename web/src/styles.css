@@ -397,3 +397,14 @@ h1 { font-family: var(--serif); }
 .wait-dots i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes wait-dot { 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .wait-dots i { animation: none; opacity: 0.6; } }
+
+/* the table map of the booking form (screens/Book.jsx) */
+.table-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; }
+.map-table { min-height: 60px; border-radius: 12px; border: 1.5px solid var(--green); background: var(--green-tint); color: var(--green-text); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; cursor: pointer; }
+.map-table strong { font-size: 17px; line-height: 1.1; } .map-table span { font-size: 12px; }
+.map-table:disabled { cursor: default; border: 1.5px dashed var(--border); background: none; color: var(--muted); }
+.map-table.taken { border-style: solid; background: var(--bubble); text-decoration: line-through; }
+.map-table[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.map-key span { width: 14px; height: 14px; border-radius: 4px; border: 1.5px dashed var(--border); margin-left: 8px; } .map-key span:first-child { margin-left: 0; }
+.map-key .free { border: 1.5px solid var(--green); background: var(--green-tint); } .map-key .taken { border-style: solid; background: var(--bubble); }

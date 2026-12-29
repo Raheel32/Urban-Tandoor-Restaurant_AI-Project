@@ -11,6 +11,36 @@ const clock = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${
 // A random key per form: pressing "Reserve" twice (or a slow connection) still books one table.
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
 
+const STATE = { free: "free", taken: "already taken", small: "too small for your group", bigger: "kept for bigger groups" };
+// Every table at the chosen time. The guest may pick a green one, or leave it to us.
+function TableMap({ map, pick, onPick }) {
+  const areas = [...new Set(map.tables.map((t) => t.area))];
+  return (
+    <fieldset className="map-box">
+      <legend>Your table (optional)</legend>
+      {map.joined ? <p className="muted small">For {map.party_size} guests we put tables together, so we choose them for you.</p> : (
+        <>
+          <button type="button" className="any-table" aria-pressed={!pick} onClick={() => onPick(null)}>Any free table</button>
+          {areas.map((area) => (
+            <div key={area}>
+              {areas.length > 1 && <p className="muted small" style={{ margin: "0 0 8px" }}>{area}</p>}
+              <div className="table-map">
+                {map.tables.filter((t) => t.area === area).map((t) => (
+                  <button type="button" key={t.table_no} className={`map-table ${t.state}`} disabled={t.state !== "free"} aria-pressed={pick === t.table_no}
+                          aria-label={`${t.label}, ${t.seats} seats, ${STATE[t.state]}`} onClick={() => onPick(pick === t.table_no ? null : t.table_no)}>
+                    <strong>{t.table_no}</strong><span>{t.seats} seats</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="map-key muted"><span className="free" />Free<span className="taken" />Taken<span className="other" />Not for your group size</div>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 function BookingForm({ branches, branch, setBranch }) {
   const [form, setForm] = useState({ date: today(), guests: 4, time: "", name: "", phone: "" });
   const [free, setFree] = useState(null);               // {times, max_party, last_date} or null while loading
@@ -19,6 +49,8 @@ function BookingForm({ branches, branch, setBranch }) {
   const [booked, setBooked] = useState(null);
   const [key, setKey] = useState(newKey);
   const [fresh, setFresh] = useState(0);                // +1 = ask for the free times again
+  const [map, setMap] = useState(null);                 // the tables at the chosen time
+  const [pick, setPick] = useState(null);               // a table number, or null = any free table
   const set = (name) => (e) => setForm((old) => ({ ...old, [name]: e.target.value }));
 
   useEffect(() => {                                     // another branch, day or group size: other free times
@@ -34,6 +66,14 @@ function BookingForm({ branches, branch, setBranch }) {
     }).catch((e) => { if (alive) { setFree({ times: [] }); setError(e.message); } });
     return () => { alive = false; };
   }, [branch, form.date, form.guests, fresh]);
+  useEffect(() => {
+    setMap(null);
+    setPick(null);
+    if (!free || !free.times.includes(form.time)) return undefined;
+    let alive = true;
+    api.tableMap(branch, form.date, form.time, form.guests).then((m) => alive && setMap(m)).catch(() => {});       // no map: any free table
+    return () => { alive = false; };
+  }, [free, form.time]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async (e) => {
     e.preventDefault();
@@ -41,7 +81,7 @@ function BookingForm({ branches, branch, setBranch }) {
     setBusy(true);
     setError(null);
     try {
-      setBooked(await api.book({ ...form, guests: Number(form.guests), branch, key }));
+      setBooked({ ...(await api.book({ ...form, guests: Number(form.guests), branch, key, table_no: pick })), picked: !!pick });
       setKey(newKey());
     } catch (err) {
       setError(err.message);
@@ -56,7 +96,7 @@ function BookingForm({ branches, branch, setBranch }) {
       <div className="panel" id="book">
         <div className="done" role="status">
           <h2 className="h-md">Your table is booked</h2>
-          <p><strong>{booked.branch}</strong>, {booked.date} at {clock(booked.time)}, {booked.party_size} {booked.party_size === 1 ? "guest" : "guests"}</p>
+          <p><strong>{booked.branch}</strong>, {booked.date} at {clock(booked.time)}, {booked.party_size} {booked.party_size === 1 ? "guest" : "guests"}{booked.picked && `, ${booked.tables}`}</p>
           <p>Booking number <span className="mono">{booked.reservation_no}</span></p>
           <p className="small">Please arrive by {clock(booked.please_arrive_by)}. After that the table may go to other guests. To change or cancel, call the branch.</p>
         </div>
@@ -88,6 +128,7 @@ function BookingForm({ branches, branch, setBranch }) {
         </label>
       </div>
       {none && !error && <p className="muted small">No table for {form.guests} is free on this day. Try another day or branch.</p>}
+      {map && <TableMap map={map} pick={pick} onPick={setPick} />}
       <label className="field">Your name
         <input value={form.name} onChange={set("name")} maxLength={60} autoComplete="name" placeholder="e.g. Hamza Siddiqui" required minLength={2} />
       </label>
@@ -95,7 +136,7 @@ function BookingForm({ branches, branch, setBranch }) {
         <input value={form.phone} onChange={set("phone")} type="tel" inputMode="tel" maxLength={20} autoComplete="tel" placeholder="0300 1234567" required />
       </label>
       {error && <p className="alert" role="alert">{error}</p>}
-      <button className="btn btn-red btn-wide" type="submit" disabled={busy || !free || none}>{busy ? "Booking…" : "Reserve table"}</button>
+      <button className="btn btn-red btn-wide" type="submit" disabled={busy || !free || none}>{busy ? "Booking…" : pick ? `Reserve table ${pick}` : "Reserve table"}</button>
       <p className="muted small">More than {free?.max_party || 12} guests? Please call the branch.</p>
     </form>
   );

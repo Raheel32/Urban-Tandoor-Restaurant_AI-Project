@@ -75,7 +75,7 @@ function Welcome() {
           <button key={c} className="tile" onClick={() => app.go(`/menu/${c}`)}><CategoryIcon name={c} />{c}</button>
         ))}
         {app.settings?.reservations_enabled && (
-          <button className="tile" onClick={() => app.send("Table book karni hai")}><CategoryIcon name="Book table" />Book table</button>
+          <button className="tile" onClick={() => app.go("/book")}><CategoryIcon name="Book table" />Book table</button>
         )}
       </div>
       {app.liveChat && <LiveBar />}
