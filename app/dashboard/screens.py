@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
 from chatbot import cards
 from chatbot.catalog import Catalog
@@ -14,7 +15,7 @@ from chatbot.clock import now_pkt
 from .. import table_access as tac
 from .. import activity, assistant as ast, attendance as att, banners as bnr, bills as bil, charges as chg, complaints as cmp, config, customers as cus, days as dys, deals as dls
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
-from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, raast as rst, ratings as rtg
+from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, raast as rst, ratings as rtg, rooms as rms
 from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
 from ..money import money, out
 from . import DashError
@@ -22,7 +23,7 @@ from . import DashError
 ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table."), "bills": ("bill.",), "days": ("day.",),
                    "stock": ("inventory.", "po."), "staff": ("staff.",), "ai": ("assistant.",), "accounts": ("customer.",),
                    "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
-                   "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.", "banner."), "charges": ("charge.", "bill.charge"),
+                   "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.", "banner."), "charges": ("charge.", "bill.charge", "room."),
                    "attendance": ("attendance.",)}
 
 
@@ -149,7 +150,8 @@ def order_form(c: Ctx) -> dict:
             "areas": [{"name": z["area"], "fee": z["fee_pkr"], "min": z.get("min_order_pkr"), "free_above": z.get("free_above_pkr")}
                       for z in dlv.list_zones(c.db, c.branch_id, active_only=True)],
             "delivery_fee": config.DELIVERY_FEE_PKR,
-            "tables": [{"no": t["table_no"], "label": t["label"], "seated": seated.get(t["table_no"]) == "occupied"}
+            "tables": [{"no": t["table_no"], "label": t["label"], "seated": seated.get(t["table_no"]) == "occupied",
+                        "room": rms.text(room) if (room := rms.for_table(c.db, c.branch_id, t["table_no"])) else None}
                        for t in rsv.list_tables(c.db, c.branch_id, active_only=True)]}
 
 
@@ -357,6 +359,9 @@ def day(c: Ctx) -> dict:
         counted = money(c.q["counted"])
         diff = out(counted - money(t["expected_cash"]))
         count = {"counted": out(counted), "expected": t["expected_cash"], "difference": diff, "cash": t["sales_by_method"]["cash"],
+                 "parts": {"opening": d["opening_float"], "sales": t["sales_by_method"]["cash"], "tips": t["tips_by_method"]["cash"],
+                           "refunds": t["cash_refunds"],
+                           "cash_in": t["cash_in"], "cash_out": t["cash_out"]},
                  "net_sales": t["net_sales"], "note_needed": abs(diff) > config.CASH_TOLERANCE_PKR,
                  "float_left": min(out(counted), d["opening_float"])}
     waiting = dys.open_bills(c.db, c.branch_id)
@@ -567,6 +572,9 @@ def menu(c: Ctx) -> dict:
     items = sorted(Catalog(c.db).items(), key=lambda i: (str(i.get("category") or ""), str(i.get("item_name"))))
     return {"show_soon": mnu.show_coming_soon(c.db), "dishes": mad.list_dishes(c.db, c.branch_id),
             "branches": [{"id": k, "name": v} for k, v in c.my_branches().items()], "all_branches": not c.me.get("branch_ids"),
+            "categories": [{"id": x["_id"], "name": x["category_name"]} for x in Catalog(c.db).categories() if (x.get("status") or "Active") == "Active"],
+            "ingredients": [{"id": x["_id"], "name": x["ingredient_name"], "unit": x.get("unit") or ""}
+                            for x in c.db["ingredients"].find({}, {"ingredient_name": 1, "unit": 1}).sort("ingredient_name", 1)],
             "soon": [{"name": i.get("item_name"), "category": i.get("category") or i.get("category_id"),
                       "price": i.get("base_price_pkr"), "status": i.get("catalog_status") or "Draft"}
                      for i in items if mnu.is_coming_soon(i)]}
@@ -583,6 +591,29 @@ def banners(c: Ctx) -> dict:
             "show_deals": mnu.show_deal_banners(c.db), "all_branches": not c.me.get("branch_ids"), "most": bnr.MAX_BANNERS,
             "shown": [{"title": x["title"], "deal": x["image"] is None} for x in bnr.for_customers(c.db, cat, c.branch_id, c.now)],
             "dishes": [{"id": d["id"], "name": d["name"]} for d in mad.list_dishes(c.db, c.branch_id) if d["on"] and not d["draft"]]}
+
+
+def room_prices(c: Ctx) -> dict:
+    rsv.ensure_tables(c.db)
+    doc = c.db[rms.SETTINGS].find_one({"_id": c.branch_id}) or {}
+    tables = rsv.list_tables(c.db, c.branch_id)
+    return {"rooms": [{**r, "tables": [t["table_no"] for t in tables if t.get("area") == r["area"]]} for r in rms.get(c.db, c.branch_id)],
+            "tables": [{"no": t["table_no"], "label": t["label"], "area": t.get("area")} for t in tables], "most": rms.MAX_ROOMS,
+            "most_percent": rms.MAX_PERCENT, "updated_at": doc.get("rooms_at"), "updated_by": doc.get("rooms_by")}
+
+
+def bill_share(c: Ctx) -> dict:
+    """The bill as a WhatsApp message, and the link that opens WhatsApp with it. Staff press Send themselves."""
+    b = bil.get_bill(c.db, c.q.get("bill_no"))
+    if b["branch_id"] != c.branch_id:
+        raise DashError("That bill belongs to the other branch.", 404)
+    known = next((o["customer"]["phone"] for o in c.db["orders"].find({"_id": {"$in": b["order_nos"]}}, {"customer.phone": 1})
+                  if o["customer"].get("phone")), None)
+    typed = str(c.q.get("phone") or "")
+    phone = svc.normalize_phone(typed) if typed else known
+    text = bil.share_text(b)
+    return {"known": rdr.local_phone(known) if known else "", "ok": bool(phone), "text": text,
+            "link": f"https://wa.me/{phone.lstrip('+')}?text={quote(text)}" if phone else None}
 
 
 def charge_list(c: Ctx) -> dict:
@@ -796,6 +827,7 @@ SCREENS = {
     "board": (board, ("orders.accept", "kitchen.update", "orders.handover", "orders.create")),
     "order-form": (order_form, ("orders.create",)), "order-customer": (order_customer, ("orders.create",)),
     "banners": (banners, ("store.manage",)), "charges": (charge_list, ("charges.manage",)),
+    "rooms": (room_prices, ("charges.manage",)), "bill-share": (bill_share, ("bills.manage",)),
     "attendance": (attendance, ("attendance.manage",)),
     "raast": (raast_code, ("bills.manage",)), "payments": (payments, ("raast.manage",)),
     "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),

@@ -114,4 +114,27 @@ def for_bill(db, bill: dict, now_fn=now_pkt) -> dict | None:
     """The code for what is still to pay on this bill (discount, tax, points and earlier payments are already counted)."""
     if bill.get("status") not in ("UNPAID", "PARTIALLY_PAID") or bill.get("channel") == "foodpanda":
         return None
+    if any(sent_already(o) for o in db["orders"].find({"_id": {"$in": bill.get("order_nos") or []}}, {"payment": 1})):
+        return None                                   # nobody should pay the same food twice
     return qr(db, bill["branch_id"], bill["balance"], now_fn)
+
+
+def sent_already(order: dict) -> bool:
+    """An online transfer that staff already saw in the bank app."""
+    return bool(((order.get("payment") or {}).get("transfer") or {}).get("received_by"))
+
+
+def waits_for_call(db, order: dict) -> bool:
+    """The code comes after the restaurant called: the app says so, instead of promising account details by phone."""
+    from . import orders
+    return order["status"] == orders.PENDING and orders.needs_call(order) and orders.needs_transfer(order) and get(db, order["branch_id"])["on"]
+
+
+def for_order(db, order: dict, now_fn=now_pkt) -> dict | None:
+    """The code on the customer's own order screen: online transfer chosen, nothing received yet."""
+    from . import orders
+    if order["status"] in (orders.REJECTED, orders.CANCELLED) or not orders.needs_transfer(order):
+        return None
+    if orders.needs_call(order) and order["status"] == orders.PENDING:
+        return None                                   # the restaurant calls first; the order may still be refused
+    return qr(db, order["branch_id"], order["total_pkr"], now_fn)

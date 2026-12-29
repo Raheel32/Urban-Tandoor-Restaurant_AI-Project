@@ -46,7 +46,7 @@ export function Bills({ part }: { part: string }) {
 
 function Bill({ no }: { no: string }) {
   const [parts, setParts] = useState(1), screen = useScreen("bill", { bill_no: no, parts }), { act, busy } = useAct();
-  const [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "charges" | null>(null);
+  const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "charges" | "whatsapp" | "room" | null>(null);
   return (
     <Loaded of={screen}>{(b) => {
       const line = (label: string, value: unknown, minus = false) => (value ? <div className="total"><span className="muted">{label}</span><span className={minus ? "bad-text" : ""}>{minus && "− "}{pkr(value)}</span></div> : null);
@@ -56,9 +56,9 @@ function Bill({ no }: { no: string }) {
           <div className="row between"><div><h2>{b.customer}</h2><p className="muted small">{b.bill_no} · {when(b.created_at)}</p></div>
             <div className="row"><Pill tone={b.status === "PAID" ? "ok" : b.status === "VOID" ? "bad" : "warn"}>{({ PAID: "Paid", VOID: "Void", PARTIALLY_PAID: "Part paid" } as Row)[b.status] ?? "To pay"}</Pill>
               <Button icon="print" aria-label="Print the bill" busy={busy === "bill.print"} onClick={() => act("bill.print", { bill_no: no })} />
-              <More label="More for this bill" items={[["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && ["Add a charge", () => setWindow("charges")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
+              <More label="More for this bill" items={[b.status !== "VOID" && ["Send on WhatsApp", () => setWindow("whatsapp")], ["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && ["Add a charge", () => setWindow("charges")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
           <ul className="lines">{(b.lines ?? []).map((l: Row, i: number) => <li key={i} className="total"><span><b>{l.qty}x</b> {l.item_name}</span><span>{pkr(l.line_total_pkr)}</span></li>)}</ul><hr />
-          {line("Subtotal", b.subtotal)}{line(`Discount${b.discount?.reason ? ` (${b.discount.reason})` : ""}`, b.discount?.amount, true)}{line("Loyalty points", b.points, true)}{line("Tax", b.tax)}{line("Delivery", b.delivery_fee)}{(b.charges ?? []).map((c: Row) => <div key={c.id} className="total"><span className="muted">{c.label}{c.kind === "percent" && ` ${c.value}%`}{b.can_change && <> <button type="button" className="link-btn" disabled={!!busy} aria-label={`Remove ${c.label}`} onClick={() => act("bill.charge", { bill_no: no, remove: c.id })}>Remove</button></>}</span><span>{pkr(c.amount)}</span></div>)}{line("Tips", b.tips)}{b.paid > 0 && open && line("Already paid", b.paid, true)}
+          {line("Subtotal", b.subtotal)}{line(`Discount${b.discount?.reason ? ` (${b.discount.reason})` : ""}`, b.discount?.amount, true)}{line("Loyalty points", b.points, true)}{line("Tax", b.tax)}{line("Delivery", b.delivery_fee)}{(b.charges ?? []).map((c: Row) => <div key={c.id} className="total"><span className="muted">{c.label}{c.kind === "percent" && ` ${c.value}%`}{b.can_change && <> <button type="button" className="link-btn" disabled={!!busy} aria-label={`Remove ${c.label}`} onClick={() => (c.id.startsWith("room-") ? (setRoom(c), setWindow("room")) : act("bill.charge", { bill_no: no, remove: c.id }))}>Remove</button></>}</span><span>{pkr(c.amount)}</span></div>)}{line("Tips", b.tips)}{b.paid > 0 && open && line("Already paid", b.paid, true)}
           {b.delivery_fee_note && <p className="muted small">{b.delivery_fee_note}</p>}
           <div className="total big"><b>{open ? "To pay" : "Total"}</b><strong>{pkr(open ? b.balance : b.total)}</strong></div>
           {b.credits.map((c: Row) => <Note key={c.id} tone="ok" icon="gift">This customer has a complaint credit of <b>{pkr(c.amount)}</b> ({c.complaint_no}, approved by {c.approved_by}, until {day(c.until)}).<br /><Button busy={!!busy} onClick={() => act("bill.credit", { bill_no: no, credit_id: c.id })}>Use it on this bill</Button></Note>)}
@@ -69,6 +69,9 @@ function Bill({ no }: { no: string }) {
           {window_ === "split" && <Dialog title="Split the bill" onClose={() => { setWindow(null); setParts(1); }}><Num label="Split equally between how many people?" min={1} max={30} step={1} value={parts} onChange={(v) => setParts(Math.max(1, Math.min(30, Math.floor(Number(v)) || 1)))} />
             {b.shares && <><div className="pills">{b.shares.map((s: number, i: number) => <Pill key={i}>{pkr(s)}</Pill>)}</div><p className="muted">Take one payment per person, with any payment method.</p></>}</Dialog>}
           {window_ === "charges" && <AddCharge b={b} onClose={() => setWindow(null)} />}
+          {window_ === "whatsapp" && <SendBill no={no} onClose={() => setWindow(null)} />}
+          {window_ === "room" && room && <NoRoom no={no} c={room} onClose={() => setWindow(null)} />}
+          {b.status === "PAID" && <Button wide icon="chat" onClick={() => setWindow("whatsapp")}>Send the bill on WhatsApp</Button>}
           {window_ === "discount" && <Discount b={b} onClose={() => setWindow(null)} />}
           {window_ === "void" && <Void b={b} onClose={() => setWindow(null)} />}
         </Card>
@@ -106,6 +109,32 @@ function Pay({ b }: { b: Row }) {
 function Foodpanda({ b }: { b: Row }) {
   const { act, busy } = useAct();
   return <><Note>Foodpanda pays this order later. It does not go in the cash drawer.</Note><Button kind="main" className="big" wide busy={!!busy} disabled={!b.day_open} onClick={() => act("bill.pay", { bill_no: b.bill_no, method: "foodpanda" })}>{b.day_open ? "Settle as Foodpanda" : "Start the day first"}</Button></>;
+}
+
+/** Opens WhatsApp with the bill written in it. The link is an ordinary one, so no pop-up blocker stops it. */
+function SendBill({ no, onClose }: { no: string; onClose: () => void }) {
+  const { act } = useAct(), [typed, setTyped] = useState<string | null>(null), screen = useScreen("bill-share", { bill_no: no, phone: useSlow(typed ?? "", 400) });
+  return (
+    <Dialog title="Send the bill on WhatsApp" onClose={onClose}>
+      <Loaded of={screen}>{(d) => { const phone = typed ?? d.known; return <>
+        <Text label="Guest's mobile number" type="tel" value={phone} onChange={setTyped} placeholder="0300 1234567" hint={phone && !d.ok ? "This is not a Pakistani mobile number yet." : d.known && typed === null ? "The number from the order. Ask the guest if it is right." : undefined} />
+        <pre>{d.text}</pre>
+        <p className="muted small">WhatsApp opens with this message. Press Send there. It goes from the WhatsApp number of this phone or computer.</p>
+        {d.link && phone ? <a className="btn main big wide" href={d.link} target="_blank" rel="noreferrer" onClick={() => { void act("bill.whatsapp", { bill_no: no, phone }); }}>Open WhatsApp</a> : <Button kind="main" className="big" wide disabled>Open WhatsApp</Button>}
+      </>; }}</Loaded>
+    </Dialog>
+  );
+}
+
+function NoRoom({ no, c, onClose }: { no: string; c: Row; onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm<Row>({ manager: "", manager_pin: "" });
+  return (
+    <Dialog title={`Remove ${c.label}?`} onClose={onClose}>
+      <p>This is the price of the room ({pkr(c.amount)}). Taking it off is like giving a discount, so it needs approval.</p>
+      <Approval permission="discounts.approve" f={f} set={set} />
+      <div className="buttons"><Button onClick={onClose}>Keep it</Button><Button kind="danger" busy={!!busy} onClick={async () => { if (await act("bill.charge", { bill_no: no, remove: c.id, ...f })) onClose(); set("manager_pin")(""); }}>Remove it</Button></div>
+    </Dialog>
+  );
 }
 
 /** The cashier decides what fits this guest: one from the list, or a one-time charge. */
@@ -194,7 +223,7 @@ export function DayClose() {
               <Tabs label="How to count" value={notes ? "notes" : "total"} onChange={(v) => { setNotes(v === "notes" ? {} : null); setCount(""); }} options={[["total", "Type the total"], ["notes", "Count by notes"]]} />
               {notes ? <Notes list={d.notes} value={notes} onChange={(n, total) => { setNotes(n); setCount(String(total)); }} /> : <Num label="Cash counted (PKR)" value={count} onChange={setCount} />}
               <Button kind="main" disabled={count === ""} onClick={() => setCounted(Number(count))}>Submit count</Button></div>
-              : <CloseForm key={d.count.counted} c={d.count} notes={notes} back={() => { setCounted(null); setNotes(null); setCount(""); }} />}</Card>
+              : <CloseForm key={d.count.counted} c={d.count} d={d} notes={notes} back={() => { setCounted(null); setNotes(null); setCount(""); }} />}</Card>
           {d.moves.length > 0 && <><h2>Cash in and out today</h2><Table rows={d.moves} columns={[{ key: "reason", label: "Reason" }, { key: "at", label: "Time", show: (m) => clock(m.at) }, { key: "kind", label: "Kind", show: (m) => (m.kind === "IN" ? "Put in" : "Taken out") }, { key: "by", label: "By" }, { key: "approved_by", label: "Approved by" }, { key: "amount", label: "Amount", right: true, show: (m) => pkr(m.amount) }]} /></>}
         </>}
         {d.history.length > 0 && <><h2>Past days</h2><Table rows={d.history} columns={[{ key: "date", label: "Date", show: (h) => day(h.date) }, { key: "by", label: "Closed by" }, { key: "net_sales", label: "Net sales", right: true, show: (h) => pkr(h.net_sales) }, { key: "expected", label: "Expected", right: true, show: (h) => pkr(h.expected) }, { key: "counted", label: "Counted", right: true, show: (h) => <>{pkr(h.counted)}{h.notes && <small className="muted"><br />{Object.entries(h.notes as Row).sort((a, b) => Number(b[0]) - Number(a[0])).map(([v, n]) => (v === "1" ? `coins ${num(n)}` : `${num(v)} × ${n}`)).join(", ")}</small>}</> },
@@ -213,12 +242,30 @@ function Notes({ list, value, onChange }: { list: number[]; value: Row; onChange
       <div className="total big"><b>Counted</b><strong>{pkr(add(value))}</strong></div></div>
   );
 }
-function CloseForm({ c, notes, back }: { c: Row; notes: Row | null; back: () => void }) {
+/** The same sum the server made, in words: how much should be there, and what to look at when it is not. */
+function WhyThis({ c, d }: { c: Row; d: Row }) {
+  const p = c.parts, line = (label: string, n: number, sign = "+") => (n || sign === "" ? <div className="total"><span>{label}</span><span>{sign && `${sign} `}{pkr(n)}</span></div> : null), short = c.difference < 0;
+  const look = [d.with_riders.length > 0 && `Riders still have cash: ${d.with_riders.map((r: Row) => `${r.name} ${pkr(r.cash)}`).join(", ")}. It is not counted as cash sales yet, so if they already gave it to you, receive it under Riders.`,
+    short ? "Was cash taken out for shopping, ice or a supplier, and not written down? Record it with Cash in or out." : "Was change or other cash put in the drawer, and not written down? Record it with Cash in or out.",
+    short ? "Was a card or online payment pressed as Cash?" : "Was a cash payment pressed as Card or Online, or was a bill paid but never marked as paid?",
+    short ? "Did a guest get too much change?" : "Did a guest get too little change?", "Count the notes once more, also the ones under the tray."].filter(Boolean) as string[];
+  return (
+    <>
+      <Note tone={c.difference ? "bad" : "ok"}><b>{!c.difference ? "The drawer is right." : short ? `${pkr(-c.difference)} is missing from the drawer.` : `There is ${pkr(c.difference)} more in the drawer than there should be.`}</b><br />You counted {pkr(c.counted)}. The app says there should be {pkr(c.expected)}.</Note>
+      <details open={c.difference !== 0 || undefined}><summary>How the app knows what should be there</summary>
+        {line("Cash when the day started", p.opening, "")}{line("Bills paid in cash", p.sales)}{line("Tips in cash", p.tips)}{line("Cash put in", p.cash_in)}{line("Cash taken out", p.cash_out, "−")}{line("Cash given back to guests", p.refunds, "−")}
+        <hr /><div className="total"><b>Should be in the drawer</b><b>{pkr(c.expected)}</b></div>
+        <p className="muted small">Card, online and Foodpanda money is not in the drawer, so it is not in this sum.</p></details>
+      {c.difference !== 0 && <Card className="soft"><h3>Check these first</h3><ul className="tips">{look.map((t) => <li key={t}>{t}</li>)}</ul><p className="muted small">Found it? Press Count again. If you can't find it, write a note and close the day: the note stays with this day.</p></Card>}
+    </>
+  );
+}
+function CloseForm({ c, d, notes, back }: { c: Row; d: Row; notes: Row | null; back: () => void }) {
   const { act, busy } = useAct(), [f, set] = useForm({ float_left: String(c.float_left), note: "" });
   return (
     <div className="stack">
       <div className="grid four stats"><Stat label="Counted" value={pkr(c.counted)} /><Stat label="Expected" value={pkr(c.expected)} /><Stat label="Difference" tone={c.difference ? "bad" : "ok"} value={pkr(c.difference)} /><Stat label="Net sales" value={pkr(c.net_sales)} /></div>
-      <p className="muted small">Expected = opening cash + cash sales + cash tips − cash refunds + cash in − cash out.</p>
+      <WhyThis c={c} d={d} />
       <div className="narrow stack"><Num label="Cash to leave in the drawer for the next day (PKR)" max={c.counted} value={f.float_left} onChange={set("float_left")} />
         <Text label={c.note_needed ? "Note (required: the drawer does not match)" : "Note (optional)"} value={f.note} onChange={set("note")} />
         <Button kind="main" icon="lock" busy={!!busy} disabled={c.note_needed && !f.note.trim()} onClick={async () => { if (await act("day.close", { counted: c.counted, float_left: Number(f.float_left), note: f.note, notes: notes ? Object.fromEntries(Object.entries(notes).filter(([, n]) => Number(n))) : undefined })) back(); }}>Close day</Button><Button icon="back" disabled={!!busy} onClick={back}>Count again</Button></div>

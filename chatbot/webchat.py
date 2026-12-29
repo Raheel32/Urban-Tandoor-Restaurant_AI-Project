@@ -28,6 +28,7 @@ from datetime import timedelta
 from app import abuse, complaints, config, customers, delivery, hours, livechat, loyalty, ratings
 from app import reservations, table_access
 from app import bills as bill_service
+from app import raast
 from app import marketing as marketing_consent
 from app import deals as deal_service
 from app import orders as order_service
@@ -698,7 +699,8 @@ class ChatService:
         lines = [{**ln, "image": self.image_url(ln.get("menu_id"))} for ln in cards.order_lines(order)]
         ended = order["status"] in (order_service.REJECTED, order_service.CANCELLED)
         bill = bill_service.bill_summary(bill_service.bill_for_order(self.db, order["order_no"])) if order.get("bill_no") else None
-        return {**view, "lines": lines, "steps": steps, "ended": ended, "bill": bill,
+        return {**view, "lines": lines, "steps": steps, "ended": ended, "bill": bill, "raast": raast.for_order(self.db, order, self.now_fn),
+                "raast_later": raast.waits_for_call(self.db, order),
                 "can_cancel": order["status"] == order_service.PENDING, "poll_seconds": 15,
                 "complaint": complaints.customer_view(complaints.for_order(self.db, order["order_no"])),
                 "complaint_kinds": complaints.KINDS, "rating": ratings.customer_view(self.db, order, self.now_fn),

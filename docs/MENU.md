@@ -58,3 +58,14 @@ guesses in the data file never get the mark.
 Store settings > **Banners**: at most 8 photos for the top of the ordering app, each with a title, what it opens, and a last
 day. Deals that can be ordered now can follow by themselves. A banner for a dish that is switched off is hidden.
 Code: `app/banners.py`.
+
+## New dish
+
+Menu > **New dish**: name, category, price, and if you like a description, cooking time, photo and recipe.
+
+- It is saved **hidden**: customers, the AI and the order screens do not know it. It is under **Not on sale yet**.
+- Look at it, then press **Put on sale** (for this branch, or tick every branch).
+- With a recipe the stock goes down by itself. Without one it does not, and the dish never shows as sold out.
+- Only dishes that were added here can get a new name, photo or recipe here, or be deleted. A dish that was ordered cannot
+  be deleted: switch it off.
+- Own dishes have numbers from MENU5001. An import of the data files keeps them, also with `--prune`.

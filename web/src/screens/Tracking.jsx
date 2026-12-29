@@ -128,7 +128,16 @@ export default function Tracking() {
               </button>
             )}
             {order.phone_check && <div className="note">📞 {order.phone_check}</div>}
-            {order.transfer_details && <div className="note"><strong>Online transfer:</strong> {order.transfer_details}</div>}
+            {order.raast && (
+              <section className="box stack" aria-label="QR se payment" style={{ gap: 8, textAlign: "center", alignItems: "center" }}>
+                <h2 className="label" style={{ margin: 0 }}>Bank app se pay karein (Raast)</h2>
+                <img src={order.raast.image} alt={`Raast QR code, ${rs(order.raast.amount)}`} style={{ width: 220, height: 220, maxWidth: "100%" }} />
+                <strong>{rs(order.raast.amount)}</strong>
+                <p className="muted" style={{ margin: 0 }}>Naam check karein: <b>{order.raast.title}</b><br />Isi phone se pay karna ho to screenshot le kar bank app mein scan karein. Note mein {order.order_no} likh dein.<br />Paise aane par staff order aage barhaye ga.</p>
+              </section>
+            )}
+            {order.raast_later && <div className="note">💳 Restaurant ki call ke baad payment ka QR code yahin nazar aaye ga. Abhi paise na bhejein.</div>}
+            {order.transfer_details && !order.raast && !order.raast_later && <div className="note"><strong>Online transfer:</strong> {order.transfer_details}</div>}
 
             <div className="row">
               {app.settings?.restaurant_phone && (

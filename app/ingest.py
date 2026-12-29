@@ -68,7 +68,7 @@ def upsert_collection(coll, docs: list, prune: bool, seed_only: bool = False) ->
     for d in changed_docs:                                  # changed documents are few; replace one by one
         coll.replace_one({"_id": d["_id"]}, d)
     inserted, updated = len(new_docs), len(changed_docs)
-    pruned = coll.delete_many({"_id": {"$nin": ids}}).deleted_count if prune and not seed_only else 0
+    pruned = coll.delete_many({"_id": {"$nin": ids}, "added_in_app": {"$ne": True}}).deleted_count if prune and not seed_only else 0
     return {"docs": len(docs), "inserted": inserted, "updated": updated,
             "unchanged": len(docs) - inserted - updated, "pruned": pruned}
 

@@ -33,7 +33,7 @@ def _join(parts) -> str | None:
 
 def build_documents(db) -> list:
     docs: list = []
-    menu = list(db["menu_items"].find({}).sort("_id"))
+    menu = list(db["menu_items"].find({"catalog_status": {"$ne": "Hidden"}}).sort("_id"))      # app/menu_settings.py HIDDEN
 
     for m in menu:
         shown_variants = [v for v in m.get("variants", []) if v.get("shown_in_menu", "Yes") == "Yes"]

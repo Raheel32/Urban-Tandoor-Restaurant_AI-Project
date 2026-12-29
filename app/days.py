@@ -170,6 +170,7 @@ def day_totals(db, day: dict) -> dict:
             "tips": out(sum(tips.values(), money(0)) - sum(refund_tips.values(), money(0))),
             "tips_refunded": out(sum(refund_tips.values(), money(0))), "discounts": out(discounts), "points": out(points),
             "bills_paid": bills_paid,
+            "cash_refunds": out(refunds["cash"] + refund_tips["cash"]),                 # everything that left the drawer again
             "bills_voided": voids, "cash_in": out(cash_in), "cash_out": out(cash_out),
             "opening_float": day["opening_float"], "expected_cash": out(expected)}
 

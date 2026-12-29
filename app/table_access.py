@@ -184,6 +184,13 @@ def done(db, branch_id: str, request_id, *, by: str = "staff", now_fn=now_pkt) -
 
 
 # ---------------------------------------------------------------- what the guests see
+def _room(db, table: dict) -> str | None:
+    """What this room costs, shown before anybody orders (app/rooms.py)."""
+    from . import rooms
+    room = rooms.for_table(db, table["branch_id"], table["table_no"])
+    return rooms.text(room) if room else None
+
+
 def guest_view(db, table: dict | None) -> dict | None:
     """`table` = what the chat remembers: {"branch_id", "table_no", "visit"?}. Before the PIN only the table's name is shown;
     after it, everything ordered at the table (also from the other phones), without names."""
@@ -197,7 +204,7 @@ def guest_view(db, table: dict | None) -> dict | None:
     view = {"table_no": table["table_no"], "label": doc.get("label") or f"Table {table['table_no']}",
             "branch": {"id": table["branch_id"], "name": branch.get("branch_name")},
             "verified": valid(db, table["branch_id"], table["table_no"], table.get("visit")),
-            "ended": False, "orders": [], "total_pkr": 0, "asked": [], "pay": []}
+            "ended": False, "room": _room(db, table), "orders": [], "total_pkr": 0, "asked": [], "pay": []}
     if not view["verified"]:
         view["ended"] = bool(table.get("visit"))                   # they had the right PIN; it was renewed since (bill paid)
         return view

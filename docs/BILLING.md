@@ -212,3 +212,14 @@ out on a charge. Every charge is in Activity with the name of who added it. Code
 ## Find an old bill
 
 The search at the top finds bills of any day at this branch: the last digits of the number, `BILL-33`, or the name.
+
+## Send the bill on WhatsApp
+
+Three dots on the bill (or the button on a paid bill) > **Send on WhatsApp**. WhatsApp opens with the bill written in the message;
+staff press Send. It goes from the WhatsApp of that phone or computer, not from the bot, so it costs nothing. Activity notes that it
+was opened, not that it was sent.
+
+## Day close in words
+
+After the count, the screen says how much is missing or too much, shows the whole sum, and lists what to check first. Before the count
+it still shows nothing, so nobody can type the expected number.

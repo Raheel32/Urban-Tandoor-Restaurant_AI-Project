@@ -26,6 +26,14 @@ def is_coming_soon(item: dict) -> bool:
     return str(item.get("catalog_status") or "Active") != "Active"
 
 
+HIDDEN = "Hidden"
+
+
+def is_hidden(item: dict) -> bool:
+    """A new dish that was typed in but not switched on yet: nobody but staff sees it, also not as "Coming soon"."""
+    return item.get("catalog_status") == HIDDEN
+
+
 def _get(db, key: str, default: bool) -> bool:
     return bool((db[COLLECTION].find_one({"_id": DOC_ID}) or {}).get(key, default))
 

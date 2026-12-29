@@ -11,10 +11,10 @@ from datetime import timedelta
 from chatbot.catalog import Catalog
 
 from .. import table_access as tac
-from .. import assistant as ast, attendance as att, banners as bnr, bills as bil, charges as chg, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
+from .. import activity, assistant as ast, attendance as att, banners as bnr, bills as bil, charges as chg, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
 from .. import hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt, menu_admin as mad
 from .. import menu_settings as mnu
-from .. import orders as svc, pairings as prs, print_settings as pst, raast as rst, reports as rpt
+from .. import orders as svc, pairings as prs, print_settings as pst, raast as rst, reports as rpt, rooms as rms
 from .. import reservations as rsv, riders as rdr
 from .. import staff as stf, tickets as tkt
 from . import DashError
@@ -277,10 +277,24 @@ def bill_charge(c: Ctx) -> dict:
     """An extra charge the cashier chose for this bill (app/charges.py)."""
     no, q = _bill(c)["bill_no"], c.q
     if q.get("remove"):
-        b = chg.remove(c.db, no, str(q["remove"]), by=c.by)
+        b = chg.remove(c.db, no, str(q["remove"]), by=c.by, approved_by=_approval(c, "discounts.approve") if chg.is_room(q["remove"]) else None)
         return {"message": f"{no}: charge removed. To pay: PKR {b['balance']:,}."}
     b = chg.add(c.db, no, ready_id=q.get("id") or None, label=q.get("label"), value=q.get("value"), by=c.by)
     return {"message": f"{no}: {b['charges'][-1]['label']} added. To pay: PKR {b['balance']:,}."}
+
+
+def bill_whatsapp(c: Ctx) -> dict:
+    """Staff opened WhatsApp with this bill. Only noted: whether they pressed Send there, nobody can know."""
+    no, phone = _bill(c)["bill_no"], svc.normalize_phone(c.q.get("phone"))
+    if not phone:
+        raise DashError("Type a mobile number such as 0300 1234567.")
+    activity.log(c.db, "bill.whatsapp", by=c.by, branch_id=c.branch_id, ref=no, detail=f"to {svc.mask_phone(phone)}")
+    return {}
+
+
+def rooms_save(c: Ctx) -> dict:
+    rooms = rms.save(c.db, c.branch_id, [r for r in c.q.get("rooms") or [] if isinstance(r, dict)], by=c.by)
+    return {"message": "Room prices saved. They count for new orders." if rooms else "No room has its own price now."}
 
 
 def charges_save(c: Ctx) -> dict:
@@ -554,6 +568,54 @@ def dish_switch(c: Ctx) -> dict:
             + " Customers see it within 30 seconds."}
 
 
+def _picture(c: Ctx) -> bytes | None:
+    text = str(c.q.get("image") or "").partition(",")[2]             # "data:image/jpeg;base64,...."
+    if len(text) * 3 // 4 > bnr.MAX_BYTES:
+        raise DashError("The photo is too big (4 MB at most).", 413)
+    return base64.b64decode(text) if text else None
+
+
+def _dish_form(c: Ctx) -> dict:
+    return {k: c.q.get(k) for k in ("name", "category_id", "description", "minutes")} | {
+        "recipe": [r for r in c.q.get("recipe") or [] if isinstance(r, dict)][:40]}
+
+
+def dish_add(c: Ctx) -> dict:
+    where, photo = _which_branches(c), _picture(c)
+    d = mad.add_dish(c.db, **_dish_form(c), price=c.q.get("price"), branch_ids=where, by=c.by)
+    done = f"{d['item_name']} is saved, but hidden. Look at it, then press Put on sale."
+    if photo:
+        try:
+            mad.set_photo(c.db, d["_id"], photo, by=c.by)
+        except mad.MenuAdminError as exc:                            # the dish is saved: do not lose what was typed
+            done += f" The photo was not saved: {exc}"
+    return {"message": done, "id": d["_id"]}
+
+
+def _only_mine(c: Ctx) -> None:
+    """A dish that other branches sell too is changed only by somebody who works at all of them."""
+    d = c.db["menu_items"].find_one({"_id": str(c.q.get("id") or "")}, {"branches.branch_id": 1}) or {}
+    if not {b["branch_id"] for b in d.get("branches") or []} <= set(c.my_branches()):
+        raise DashError("Another branch sells this dish too: only somebody who works at all branches may change it.", 403)
+
+
+def dish_edit(c: Ctx) -> dict:
+    _only_mine(c)
+    photo = _picture(c)
+    d = mad.edit_dish(c.db, c.q.get("id"), **_dish_form(c), by=c.by)
+    if photo:
+        mad.set_photo(c.db, d["_id"], photo, by=c.by)
+    mad.refresh_search(c.db)
+    return {"message": f"{d['item_name']} saved."}
+
+
+def dish_delete(c: Ctx) -> dict:
+    _only_mine(c)
+    d = mad.delete_dish(c.db, c.q.get("id"), by=c.by)
+    mad.refresh_search(c.db)
+    return {"message": f"{d['item_name']} deleted."}
+
+
 def dish_marks(c: Ctx) -> dict:
     if c.me.get("branch_ids"):                                       # the labels are the same at every branch
         raise DashError("Labels count for every branch: only somebody who works at all branches may change them.", 403)
@@ -793,6 +855,8 @@ ACTIONS = {
     "bill.pay": (bill_pay, ("bills.manage",)), "bill.void": (bill_void, ("bills.manage",)),
     "bill.credit": (bill_credit, ("bills.manage",)), "bill.points": (bill_points, ("bills.manage",)),
     "bill.print": (bill_print, ("bills.manage",)), "bill.charge": (bill_charge, ("bills.manage",)),
+    "bill.whatsapp": (bill_whatsapp, ("bills.manage",)), "rooms.save": (rooms_save, ("charges.manage",)),
+    "dish.add": (dish_add, ("store.manage",)), "dish.edit": (dish_edit, ("store.manage",)), "dish.delete": (dish_delete, ("store.manage",)),
     "charges.save": (charges_save, ("charges.manage",)),
     "attendance.in": (attendance_in, ()), "attendance.out": (attendance_out, ()),      # everybody, only for themselves
     "attendance.correct": (attendance_correct, ("attendance.manage",)),

@@ -98,6 +98,7 @@ export default function Table() {
       <main className="scroll">
         <div className="hello"><h1>{t.label}</h1><p>{t.branch.name}</p></div>
         {t.ended && <div className="note" role="status">Shukriya! Is table ka bill ho gaya hai. Aur order karna hai to waiter se naya PIN lein.</div>}
+        {t.room && <div className="note">ℹ️ {t.room} <span className="muted">Yeh bill mein alag line par nazar aaye ga.</span></div>}
         <button className="btn" onClick={() => app.go("/menu")}>{t.orders.length ? "Aur order karein" : "Menu dekhein aur order karein"}</button>
         {!verified && <PinForm />}
         {verified && (
@@ -113,7 +114,7 @@ export default function Table() {
               ))}
               {t.total_pkr > 0 && <><div className="divider" />
                 <div className="line-sum" style={{ fontWeight: 600, fontSize: 16 }}><span>Total</span><span>{rs(t.total_pkr)}</span></div>
-                <p className="muted" style={{ margin: 0 }}>Discount ya tax ho to bill mein nazar aaye ga.</p></>}
+                <p className="muted" style={{ margin: 0 }}>Discount, tax ya room charge ho to bill mein nazar aaye ga.</p></>}
             </section>
             {(t.pay || []).map((p) => (
               <section className="box stack" key={p.bill_no} aria-label="QR se payment" style={{ gap: 8, textAlign: "center", alignItems: "center" }}>

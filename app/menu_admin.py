@@ -16,6 +16,8 @@ So every change is also written down in `staff_changes`, and reapply() puts the 
 
 Orders that were already placed keep the price they were placed with.
 """
+from pymongo.errors import DuplicateKeyError
+
 from chatbot.clock import now_pkt
 
 from . import activity, config, menu_settings
@@ -70,7 +72,9 @@ def view(item: dict, branch_id: str) -> dict | None:
     return {"id": item["_id"], "name": item["item_name"], "category": item.get("category") or "Other", "price": price,
             "on": offer.get("enabled_for_order") == YES, "paused": offer.get("enabled_for_order") == PAUSED,
             "draft": menu_settings.is_coming_soon(item), "status": item.get("catalog_status") or "Active",
-            "recipe": bool(item.get("recipe")), "special": bool(item.get("chef_special")), "veg": veg_mark(item),
+            "recipe": bool(item.get("recipe")), "hidden": menu_settings.is_hidden(item), "mine": bool(item.get("added_in_app")),
+            "description": item.get("description") or "", "category_id": item.get("category_id"), "minutes": item.get("prep_time_min"),
+            "parts": [{"id": r["ingredient_id"], "qty": r["qty_per_portion"]} for r in item.get("recipe") or []], "special": bool(item.get("chef_special")), "veg": veg_mark(item),
             "prices": {b["branch_id"]: b.get("price_pkr") for b in item.get("branches") or []},
             "sizes": [{"id": v["variant_id"], "name": v.get("variant_name") or v["variant_id"], "normal": is_normal(item, v),
                        "price": price if is_normal(item, v) else v.get("price_pkr"), "on": v.get("approved_for_orders") == YES}
@@ -235,6 +239,122 @@ def set_marks(db, menu_id: str, *, special: bool | None = None, veg: str | None 
     new = _save(db, "menu_items", item, fields, by, now_fn())
     activity.log(db, "menu.marks", by=by, ref=item["_id"], now=now_fn(), detail=f"{item['item_name']}: {', '.join(said)}")
     return new
+
+
+# ---------------------------------------------------------------- a new dish
+FIRST_OWN = 5001                    # own dishes are MENU5001, MENU5002 ...: the data files can grow without a clash
+
+
+def _recipe(db, rows) -> list:
+    found, seen = [], set()
+    for r in rows or []:
+        if not r.get("id"):
+            continue
+        part = db["ingredients"].find_one({"_id": str(r["id"])})
+        if part is None or part["_id"] in seen:
+            raise MenuAdminError("Choose every ingredient once, from the list.", 422)
+        seen.add(part["_id"])
+        try:
+            qty = float(r.get("qty") or 0)
+        except (TypeError, ValueError):
+            qty = 0
+        if not 0 < qty <= 1000:                           # also refuses "nan"
+            raise MenuAdminError(f"{part['ingredient_name']}: type how much one plate needs.", 422)
+        found.append({"ingredient_id": part["_id"], "ingredient_name": part["ingredient_name"], "unit": part.get("unit"), "qty_per_portion": round(qty, 4)})
+    return found
+
+
+def _about(db, *, name, category_id, description, minutes, recipe, own_id=None) -> dict:
+    """The checked fields that a new dish and a change of one have in common."""
+    name = clean(name, 60)
+    if len(name) < 3:
+        raise MenuAdminError("Give the dish a name (3 to 60 letters).", 422)
+    if any(clean(i["item_name"], 60).lower() == name.lower() and i["_id"] != own_id for i in db["menu_items"].find({}, {"item_name": 1})):
+        raise MenuAdminError(f"There is already a dish called {name}. Search for it, also under Not on sale yet.")
+    category = db["categories"].find_one({"_id": str(category_id or "")})
+    if category is None:
+        raise MenuAdminError("Choose a category.", 422)
+    try:
+        minutes = int(minutes or 0)
+    except (TypeError, ValueError):
+        minutes = -1
+    if not 0 <= minutes <= 240:
+        raise MenuAdminError("Cooking time: from 0 to 240 minutes.", 422)
+    parts = _recipe(db, recipe)
+    return {"item_name": name, "category_id": category["_id"], "category": category["category_name"], "description": clean(description, 200) or None,
+            "prep_time_min": minutes or None, "recipe": parts, "recipe_linked": "Yes" if parts else "No"}
+
+
+def add_dish(db, *, name, category_id, price, branch_ids: list, description=None, minutes=None, recipe=None, by: str = "staff",
+             now_fn=now_pkt) -> dict:
+    """A new dish, HIDDEN from customers until somebody presses "Put on sale" (set_on_sale)."""
+    about, amount, now = _about(db, name=name, category_id=category_id, description=description, minutes=minutes, recipe=recipe), _price(price), now_fn()
+    names = {b["_id"]: b["branch_name"] for b in db["branches"].find({"_id": {"$in": list(branch_ids)}}, {"branch_name": 1})}
+    if not names:
+        raise MenuAdminError("Choose a branch.", 422)
+    for _ in range(5):
+        last = max((int(d["_id"][4:]) for d in db["menu_items"].find({"added_in_app": True}, {"_id": 1})), default=FIRST_OWN - 1)
+        key = f"MENU{last + 1}"
+        doc = {"_id": key, "menu_id": key, **about, "base_price_pkr": amount, "currency": "PKR", "item_type": "Food",
+               "catalog_status": menu_settings.HIDDEN, "dietary_hint": VEG[""], "allergen_hint": "Not verified", "allergen_verified": "Unverified",
+               "service_window": "All day", "slug": f"utg-own-{last + 1}", "data_provenance": "Added in the dashboard", "added_in_app": True,
+               "variants": [{"variant_id": f"VAR-{key}-STD", "variant_name": "Regular / Standard", "price_pkr": amount, "shown_in_menu": "Yes",
+                             "approved_for_orders": YES}], "addons": [], "aliases": [],
+               "branches": [{"branch_id": b, "branch_menu_id": f"{key}-{b[-3:]}", "branch_name": n, "enabled_for_order": PAUSED, "price_pkr": amount,
+                             "base_variant_orderable": YES} for b, n in sorted(names.items())],
+               "created_at": iso(now), "updated_at": iso(now)}
+        doc = {k: v for k, v in doc.items() if v is not None}
+        try:
+            db["menu_items"].insert_one(doc)
+            break
+        except DuplicateKeyError:                             # two people added a dish at the same moment
+            continue
+    else:
+        raise MenuAdminError("Please try again.")
+    activity.log(db, "menu.added", by=by, ref=key, now=now, detail=f"{doc['item_name']}: PKR {amount:,}, hidden")
+    return doc
+
+
+def _own(db, menu_id) -> dict:
+    item = _dish(db, menu_id)
+    if not item.get("added_in_app"):
+        raise MenuAdminError("Only dishes that were added in the dashboard can be changed here.")
+    return item
+
+
+def edit_dish(db, menu_id: str, *, name, category_id, description=None, minutes=None, recipe=None, by: str = "staff", now_fn=now_pkt) -> dict:
+    item, now = _own(db, menu_id), now_fn()
+    about = _about(db, name=name, category_id=category_id, description=description, minutes=minutes, recipe=recipe, own_id=item["_id"])
+    r = db["menu_items"].update_one({"_id": item["_id"], "updated_at": item["updated_at"]}, {"$set": {**about, "updated_at": iso(now)}})
+    if r.matched_count != 1:
+        raise MenuAdminError("Somebody just changed the same dish. Look at it again, then retry.")
+    activity.log(db, "menu.edited", by=by, ref=item["_id"], now=now, detail=about["item_name"])
+    return _dish(db, menu_id)
+
+
+def set_photo(db, menu_id: str, raw: bytes, *, by: str = "staff") -> None:
+    from .images import ImageWriter, to_webp
+    item = _own(db, menu_id)
+    try:
+        picture = to_webp(raw)
+    except Exception:
+        raise MenuAdminError("This file is not a photo that can be read. Use a JPG or PNG.", 422)
+    ImageWriter(db).put(item["_id"], picture, "upload")
+    activity.log(db, "menu.photo", by=by, ref=item["_id"], detail=item["item_name"])
+
+
+def delete_dish(db, menu_id: str, *, by: str = "staff") -> dict:
+    """Only a dish that was never ordered (a typing mistake). An old dish is switched off, so past orders and reports stay right."""
+    item = _own(db, menu_id)
+    if db["orders"].find_one({"$or": [{"lines.menu_id": item["_id"]}, {"lines.parts.menu_id": item["_id"]}]}, {"_id": 1}):
+        raise MenuAdminError("This dish was ordered before. Switch it off instead, so old bills and reports stay right.")
+    if db["deals"].find_one({"$or": [{"items.menu_id": item["_id"]}, {"choice_groups.options.menu_id": item["_id"]}]}, {"_id": 1}):
+        raise MenuAdminError("This dish is in a deal. Take it out of the deal first.")
+    db["menu_items"].delete_one({"_id": item["_id"]})
+    db[config.IMAGE_COLLECTION].delete_one({"_id": item["_id"]})
+    db[CHANGES].delete_one({"_id": f"menu_items:{item['_id']}"})
+    activity.log(db, "menu.deleted", by=by, ref=item["_id"], detail=item["item_name"])
+    return item
 
 
 def set_address(db, branch_id: str, address, *, by: str = "staff", now_fn=now_pkt) -> dict:

@@ -43,6 +43,7 @@ export const NAV: Group[] = [
     { path: "areas", label: "Delivery areas", may: ["store.manage"] },
     { path: "printing", label: "Printing", may: ["printing.manage"] },
     { path: "charges", label: "Extra charges", may: ["charges.manage"] },
+    { path: "rooms", label: "Room prices", may: ["charges.manage"] },
     { path: "payment-qr", label: "Payment QR", may: ["raast.manage"] }] },
   { label: "Admin", icon: "shield", items: [
     { path: "attendance", label: "Attendance", may: ["attendance.manage"] },
