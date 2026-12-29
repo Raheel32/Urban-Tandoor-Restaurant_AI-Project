@@ -249,7 +249,7 @@ export function Riders() {
     <Loaded of={screen}>{(d) => (
       <Page sub="Riders on the road, the cash they hold, and their accounts" actions={may("riders.manage") && <Button kind="main" icon="add" onClick={() => setEdit({})}>Add rider</Button>}>
         <div className="grid three stats"><Stat label="On the road" value={d.on_road.reduce((s: number, r: Row) => s + r.orders, 0)} note={d.on_road.map((r: Row) => `${r.name} (${r.orders})`).join(", ")} />
-          <Stat label="Cash with riders" value={pkr(d.cash_total)} /><Stat label="Card slips to confirm" value={d.cards_total} /></div>
+          <Stat label="Cash with riders" value={pkr(d.cash_total)} /><Stat label="Payments to confirm" value={d.cards_total} /></div>
         {may("bills.manage") && <><h2>Cash to hand in</h2>
           {!d.day_open && d.held.length > 0 && <Note tone="warn">Start the day first: the cash goes into the drawer of an open day.</Note>}
           {d.held.length ? <div className="grid two">{d.held.map((r: Row) => <HandIn key={r.phone} r={r} open={d.day_open} />)}</div> : <p className="card muted">No rider is holding any money.</p>}</>}

@@ -7,13 +7,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from chatbot import cards
 from chatbot.catalog import Catalog
 from chatbot.clock import now_pkt
 
 from .. import table_access as tac
 from .. import activity, assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
-from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, ratings as rtg
+from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, raast as rst, ratings as rtg
 from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
 from ..money import money, out
 from . import DashError
@@ -21,7 +22,7 @@ from . import DashError
 ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table."), "bills": ("bill.",), "days": ("day.",),
                    "stock": ("inventory.", "po."), "staff": ("staff.",), "ai": ("assistant.",), "accounts": ("customer.",),
                    "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
-                   "riders": ("rider.",), "leads": ("leads.",), "menu": ("menu.", "branch.")}
+                   "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.")}
 
 
 @dataclass

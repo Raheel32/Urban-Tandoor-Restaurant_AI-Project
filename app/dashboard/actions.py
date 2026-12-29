@@ -14,10 +14,10 @@ from .. import table_access as tac
 from .. import assistant as ast, bills as bil, complaints as cmp, config, customers as cus, days as dys, deals as dls, delivery as dlv
 from .. import hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt, menu_admin as mad
 from .. import menu_settings as mnu
-from .. import orders as svc, pairings as prs, print_settings as pst, reports as rpt, reservations as rsv, riders as rdr
+from .. import orders as svc, pairings as prs, print_settings as pst, raast as rst, reports as rpt
+from .. import reservations as rsv, riders as rdr
 from .. import staff as stf, tickets as tkt
 from . import DashError
-from .. import raast as rst
 from .screens import Ctx, _lead_rows, may_cancel
 
 LOGO_MAX_BYTES = 2_000_000

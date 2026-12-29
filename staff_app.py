@@ -66,6 +66,7 @@ from app import livechat as lch                         # noqa: E402
 from app import complaints as cmp                       # noqa: E402
 from app import marketing as mkt                        # noqa: E402
 from app import loyalty as loy                          # noqa: E402
+from app import raast                                   # noqa: E402
 from app import ratings as rtg                          # noqa: E402
 from app import riders as rdr                           # noqa: E402
 from app import pairings as prs                         # noqa: E402
@@ -830,7 +831,7 @@ def view_riders(db, branch_id, now) -> None:
                               type="primary")
                 for o in r["cards"]:
                     x, y, z = st.columns([2, 2, 1], vertical_alignment="bottom")
-                    x.markdown(f"💳 {o['order_no']} · PKR {o['amount']:,}")
+                    x.markdown(f"{'📲 Raast, check the bank app:' if o.get('online') else '💳'} {o['order_no']} · PKR {o['amount']:,}")
                     y.text_input("Slip number (optional)", key=f"slip_{o['order_no']}")
                     z.button("Slip received", key=f"slip_go_{o['order_no']}", on_click=rider_card, args=(o["order_no"],))
         past = rdr.hand_ins(db, branch_id)

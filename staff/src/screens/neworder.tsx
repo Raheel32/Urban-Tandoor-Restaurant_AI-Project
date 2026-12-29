@@ -70,8 +70,8 @@ function Form({ d, table }: { d: Row; table: string }) {
         <Card id={cartId} className="cart" aria-label="The order">
           <div className="row between"><h2>The order</h2><span className="muted">{items ? plural(items, "item") : ""}</span></div>
           {!cart.length && <p className="muted">Tap a dish to add it.</p>}
-          <div className="list">{cart.map((l) => <div key={l.key} className="list-row"><span className="grow"><b>{l.name}</b>{[l.size && l.size.name !== "Regular" && l.size.name, ...l.extras.map((e) => `+ ${e.name}`), ...l.choices.map((c) => c.name), l.note].filter(Boolean).map((t, i) => <small key={i} className="muted">{t as string}</small>)}<small>{pkr(l.qty * l.price)}</small></span>
-            <span className="count"><Button icon={l.qty === 1 ? "trash" : "minus"} aria-label={l.qty === 1 ? `Remove ${l.name}` : `One less ${l.name}`} onClick={() => count(l, -1)} /><b aria-live="polite">{l.qty}</b><Button icon="add" aria-label={`One more ${l.name}`} disabled={l.qty >= MOST} onClick={() => count(l, 1)} /></span></div>)}</div>
+          <div className="list">{cart.map((l) => <div key={l.key} className="list-row"><span className="grow"><b>{l.name}</b>{[l.size && l.size.many && l.size.name, ...l.extras.map((e) => `+ ${e.name}`), ...l.choices.map((c) => c.name), l.note].filter(Boolean).map((t, i) => <small key={i} className="muted">{t as string}</small>)}<small>{pkr(l.qty * l.price)}</small></span>
+            <span className="qty-box"><Button icon={l.qty === 1 ? "trash" : "minus"} aria-label={l.qty === 1 ? `Remove ${l.name}` : `One less ${l.name}`} onClick={() => count(l, -1)} /><b aria-live="polite">{l.qty}</b><Button icon="add" aria-label={`One more ${l.name}`} disabled={l.qty >= MOST} onClick={() => count(l, 1)} /></span></div>)}</div>
           <hr />
           {kind === "takeaway" && <Text label="Name to call out (optional)" value={f.name} onChange={set("name")} />}
           {kind === "dine_in" && <Select label="Table" value={f.table_no} onChange={set("table_no")} options={[["", "Choose the table"], ...d.tables.map((t: Row) => [String(t.no), `${t.label}${t.seated ? " (guests are here)" : ""}`] as [string, string])]} />}
@@ -81,10 +81,12 @@ function Form({ d, table }: { d: Row; table: string }) {
           <Text label="Note for the kitchen (optional)" value={f.note} onChange={set("note")} maxLength={300} />
           {kind === "delivery" && <div className="total"><span className="muted">Delivery</span><span>{fee === null ? "Choose the area" : fee === undefined ? "Not set up" : fee ? pkr(fee) : "Free"}</span></div>}
           {area?.min != null && sum < area.min && cart.length > 0 && <Note tone="warn">{area.name} needs an order of {pkr(area.min)} or more.</Note>}
+          <div className="cart-end">
           <div className="total big"><b>Total</b><strong>{pkr(sum + (fee ?? 0))}</strong></div>
           {missing && cart.length > 0 && <p className="muted small" role="status">{missing}</p>}
           <Button kind={kind === "takeaway" && may("bills.manage") ? "plain" : "main"} wide className="big" icon="pot" busy={busy === "send"} disabled={!!missing || !!busy} onClick={() => send(false)}>Send to kitchen</Button>
           {may("bills.manage") && kind !== "delivery" && <Button kind={kind === "takeaway" ? "main" : "plain"} wide className="big" icon="cash" busy={busy === "pay"} disabled={!!missing || !!busy} onClick={() => send(true)}>Send and take payment</Button>}
+          </div>
         </Card>
       </div>
       {narrow && items > 0 && <button type="button" className="to-cart" onClick={() => document.getElementById(cartId)?.scrollIntoView({ behavior: "smooth", block: "start" })}><span>{plural(items, "item")}</span><b>{pkr(sum)}</b><span>See the order <Icon name="down" size={18} /></span></button>}
@@ -132,8 +134,8 @@ function Options({ x, onClose, onAdd }: { x: Row; onClose: () => void; onAdd: (l
       {(x.choices ?? []).map((c: Row, i: number) => <Select key={i} label={c.qty > 1 ? `${c.label} (${c.qty})` : c.label} value={picks[i]} onChange={(v) => setPicks(picks.map((p, j) => (j === i ? v : p)))} options={c.options.map((o: Row) => [o.menu_id, o.name] as [string, string])} />)}
       {(x.extras ?? []).length > 0 && <fieldset className="plain"><legend><b>Extras</b></legend>{x.extras.map((e: Row) => <Check key={e.id} label={`${e.name}, ${e.price ? `+${num(e.price)}` : "free"}`} on={extras.includes(e.id)} onChange={(on) => setExtras(on ? [...extras, e.id] : extras.filter((v) => v !== e.id))} />)}</fieldset>}
       <Text label="Note (optional)" value={note} onChange={setNote} placeholder="Less spicy" maxLength={200} />
-      <div className="row between"><span className="count"><Button icon="minus" aria-label="One less" disabled={qty <= 1} onClick={() => setQty(qty - 1)} /><b aria-live="polite">{qty}</b><Button icon="add" aria-label="One more" disabled={qty >= MOST} onClick={() => setQty(qty + 1)} /></span>
-        <Button kind="main" disabled={choices.length < (x.choices ?? []).length} onClick={() => onAdd({ id: x.id, deal: x.deal, name: x.name, size: s, extras: more, choices, note: note.trim(), qty, price })}>Add for {pkr(price * qty)}</Button></div>
+      <div className="row between"><span className="qty-box"><Button icon="minus" aria-label="One less" disabled={qty <= 1} onClick={() => setQty(qty - 1)} /><b aria-live="polite">{qty}</b><Button icon="add" aria-label="One more" disabled={qty >= MOST} onClick={() => setQty(qty + 1)} /></span>
+        <Button kind="main" disabled={choices.length < (x.choices ?? []).length} onClick={() => onAdd({ id: x.id, deal: x.deal, name: x.name, size: s && { ...s, many: sizes.length > 1 }, extras: more, choices, note: note.trim(), qty, price })}>Add for {pkr(price * qty)}</Button></div>
     </Dialog>
   );
 }

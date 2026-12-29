@@ -9,7 +9,7 @@ export interface Group { label: string; icon: IconName; items: Item[] }
 export const NAV: Group[] = [
   { label: "Orders", icon: "orders", items: [
     { path: "board", label: "Order board", may: ["orders.accept", "kitchen.update", "orders.handover", "orders.create"], badge: "new-orders" },
-    { path: "new-order", label: "New order", may: ["orders.create"] },
+    { path: "new-order", label: "New order", may: ["orders.create"], hidden: true },
     { path: "kitchen-display", label: "Kitchen screen", may: ["kitchen.update"], hidden: true },            // a button on the board opens it
     { path: "riders", label: "Riders", may: ["bills.manage", "riders.manage"] },
     { path: "today", label: "Today log", may: ["orders.view"] }] },

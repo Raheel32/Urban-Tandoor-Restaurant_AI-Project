@@ -288,7 +288,8 @@ function MyAccount({ onClose, out }: { onClose: () => void; out: (reason?: strin
 }
 
 /** Phones: the four most used screens of this role, and More for everything else. */
-function BottomBar({ path }: { path: string }) {
+function BottomBar({ path: at }: { path: string }) {
+  const path = findItem(at)?.hidden ? "board" : at;                          // screens that a button on the board opens
   const { frame, go } = useShared(), may = useMay();
   const [more, setMore] = useState(false);
   const WISH: [string, string, IconName][] = [["board", "Orders", "orders"], ["floor", "Floor", "chair"], ["bills", "Bills", "cash"], ["reservations", "Bookings", "book"], ["stock", "Stock", "stock"], ["stock-count", "Count", "check"], ["chats", "Chats", "chat"]];
@@ -301,7 +302,7 @@ function BottomBar({ path }: { path: string }) {
         return <button key={p} type="button" aria-current={p === path ? "page" : undefined} onClick={() => go(p)}><span><Icon name={icon} size={22} />{n > 0 && <b className="count">{n}</b>}</span>{label}</button>;
       })}
       <button type="button" aria-current={here ? undefined : "page"} onClick={() => setMore(true)}><Icon name="menu" size={22} />More</button>
-      {more && <Dialog title="All screens" onClose={() => setMore(false)}><div className="drawer"><Groups path={path} onPick={() => setMore(false)} /></div></Dialog>}
+      {more && <Dialog title="All screens" onClose={() => setMore(false)}><div className="drawer"><Groups path={at} onPick={() => setMore(false)} /></div></Dialog>}
     </nav>
   );
 }

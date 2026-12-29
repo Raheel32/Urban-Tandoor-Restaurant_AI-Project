@@ -204,7 +204,7 @@ function OrderCard({ o, busy, act, free }) {
             <details><summary>📲 Raast QR dikhayein</summary>
               <div style={{ textAlign: "center" }}><img src={o.raast.image} alt={`Raast QR code, ${rs(o.raast.amount)}`} style={{ width: 230, height: 230, maxWidth: "100%" }} />
                 <div><strong>{rs(o.raast.amount)}</strong> · {o.raast.title}</div>
-                <button className="btn" disabled={busy} onClick={() => deliver("online")}>Raast se diya</button></div>
+                <button className="btn outline" disabled={busy} onClick={() => deliver("online")}>Raast se diya</button></div>
             </details>
           )}
           <button className={`btn${o.pays_with === "card" ? " outline" : ""}`} disabled={busy} onClick={() => deliver("cash")}>💵 Cash mila {rs(o.due_pkr)}</button>
