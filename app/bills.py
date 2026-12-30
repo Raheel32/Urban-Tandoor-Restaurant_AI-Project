@@ -134,7 +134,7 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
            "delivery_fee": out(sum((money(f) for f in fees if f is not None), money(0))),
            "delivery_fee_note": ("Delivery charge not set up: agree it with the customer." if any(f is None for f in fees) else None),
            "tax_percent": config.TAX_PERCENT, "tax_label": config.TAX_LABEL if config.TAX_PERCENT is not None else None,
-           "discount": None, "charges": rooms.bill_lines(db, orders, visit, iso(now)), "visit": visit, "channel": (orders[0].get("partner") or {}).get("id"), "points_orders": sum(int((o.get("points") or {}).get("used") or 0) for o in orders),
+           "discount": _promo_discount(orders, iso(now)), "charges": rooms.bill_lines(db, orders, visit, iso(now)), "visit": visit, "channel": (orders[0].get("partner") or {}).get("id"), "points_orders": sum(int((o.get("points") or {}).get("used") or 0) for o in orders),
            "points_staff": None, "payments": [], "refunds": [], "status": UNPAID, "version": 1,
            "status_history": [{"status": UNPAID, "at": iso(now), "by": clean(by) or "staff"}],
            "business_date": now.date().isoformat(), "created_by": clean(by) or "staff",
@@ -152,6 +152,22 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
                  detail=f"{', '.join(order_nos)}: PKR {result['total']:,}")
     _settle_points(db, result, by, now_fn)
     return result
+
+
+def _promo_discount(orders: list, at: str) -> dict | None:
+    """The promo codes the customers used at checkout (app/promos.py) become the bill's discount."""
+    used = [o["promo"] for o in orders if o.get("promo")]
+    if not used:
+        return None
+    amount = out(sum((money(p["amount"]) for p in used), money(0)))
+    return {"type": "amount", "value": amount, "amount": amount, "reason": f"Code {', '.join(sorted({p['code'] for p in used}))}",
+            "approved_by": "promo code", "approved_by_user": None, "by": "customer", "at": at}
+
+
+def _free_code(db, bill: dict) -> None:
+    """A code that staff typed on this bill can be used again: the discount was taken off or replaced, or the bill is void."""
+    from . import promos
+    promos.give_back(db, (bill.get("discount") or {}).get("promo_use"))
 
 
 def _settle_points(db, bill: dict, by, now_fn) -> None:
@@ -229,6 +245,7 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
     if kind == "none":
         saved = _save(db, bill, {"discount": None}, {"status": UNPAID, "at": iso(now), "by": clean(by),
                                                      "note": "discount removed"}, now)
+        _free_code(db, bill)
         activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], detail="removed", now=now)
         _settle_points(db, saved, by, now_fn)
         return _with_amounts(saved)
@@ -261,6 +278,7 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
     saved = _save(db, bill, {"discount": discount},
                   {"status": UNPAID, "at": iso(now), "by": clean(by), "note": f"discount {out(amount)} ({why}), approved by {approver}"},
                   now)
+    _free_code(db, bill)
     activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
                  detail=f"PKR {out(amount):,} ({why}), approved by {approver}")
     _settle_points(db, saved, by, now_fn)
@@ -268,7 +286,7 @@ def apply_discount(db, bill_no: str, *, kind: str, value=None, reason=None, appr
 
 
 def apply_credit_discount(db, bill_no: str, *, amount, reason: str, approved_by: str, by: str = "staff",
-                          now_fn=now_pkt) -> dict:
+                          promo_use: str | None = None, now_fn=now_pkt) -> dict:
     """A complaint credit (app/complaints.py) becomes this bill's discount. It was approved by a manager when the complaint
     was resolved, so no new approval is asked. At most the food total; only before the first payment."""
     bill = _load(db, bill_no)
@@ -280,7 +298,7 @@ def apply_credit_discount(db, bill_no: str, *, amount, reason: str, approved_by:
     value = min(money(amount), money(bill["subtotal"]) - amounts(bill)["points"])
     why = clean(reason, 120)
     discount = {"type": "amount", "value": out(value), "amount": out(value), "reason": why, "approved_by": clean(approved_by),
-                "approved_by_user": None, "by": clean(by) or "staff", "at": iso(now), "credit": True}
+                "approved_by_user": None, "by": clean(by) or "staff", "at": iso(now), **({"promo_use": promo_use} if promo_use else {"credit": True})}
     saved = _save(db, bill, {"discount": discount},
                   {"status": UNPAID, "at": iso(now), "by": clean(by), "note": f"discount {out(value)} ({why})"}, now)
     activity.log(db, "bill.discount", by=by, branch_id=bill["branch_id"], ref=bill["_id"], now=now,
@@ -373,6 +391,7 @@ def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, 
             "by": clean(by) or "staff", "at": iso(now), "day_no": day["day_no"] if day else None}
     saved = _save(db, bill, {"status": VOID, "void": void, "refunds": refunds},
                   {"status": VOID, "at": iso(now), "by": clean(by), "note": f"{why} (approved by {approver})"}, now)
+    _free_code(db, bill)
     db[ORDERS].update_many({"bill_no": saved["_id"]}, {"$unset": {"bill_no": "", "payment.bill_no": "", "payment.paid_with": ""},
                                                        "$set": {"payment.status": "unpaid"}})
     staff_points = saved.get("points_staff")

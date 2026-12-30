@@ -89,6 +89,10 @@ PERMISSIONS = {
     "raast.manage": "Change the bank account of the payment QR code (Raast)",                            # docs/RAAST.md
     "charges.manage": "Change the list of extra charges for bills (Birthday set-up, Packing ...)",       # docs/BILLING.md
     "attendance.manage": "See and correct everybody's attendance (Attendance screen)",                  # docs/ATTENDANCE.md
+    "expenses.manage": "Write down expenses: rent, electricity, repairs (Expenses screen)",              # docs/EXPENSES.md
+    "payroll.manage": "See and pay salaries and advances (Salaries screen; private numbers)",           # docs/SALARIES.md
+    "profit.view": "See the profit of a month (Profit screen; includes all salaries together)",        # docs/PROFIT.md
+    "tax.manage": "Try out tax invoices (Tax invoices screen; nothing is live)",                        # docs/TAX_INVOICES.md
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added
@@ -97,7 +101,8 @@ ALL = tuple(PERMISSIONS)
 PHASE4_PERMISSIONS = tuple(ALL[:ALL.index("staff.manage") + 1])
 ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
-    "manager": ("Manager", tuple(p for p in ALL if p not in ("staff.manage", "branches.manage", "raast.manage"))),
+    "manager": ("Manager", tuple(p for p in ALL if p not in ("staff.manage", "branches.manage", "raast.manage", "payroll.manage", "profit.view",
+                                                         "tax.manage"))),
     "cashier": ("Cashier", ("orders.view", "orders.create", "orders.handover", "bills.manage", "day.start", "chats.reply",
                             "complaints.manage")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),

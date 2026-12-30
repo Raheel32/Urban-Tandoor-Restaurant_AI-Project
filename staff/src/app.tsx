@@ -14,9 +14,10 @@ const from = (load: () => Promise<Record<string, unknown>>, name: string) =>
 const FindOrder = lazy(async () => ({ default: (await import("./screens/search")).FindOrder }));
 const orders = () => import("./screens/orders"), floor = () => import("./screens/floor"), money = () => import("./screens/money");
 const customers = () => import("./screens/customers"), stock = () => import("./screens/stock"), reports = () => import("./screens/reports");
-const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home");
+const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home"), books = () => import("./screens/books");
 const SCREEN: Record<string, ComponentType<{ part: string }>> = {
   "new-order": from(() => import("./screens/neworder"), "NewOrder"), "payment-qr": from(settings, "PaymentQr"),
+  expenses: from(books, "Expenses"), salaries: from(books, "Salaries"), profit: from(books, "Profit"), promos: from(books, "Promos"), tax: from(books, "Tax"),
   banners: from(() => import("./screens/banners"), "Banners"), charges: from(settings, "Charges"), rooms: from(settings, "Rooms"), attendance: from(() => import("./screens/attendance"), "Attendance"),
   home: from(home, "Home"), board: from(orders, "Board"), "kitchen-display": from(orders, "KitchenDisplay"),
   riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),

@@ -89,6 +89,9 @@ export const api = {
   reorder: (sid, orderNo) => request("POST", `/chat/${sid}/reorder`, { order_no: orderNo }),
   review: (sid, details) => request("POST", `/chat/${sid}/checkout/review`, details),
   usePoints: (sid, use) => request("POST", `/chat/${sid}/checkout/points`, { use: !!use }),
+  useCode: (sid, code) => request("POST", `/chat/${sid}/checkout/code`, { code }),                 // "" takes it off
+  pushKey: () => request("GET", "/chat/push/key"),                                                  // docs/NOTIFICATIONS.md
+  pushOn: (sid, orderNo, sub) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/push`, sub),
   place: (sid, token, newPin, remember, marketing = false) =>
     request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember, marketing: !!marketing }),
   order: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}`),

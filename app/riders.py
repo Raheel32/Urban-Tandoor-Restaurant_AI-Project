@@ -258,6 +258,7 @@ def due(db, order: dict) -> int | float:
             "rider_cash.status": {"$in": UNSETTLED}}, {"rider_cash": 1})]
         return max(0, out(money(bill["balance"]) - sum((money(x) for x in other), money(0))))
     return out(bills.amounts({"subtotal": order["subtotal_pkr"], "points_orders": (order.get("points") or {}).get("used"),
+                              "discount": {"amount": (order.get("promo") or {}).get("amount", 0)},
                               "delivery_fee": order.get("delivery_fee_pkr"),
                               "tax_percent": config.TAX_PERCENT})["total"])
 

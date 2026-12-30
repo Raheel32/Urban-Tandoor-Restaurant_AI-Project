@@ -36,6 +36,7 @@ from . import activity
 from . import config
 from . import delivery
 from . import foodpanda
+from . import push
 from . import hours
 from . import rooms
 from .common import iso
@@ -262,7 +263,7 @@ def _extras(order_type: str, landmark, delivery_instructions, payment, pickup_ti
 
 def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone=None, address=None, table_no=None,
                   note=None, items: list, landmark=None, delivery_instructions=None, payment=None, pickup_time=None,
-                  area=None, account: str | None = None, points: int | bool | None = None, for_customer: bool = False,
+                  area=None, account: str | None = None, points: int | bool | None = None, promo_code: str | None = None, for_customer: bool = False,
                   table_visit: str | None = None, walk_in: bool = False, foodpanda_no: str | None = None, now_fn=now_pkt) -> dict:
     """Check everything and price the order, WITHOUT writing anything. Used for the review step and by create_order.
     `area` = the delivery area the customer picked (app/delivery.py); without it the area is read from the address.
@@ -331,7 +332,16 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         else:
             notes.append("The delivery charge is not set up yet: the restaurant will confirm it when they call.")
 
-    used = _points(db, account, points, subtotal) if points else 0
+    promo = None
+    if promo_code and not foodpanda_no:
+        from . import promos                               # here, not at the top: promos uses bills
+        try:
+            promo = promos.check(db, promo_code, branch_id=branch_doc["_id"], order_type=order_type, subtotal=subtotal,
+                                 phone=details["customer"].get("phone"), now=now_fn())
+        except promos.PromoError as exc:
+            raise OrderError(str(exc), exc.status) from exc
+    off = Decimal(str(promo["amount"])) if promo else Decimal(0)
+    used = _points(db, account, points, subtotal - off) if points else 0
     dishes = [p["menu_id"] for ln in cart.lines if ln.deal for p in ln.deal["parts"]]     # what is inside the deals
     prep = [(cart.catalog.get(m) or {}).get("prep_time_min") for m in [ln.menu_id for ln in cart.lines if not ln.deal] + dishes]
     prep = [p for p in prep if p]
@@ -350,7 +360,8 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
         "branch_id": cart.branch_id, "branch_name": branch_doc["branch_name"], "order_type": order_type, **details,
         "lines": lines, "items_count": sum(ln.qty for ln in cart.lines),
         "subtotal_pkr": pkr(subtotal), "delivery_fee_pkr": pkr(fee) if fee is not None else None,
-        "total_pkr": pkr(subtotal + (fee or 0) - used), "charges_note": notes,
+        "total_pkr": pkr(subtotal + (fee or 0) - off - used), "charges_note": notes,
+        **({"promo": promo} if promo else {}),
         **({"points": {"phone": account, "used": used}} if used else {}),
         "estimated_minutes": max(prep) if prep else None, "delivery_minutes": delivery_minutes, "warnings": warnings,
         "pickup_at": extras.get("pickup_at"), "payment": extras["payment"],
@@ -472,17 +483,28 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
         call = abuse.call_reasons(db, phone=draft["customer"]["phone"], total_pkr=draft["total_pkr"], now_fn=now_fn)
     needs = draft.pop("_needs")
     reserved = _reserve(db, draft["branch_id"], needs)
-    points = draft.get("points")
+    points, promo = draft.get("points"), draft.get("promo")
+    if promo:                                             # used up now, in one step (app/promos.py)
+        from . import promos
+        try:
+            promo["use"] = promos.take(db, promo, phone=draft["customer"].get("phone"), now=now_fn())
+        except promos.PromoError as exc:
+            _release(db, draft["branch_id"], reserved)
+            raise OrderError(str(exc), exc.status) from exc
     if points:                                            # off the balance now, in one step: they cannot be used twice
         from . import loyalty
         try:
             loyalty.take(db, points["phone"], points["used"])
         except loyalty.LoyaltyError as exc:
             _release(db, draft["branch_id"], reserved)
+            if promo:
+                promos.give_back(db, promo["use"])
             raise OrderError(str(exc), exc.status) from exc
 
     def undo() -> None:                                   # the order was not saved: stock and points go back
         _release(db, draft["branch_id"], reserved)
+        if promo:
+            promos.give_back(db, promo["use"])
         if points:
             loyalty.put_back(db, points["phone"], points["used"])
     now = now_fn()
@@ -514,6 +536,8 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     except Exception:
         undo()
         raise
+    if promo:
+        db["promo_uses"].update_one({"_id": promo["use"]}, {"$set": {"order_no": doc["order_no"]}})
     if points:
         loyalty.used(db, points["phone"], points["used"], now=now, by=by, order_no=doc["order_no"])
     if doc["order_type"] == "dine_in":                      # attach it to the guests seated at that table, if any
@@ -638,6 +662,10 @@ def change_status(db, order_no: str, new_status: str, *, by: str = "staff", reas
         elif new_status == COMPLETED:
             _consume(db, order, now)
     _points_follow(db, order, new_status, entry["by"], now_fn)
+    if new_status in (REJECTED, CANCELLED) and (order.get("promo") or {}).get("use"):
+        from . import promos
+        promos.give_back(db, order["promo"]["use"])
+    push.order_changed(db, order, new_status)                       # a message on the customer's phone (app/push.py)
     if new_status == COMPLETED and foodpanda.is_order(order):      # Foodpanda's rider took it: the bill settles itself
         foodpanda.settle(db, order_no, by=entry["by"], now_fn=now_fn)
     activity.log(db, "order.status", by=entry["by"], branch_id=order["branch_id"], ref=order_no, now=now,
@@ -722,6 +750,8 @@ def customer_view(order: dict) -> dict:
             "subtotal_pkr": order["subtotal_pkr"], "total_pkr": order["total_pkr"],
             "payment": order.get("payment", {}).get("method"), "placed_at": order.get("created_at"),
             "paid": order.get("payment", {}).get("status") == "paid"}
+    if order.get("promo"):
+        view["promo"] = {"code": order["promo"]["code"], "amount_pkr": order["promo"]["amount"]}
     if order.get("points"):
         view["points_used"] = order["points"]["used"]
     if order.get("delivery_fee_pkr") is not None:
