@@ -19,6 +19,8 @@ restaurant, and how you can have it deleted.
 | **Complaints** | You report a problem with an order | To look into it and make it right |
 | **Ratings and comments** | You rate an order | To improve our food and service. Other customers only see a dish's average stars, never your name or comment |
 | **Loyalty points** | Your order is completed and we know your number (app account or WhatsApp) | To keep your balance and history of points |
+| **Promo codes** | You use a promo code | To count a code once per phone number |
+| **Phone notifications** | You press "Order ki khabar is phone par bhejein" | To send messages about that one order to your phone. We keep the address your browser gives us for this |
 | **Offers choice** | You tick (or untick) "Send me offers" | To send offers **only** if you said yes. We keep when and where you said it |
 | **Account PIN** | You make an account in our app | To log you in. It is stored scrambled (hashed), never as the PIN itself |
 
@@ -36,6 +38,8 @@ We do **not** collect payment card numbers, and we do not sell or rent your info
   [WhatsApp's privacy policy](https://www.whatsapp.com/legal/privacy-policy) applies to WhatsApp itself.
 - **Google (Gemini AI):** our chat assistant uses Google's Gemini AI to understand messages, write answers and turn
   voice notes into text.
+- **Google, Apple or Mozilla:** a notification travels through the service of the company that made your browser. It is
+  encrypted and holds only the order number and one sentence.
 - **MongoDB Atlas:** our database, where orders, bookings and accounts are stored.
 
 They process the information only to provide these services to us.
@@ -57,6 +61,7 @@ They process the information only to provide these services to us.
 | Voice recordings | Not kept at all |
 | Orders, bills and bookings | As long as needed for our business and tax records |
 | Account (name, number, saved addresses) | Until you delete it |
+| Phone notification address | 2 days, then deleted automatically |
 | Loyalty points | Until you delete your account, or ask us to delete them |
 | Offers choice | Until you delete your account or ask us to remove it |
 

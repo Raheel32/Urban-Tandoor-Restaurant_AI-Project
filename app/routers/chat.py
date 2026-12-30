@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from pymongo.database import Database
 
-from .. import abuse, banners, config, customers, loyalty, marketing
+from .. import abuse, banners, config, customers, loyalty, marketing, push
 from ..db import get_db
 from chatbot.imagestore import ImageStore
 from chatbot.webchat import MENU_ID_RE, ChatError, ChatService, public_settings
@@ -428,6 +428,31 @@ def checkout_review(sid: str, body: ReviewIn, svc: ChatService = Depends(service
 def checkout_points(sid: str, body: PointsIn, svc: ChatService = Depends(service),
                     account: dict = Depends(need_customer)):
     return run(svc.use_points, sid, body.use, account)
+
+
+class CodeIn(Strict):
+    code: str = Field("", max_length=30, description="Empty = take the code off again")
+
+
+@router.post("/{sid}/checkout/code", summary="Use a promo code (or take it off): the same order again with the new total")
+def checkout_code(sid: str, body: CodeIn, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.use_code, sid, body.code.strip(), account)
+
+
+class PushIn(Strict):
+    endpoint: str = Field(max_length=1000)
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=60)
+
+
+@router.get("/push/key", summary="The public key the browser needs for messages on the phone")
+def push_key(db: Database = Depends(get_db)):
+    return {"key": push.public_key(db)}
+
+
+@router.post("/{sid}/orders/{order_no}/push", summary="Send messages about this order to this phone")
+def push_on(sid: str, order_no: str, body: PushIn, svc: ChatService = Depends(service), account: dict | None = Depends(current_customer)):
+    return run(svc.push_on, sid, order_no, body.model_dump(), account)
 
 
 @router.post("/{sid}/checkout/place", summary="Confirm the summary: the order is sent to the restaurant")

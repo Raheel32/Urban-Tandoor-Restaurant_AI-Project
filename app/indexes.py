@@ -121,6 +121,13 @@ def ensure_service_setup(db) -> None:
     db["loyalty"].create_index([("points", -1)])
     db["ratings"].create_index([("branch_id", 1), ("created_at", -1)])          # app/ratings.py
     db["ratings"].create_index([("created_at", -1)])
+    db["expenses"].create_index([("branch_id", 1), ("month", 1)])               # app/expenses.py
+    db["expenses"].create_index("client_key", unique=True, sparse=True)
+    db["pay_entries"].create_index([("username", 1), ("month", 1)])             # app/payroll.py
+    db["salary_slips"].create_index([("month", 1), ("status", 1)])
+    db["promo_uses"].create_index([("code", 1)])                                # app/promos.py
+    db["push_subs"].create_index([("order_no", 1)])                             # app/push.py
+    db["push_subs"].create_index("expires_at", expireAfterSeconds=0)
     db["attendance"].create_index([("branch_id", 1), ("date", 1)])            # app/attendance.py
     db["attendance"].create_index([("username", 1), ("open", 1), ("date", -1)])
     db["orders"].create_index([("branch_id", 1), ("partner.ref", 1)], sparse=True)

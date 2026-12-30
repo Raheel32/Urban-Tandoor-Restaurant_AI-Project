@@ -28,6 +28,7 @@ from datetime import timedelta
 from app import abuse, complaints, config, customers, delivery, hours, livechat, loyalty, ratings
 from app import reservations, table_access
 from app import bills as bill_service
+from app import push
 from app import raast
 from app import marketing as marketing_consent
 from app import deals as deal_service
@@ -544,6 +545,28 @@ class ChatService:
         return self._review(ctx, {**details, **({"use_points": True} if on else {})},
                             said="Mere points use karein" if on else "Points use na karein")
 
+    def use_code(self, sid, code: str, account: dict | None = None) -> dict:
+        """The customer typed a promo code under the summary (or took it off): the same order, checked again."""
+        ctx = self.open(sid, account)
+        waiting = ctx.agent.toolbox.review
+        if not waiting:
+            raise ChatError("This order summary has expired or changed. Please check your order again.", 409)
+        details = {k: v for k, v in waiting["details"].items() if k not in ("branch", "points", "table_visit", "promo_code") and v not in (None, "")}
+        extra = {**({"use_points": True} if waiting["details"].get("points") else {}), **({"promo_code": code} if code else {})}
+        return self._review(ctx, {**details, **extra}, said="Promo code lagayein" if code else "Promo code hata dein")
+
+    def push_on(self, sid, order_no: str, subscription: dict, account: dict | None = None) -> dict:
+        """Messages on this phone about ONE of the customer's own orders (app/push.py)."""
+        ctx = self.open(sid, account)
+        number = str(order_no or "").strip().upper()
+        if number not in set(self._own_orders(ctx, number)):
+            raise ChatError("That order was not placed from this chat or your account.", 404)
+        try:
+            push.subscribe(self.db, number, subscription, now_fn=self.now_fn)
+        except push.PushError as exc:
+            raise ChatError(str(exc), exc.status)
+        return {"ok": True}
+
     def _review(self, ctx: Ctx, details: dict, said: str | None = None) -> dict:
         ctx.agent.toolbox.turn += 1                       # the checkout tap counts as a customer step
         result = ctx.agent.toolbox.call("review_order", details)
@@ -720,7 +743,7 @@ class ChatService:
             raise ChatError("We can't find an order with this number and phone. Check both, or ask us in the chat.", 404)
         view = self.order_view(order_service.public(order))
         keep = ("order_no", "type", "branch", "status", "status_text", "placed_at", "steps", "ended", "reason", "subtotal_pkr",
-                "delivery_fee_pkr", "points_used", "total_pkr", "payment", "paid", "delivery_minutes", "pickup_time",
+                "delivery_fee_pkr", "points_used", "promo", "total_pkr", "payment", "paid", "delivery_minutes", "pickup_time",
                 "poll_seconds")
         return {**{k: view[k] for k in keep if k in view},
                 "lines": [{k: ln.get(k) for k in ("item", "qty", "size", "add_ons", "includes", "line_total_pkr") if ln.get(k)} for ln in view["lines"]]}

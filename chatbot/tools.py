@@ -184,7 +184,9 @@ ORDER_TOOL_SPECS = [
                      "description": "How the customer will pay (pickup and delivery). Offer only the ways in the "
                                     "ordering rules. Default: cash"},
          "use_points": {"type": "boolean", "description": "true when the customer asked to pay part of this order with their "
-                                                          "loyalty points. Leave it out otherwise"}},
+                                                          "loyalty points. Leave it out otherwise"},
+         "promo_code": {"type": "string", "description": "A promo code the customer typed themselves, such as EID10. Never invent, guess or "
+                                                         "suggest a code; you do not know which codes exist"}},
          "required": ["order_type", "customer_name"]}},
     {"name": "place_order",
      "description": "Step 2: send the order checked by review_order to the restaurant. Call it ONLY after the customer has "
@@ -661,7 +663,7 @@ class ToolBox:
                           table_no=None, note: str | None = None, landmark: str | None = None,
                           delivery_instructions: str | None = None, pickup_time: str | None = None,
                           payment: str | None = None, area: str | None = None, use_points: bool = False,
-                          table_pin: str | None = None) -> dict:
+                          table_pin: str | None = None, promo_code: str | None = None) -> dict:
         if not self.cart.lines:
             return {"error": "The cart is empty. Add dishes before reviewing an order."}
         if self.account:                           # logged in to the app: their saved name and number unless they give others
@@ -670,7 +672,7 @@ class ToolBox:
         details = {"branch": self.cart.branch_id, "order_type": order_type, "customer_name": customer_name, "phone": phone,
                    "address": address, "table_no": table_no, "note": note, "landmark": landmark,
                    "delivery_instructions": delivery_instructions, "pickup_time": pickup_time, "payment": payment,
-                   "area": area}
+                   "area": area, "promo_code": promo_code or None}
         if order_type == "dine_in":
             details.update(self._at_table(table_no, table_pin))
         member = self.account["_id"] if self.account else None
@@ -702,10 +704,12 @@ class ToolBox:
         for key in ("delivery_fee_pkr", "table_no", "note", "estimated_minutes", "delivery_minutes"):
             if draft.get(key) is not None:
                 summary[key] = draft[key]
+        if draft.get("promo"):
+            summary["promo"] = {"code": draft["promo"]["code"], "discount_pkr": draft["promo"]["amount"]}
         if member and loyalty.is_on(self.db):
             summary["points"] = {"balance": loyalty.balance(self.db, member), "used": used,
                                  "can_use": loyalty.usable(self.db, member, draft["subtotal_pkr"]),
-                                 "will_earn": loyalty.points_for(draft["subtotal_pkr"] - used)}
+                                 "will_earn": loyalty.points_for(draft["subtotal_pkr"] - used - (draft.get("promo") or {}).get("amount", 0))}
         if draft.get("delivery"):
             summary["delivery_address"] = draft["delivery"]["address"]
             if draft["delivery"].get("area"):

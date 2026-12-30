@@ -18,7 +18,9 @@ export const NAV: Group[] = [
     { path: "reservations", label: "Reservations", may: ["reservations.manage"] }] },
   { label: "Money", icon: "cash", items: [
     { path: "bills", label: "Bills", may: ["bills.manage"] },
-    { path: "day", label: "Day close", may: ["day.manage"] }] },
+    { path: "day", label: "Day close", may: ["day.manage"] },
+    { path: "expenses", label: "Expenses", may: ["expenses.manage"] },
+    { path: "tax", label: "Tax invoices", may: ["tax.manage"] }] },
   { label: "Customers", icon: "chat", items: [
     { path: "chats", label: "Live chats", may: ["chats.reply"], badge: "chats" },
     { path: "complaints", label: "Complaints", may: ["complaints.manage"], badge: "complaints" },
@@ -33,12 +35,14 @@ export const NAV: Group[] = [
     { path: "stock-count", label: "Stock count", may: ["inventory.count"] }] },
   { label: "Reports", icon: "report", items: [
     { path: "reports", label: "All reports", may: ["reports.view"] },
+    { path: "profit", label: "Profit", may: ["profit.view"] },
     { path: "pairings", label: "Pairings", may: ["reports.view"] },
     { path: "ask", label: "Ask AI", may: ["assistant.use"] }] },
   { label: "Store settings", icon: "shop", items: [
     { path: "menu", label: "Menu", may: ["store.manage"] },
     { path: "deals", label: "Deals", may: ["store.manage"] },
     { path: "banners", label: "Banners", may: ["store.manage"] },
+    { path: "promos", label: "Promo codes", may: ["store.manage"] },
     { path: "hours", label: "Opening hours", may: ["store.manage"] },
     { path: "areas", label: "Delivery areas", may: ["store.manage"] },
     { path: "printing", label: "Printing", may: ["printing.manage"] },
@@ -47,6 +51,7 @@ export const NAV: Group[] = [
     { path: "payment-qr", label: "Payment QR", may: ["raast.manage"] }] },
   { label: "Admin", icon: "shield", items: [
     { path: "attendance", label: "Attendance", may: ["attendance.manage"] },
+    { path: "salaries", label: "Salaries", may: ["payroll.manage"] },
     { path: "staff", label: "Staff & PINs", may: ["staff.manage"] },
     { path: "branches", label: "Branches", may: ["branches.manage"] },
     { path: "activity", label: "Activity", may: ["activity.view"] }] },

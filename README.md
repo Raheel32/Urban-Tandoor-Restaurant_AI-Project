@@ -285,6 +285,12 @@ app/
   inventory.py     ALL stock rules: wastage, corrections, deliveries, purchase orders, blind counts   -> see docs/INVENTORY.md
   routers/inventory.py  /inventory  /stock-counts  /purchase-orders
   assistant.py     the AI manager assistant: permission-checked look-up tools, number check, daily limit -> see docs/ASSISTANT.md
+  expenses.py      rent, electricity, repairs                                  -> see docs/EXPENSES.md
+  payroll.py       salaries, advances, slips (admins only)                      -> see docs/SALARIES.md
+  profit.py        what is left of a month                                     -> see docs/PROFIT.md
+  promos.py        promo codes                                                 -> see docs/PROMO_CODES.md
+  push.py          messages on the customer's phone                            -> see docs/NOTIFICATIONS.md
+  taxinvoice.py    tax invoices: practice and test only, never live            -> see docs/TAX_INVOICES.md
   abuse.py         message limits, order/booking caps per phone, call-to-confirm  -> see docs/PROTECTION.md
   backup.py        encrypted database backups: create, verify, test-restore, restore  -> see docs/BACKUP.md
   routers/assistant.py  /assistant  /assistant/ask

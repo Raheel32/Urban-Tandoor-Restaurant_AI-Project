@@ -133,8 +133,9 @@ def _food_paid(db, order: dict) -> object:
     and of the points staff used on the bill. 0 when its bill was voided and it has not been billed again."""
     food = money(order["subtotal_pkr"])
     own = food - money((order.get("points") or {}).get("used", 0))
-    if not order.get("bill_no"):
-        return money(0) if db["bills"].find_one({"order_nos": order["_id"], "status": "VOID"}, {"_id": 1}) else own
+    if not order.get("bill_no"):                         # on a bill the promo code is a part of the bill's discount
+        return money(0) if db["bills"].find_one({"order_nos": order["_id"], "status": "VOID"}, {"_id": 1}) \
+            else own - money((order.get("promo") or {}).get("amount", 0))
     bill = db["bills"].find_one({"_id": order["bill_no"]})
     if bill is None or money(bill["subtotal"]) <= 0:
         return own

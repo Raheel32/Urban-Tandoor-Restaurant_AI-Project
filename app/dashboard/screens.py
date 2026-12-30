@@ -16,6 +16,7 @@ from .. import table_access as tac
 from .. import activity, assistant as ast, attendance as att, banners as bnr, bills as bil, charges as chg, complaints as cmp, config, customers as cus, days as dys, deals as dls
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
 from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, raast as rst, ratings as rtg, rooms as rms
+from .. import expenses as exp, payroll as prl, profit as prf, promos as prm, taxinvoice as txi
 from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
 from ..money import money, out
 from . import DashError
@@ -24,7 +25,8 @@ ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table.")
                    "stock": ("inventory.", "po."), "staff": ("staff.",), "ai": ("assistant.",), "accounts": ("customer.",),
                    "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
                    "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.", "banner."), "charges": ("charge.", "bill.charge", "room."),
-                   "attendance": ("attendance.",)}
+                   "attendance": ("attendance.",), "expenses": ("expense.",), "salaries": ("salary.",),
+                   "promo codes": ("promo.",), "tax": ("tax.",)}
 
 
 @dataclass
@@ -580,6 +582,32 @@ def menu(c: Ctx) -> dict:
                      for i in items if mnu.is_coming_soon(i)]}
 
 
+def expenses(c: Ctx) -> dict:
+    return {**exp.overview(c.db, c.branch_id, c.q.get("month"), c.now), "categories": list(exp.CATEGORIES), "paid_from": exp.PAID_FROM,
+            "today": c.now.date().isoformat(), "day_open": bool(dys.current_day(c.db, c.branch_id))}
+
+
+def salaries(c: Ctx) -> dict:
+    return {**prl.overview(c.db, c.branch_id, c.q.get("month"), c.now), "kinds": prl.KINDS, "paid_from": exp.PAID_FROM,
+            "this_month": c.now.date().isoformat()[:7], "day_open": bool(dys.current_day(c.db, c.branch_id))}
+
+
+def profit(c: Ctx) -> dict:
+    branch = None if c.q.get("all") and not c.me.get("branch_ids") else c.branch_id
+    return {**prf.month(c.db, branch, c.q.get("month"), c.now), "months": prf.several(c.db, branch, c.now), "all_branches": not c.me.get("branch_ids"),
+            "this_month": c.now.date().isoformat()[:7]}
+
+
+def promos(c: Ctx) -> dict:
+    mine = c.my_branches()
+    return {"rows": [r for r in prm.overview(c.db, c.now) if not r["branch_ids"] or set(r["branch_ids"]) & set(mine)], "types": prm.TYPES,
+            "all_branches": not c.me.get("branch_ids"), "most_percent": prm.MAX_PERCENT}
+
+
+def tax(c: Ctx) -> dict:
+    return txi.overview(c.db, c.branch_id)
+
+
 def banners(c: Ctx) -> dict:
     """Store settings > Banners: this branch's banners, and what they can open."""
     cat = Catalog(c.db)
@@ -826,6 +854,8 @@ SCREENS = {
     "home": (home, ()), "trends": (trends, ("reports.view",)),
     "board": (board, ("orders.accept", "kitchen.update", "orders.handover", "orders.create")),
     "order-form": (order_form, ("orders.create",)), "order-customer": (order_customer, ("orders.create",)),
+    "expenses": (expenses, ("expenses.manage",)), "salaries": (salaries, ("payroll.manage",)), "profit": (profit, ("profit.view",)),
+    "promos": (promos, ("store.manage",)), "tax": (tax, ("tax.manage",)),
     "banners": (banners, ("store.manage",)), "charges": (charge_list, ("charges.manage",)),
     "rooms": (room_prices, ("charges.manage",)), "bill-share": (bill_share, ("bills.manage",)),
     "attendance": (attendance, ("attendance.manage",)),

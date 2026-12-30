@@ -18,6 +18,7 @@ from .. import orders as svc, pairings as prs, print_settings as pst, raast as r
 from .. import reservations as rsv, riders as rdr
 from .. import staff as stf, tickets as tkt
 from . import DashError
+from .. import expenses as exp, payroll as prl, promos as prm, taxinvoice as txi
 from .screens import Ctx, _lead_rows, may_cancel
 
 LOGO_MAX_BYTES = 2_000_000
@@ -281,6 +282,91 @@ def bill_charge(c: Ctx) -> dict:
         return {"message": f"{no}: charge removed. To pay: PKR {b['balance']:,}."}
     b = chg.add(c.db, no, ready_id=q.get("id") or None, label=q.get("label"), value=q.get("value"), by=c.by)
     return {"message": f"{no}: {b['charges'][-1]['label']} added. To pay: PKR {b['balance']:,}."}
+
+
+def bill_code(c: Ctx) -> dict:
+    no, typed = _bill(c)["bill_no"], str(c.q.get("phone") or "")
+    phone = svc.normalize_phone(typed) if typed else None
+    if typed and not phone:
+        raise DashError("Type a mobile number such as 0300 1234567.")
+    b = prm.use_on_bill(c.db, no, c.q.get("code"), phone=phone, by=c.by)
+    return {"message": f"{no}: {b['discount']['reason'].lower()} gives PKR {b['discount']['amount']:,} off."}
+
+
+def promo_save(c: Ctx) -> dict:
+    q, own = c.q, c.me.get("branch_ids")
+    old = c.db[prm.CODES].find_one({"_id": prm.clean_code(q.get("code"))}) if not q.get("new") else None
+    if own and old and not (old["branch_ids"] and set(old["branch_ids"]) <= set(own)):
+        raise DashError("This code counts at every branch: only somebody who works at all branches may change it.", 403)
+    where = [] if q.get("everywhere") and not own else old["branch_ids"] if old and old["branch_ids"] and own else [c.branch_id]
+    d = prm.save(c.db, **{k: q.get(k) for k in ("code", "kind", "value", "most", "min_order", "start", "until", "max_uses", "types")},
+                 once=bool(q.get("once")), on=bool(q.get("on")), branch_ids=where, new=bool(q.get("new")), by=c.by)
+    return {"message": f"{d['_id']} saved: {prm.text(d)}."}
+
+
+# ---------------------------------------------------------------- expenses and salaries
+def _drawer(c: Ctx, paid_from):
+    return _approval(c, "cash_out.approve") if paid_from == "drawer" else None
+
+
+def expense_add(c: Ctx) -> dict:
+    q = c.q
+    e = exp.add(c.db, branch_id=c.branch_id, **{k: q.get(k) for k in ("category", "amount", "date", "paid_from", "payee", "note", "monthly")},
+                client_key=q.get("key"), approved_by=_drawer(c, q.get("paid_from")), by=c.by)
+    return {"message": f"{e['category']}: PKR {e['amount']:,} written down."}
+
+
+def expense_cancel(c: Ctx) -> dict:
+    e = exp.cancel(c.db, c.q.get("expense_no"), branch_id=c.branch_id, reason=c.q.get("reason"), by=c.by)
+    return {"message": f"{e['expense_no']} cancelled."}
+
+
+def _my_staff(c: Ctx) -> str:
+    """People limited to some branches only see and pay the staff of those branches."""
+    name = str(c.q.get("username") or "")
+    if c.me.get("branch_ids") and name not in {u["_id"] for u in att._people(c.db, c.branch_id)}:
+        raise DashError("This person does not work at this branch.", 403)
+    return name
+
+
+def salary_set(c: Ctx) -> dict:
+    prl.set_pay(c.db, _my_staff(c), kind=c.q.get("kind"), amount=c.q.get("amount"), by=c.by)
+    return {"message": "Pay saved. Months that are already paid stay as they were."}
+
+
+def salary_entry(c: Ctx) -> dict:
+    q = c.q
+    if q.get("remove"):
+        e = c.db[prl.ENTRIES].find_one({"_id": str(q["remove"])}) or {}
+        c.q["username"] = e.get("username")
+        _my_staff(c)
+        prl.cancel_entry(c.db, q["remove"], by=c.by)
+        return {"message": "Removed."}
+    e = prl.add_entry(c.db, _my_staff(c), **{k: q.get(k) for k in ("month", "kind", "amount", "note", "paid_from")}, branch_id=c.branch_id,
+                      approved_by=_drawer(c, q.get("paid_from") if q.get("kind") == "advance" else None), by=c.by)
+    return {"message": f"{e['name']}: {prl.KINDS[e['kind']].lower()} of PKR {e['amount']:,} added."}
+
+
+def salary_pay(c: Ctx) -> dict:
+    q = c.q
+    s = prl.pay_out(c.db, _my_staff(c), **{k: q.get(k) for k in ("month", "absent_deduction", "paid_from", "expected", "note")}, branch_id=c.branch_id,
+                    approved_by=_drawer(c, q.get("paid_from")), by=c.by)
+    return {"message": f"{s['name']}: PKR {s['net']:,} paid for {s['month']}."}
+
+
+def salary_cancel(c: Ctx) -> dict:
+    s = prl.cancel_slip(c.db, _my_staff(c), c.q.get("month"), reason=c.q.get("reason"), by=c.by)
+    return {"message": f"{s['name']}: the payment of {s['month']} is cancelled."}
+
+
+def tax_save(c: Ctx) -> dict:
+    s = txi.save(c.db, c.branch_id, **{k: c.q.get(k) for k in ("mode", "pos_id", "name", "ntn", "rate_cash", "rate_card")}, by=c.by)
+    return {"message": f"Tax invoices: {txi.MODES[s['mode']]}."}
+
+
+def tax_test(c: Ctx) -> dict:
+    t = txi.send_test(c.db, c.branch_id, str(c.q.get("bill_no") or ""), by=c.by)
+    return {"message": f"SRB accepted the test: {t['srb_no']}." if t["ok"] else f"SRB refused the test: {t['message']}"}
 
 
 def bill_whatsapp(c: Ctx) -> dict:
@@ -855,6 +941,11 @@ ACTIONS = {
     "bill.pay": (bill_pay, ("bills.manage",)), "bill.void": (bill_void, ("bills.manage",)),
     "bill.credit": (bill_credit, ("bills.manage",)), "bill.points": (bill_points, ("bills.manage",)),
     "bill.print": (bill_print, ("bills.manage",)), "bill.charge": (bill_charge, ("bills.manage",)),
+    "bill.code": (bill_code, ("bills.manage",)), "promo.save": (promo_save, ("store.manage",)),
+    "expense.add": (expense_add, ("expenses.manage",)), "expense.cancel": (expense_cancel, ("expenses.manage",)),
+    "salary.set": (salary_set, ("payroll.manage",)), "salary.entry": (salary_entry, ("payroll.manage",)),
+    "salary.pay": (salary_pay, ("payroll.manage",)), "salary.cancel": (salary_cancel, ("payroll.manage",)),
+    "tax.save": (tax_save, ("tax.manage",)), "tax.test": (tax_test, ("tax.manage",)),
     "bill.whatsapp": (bill_whatsapp, ("bills.manage",)), "rooms.save": (rooms_save, ("charges.manage",)),
     "dish.add": (dish_add, ("store.manage",)), "dish.edit": (dish_edit, ("store.manage",)), "dish.delete": (dish_delete, ("store.manage",)),
     "charges.save": (charges_save, ("charges.manage",)),

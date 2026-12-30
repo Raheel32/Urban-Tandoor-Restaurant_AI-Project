@@ -46,7 +46,7 @@ export function Bills({ part }: { part: string }) {
 
 function Bill({ no }: { no: string }) {
   const [parts, setParts] = useState(1), screen = useScreen("bill", { bill_no: no, parts }), { act, busy } = useAct();
-  const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "charges" | "whatsapp" | "room" | null>(null);
+  const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "code" | "charges" | "whatsapp" | "room" | null>(null);
   return (
     <Loaded of={screen}>{(b) => {
       const line = (label: string, value: unknown, minus = false) => (value ? <div className="total"><span className="muted">{label}</span><span className={minus ? "bad-text" : ""}>{minus && "− "}{pkr(value)}</span></div> : null);
@@ -56,7 +56,7 @@ function Bill({ no }: { no: string }) {
           <div className="row between"><div><h2>{b.customer}</h2><p className="muted small">{b.bill_no} · {when(b.created_at)}</p></div>
             <div className="row"><Pill tone={b.status === "PAID" ? "ok" : b.status === "VOID" ? "bad" : "warn"}>{({ PAID: "Paid", VOID: "Void", PARTIALLY_PAID: "Part paid" } as Row)[b.status] ?? "To pay"}</Pill>
               <Button icon="print" aria-label="Print the bill" busy={busy === "bill.print"} onClick={() => act("bill.print", { bill_no: no })} />
-              <More label="More for this bill" items={[b.status !== "VOID" && ["Send on WhatsApp", () => setWindow("whatsapp")], ["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && ["Add a charge", () => setWindow("charges")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
+              <More label="More for this bill" items={[b.status !== "VOID" && ["Send on WhatsApp", () => setWindow("whatsapp")], ["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && !b.discount && b.channel !== "foodpanda" && ["Use a promo code", () => setWindow("code")], b.can_change && ["Add a charge", () => setWindow("charges")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
           <ul className="lines">{(b.lines ?? []).map((l: Row, i: number) => <li key={i} className="total"><span><b>{l.qty}x</b> {l.item_name}</span><span>{pkr(l.line_total_pkr)}</span></li>)}</ul><hr />
           {line("Subtotal", b.subtotal)}{line(`Discount${b.discount?.reason ? ` (${b.discount.reason})` : ""}`, b.discount?.amount, true)}{line("Loyalty points", b.points, true)}{line("Tax", b.tax)}{line("Delivery", b.delivery_fee)}{(b.charges ?? []).map((c: Row) => <div key={c.id} className="total"><span className="muted">{c.label}{c.kind === "percent" && ` ${c.value}%`}{b.can_change && <> <button type="button" className="link-btn" disabled={!!busy} aria-label={`Remove ${c.label}`} onClick={() => (c.id.startsWith("room-") ? (setRoom(c), setWindow("room")) : act("bill.charge", { bill_no: no, remove: c.id }))}>Remove</button></>}</span><span>{pkr(c.amount)}</span></div>)}{line("Tips", b.tips)}{b.paid > 0 && open && line("Already paid", b.paid, true)}
           {b.delivery_fee_note && <p className="muted small">{b.delivery_fee_note}</p>}
@@ -73,6 +73,7 @@ function Bill({ no }: { no: string }) {
           {window_ === "room" && room && <NoRoom no={no} c={room} onClose={() => setWindow(null)} />}
           {b.status === "PAID" && <Button wide icon="chat" onClick={() => setWindow("whatsapp")}>Send the bill on WhatsApp</Button>}
           {window_ === "discount" && <Discount b={b} onClose={() => setWindow(null)} />}
+          {window_ === "code" && <PromoCode no={no} onClose={() => setWindow(null)} />}
           {window_ === "void" && <Void b={b} onClose={() => setWindow(null)} />}
         </Card>
       );
@@ -175,6 +176,16 @@ function Points({ b }: { b: Row }) {
             : <p className="muted small">Not enough points to use on this bill yet.</p>)}</div>)}
       {b.points_staff && b.can_change && <Button busy={!!busy} onClick={() => act("bill.points", { bill_no: no, what: "remove" })}>Take the {num(b.points_staff.points)} points off again</Button>}
     </div></details>
+  );
+}
+function PromoCode({ no, onClose }: { no: string; onClose: () => void }) {
+  const { act, busy } = useAct(), [f, set] = useForm<Row>({ code: "", phone: "" });
+  return (
+    <Dialog title="Use a promo code" onClose={onClose}>
+      <Text label="Code" value={f.code} onChange={(v) => set("code")(v.toUpperCase())} maxLength={30} autoCapitalize="characters" autoComplete="off" />
+      <Text label="Guest's mobile number (optional)" type="tel" value={f.phone} onChange={set("phone")} placeholder="0300 1234567" hint="Needed when the code counts once per customer and the order has no number." />
+      <Button kind="main" busy={!!busy} disabled={f.code.trim().length < 3} onClick={async () => { if (await act("bill.code", { bill_no: no, ...f })) onClose(); }}>Use this code</Button>
+    </Dialog>
   );
 }
 function Discount({ b, onClose }: { b: Row; onClose: () => void }) {

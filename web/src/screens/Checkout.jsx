@@ -43,6 +43,7 @@ export default function Checkout() {
   const [error, setError] = useState(null);
   const [working, setWorking] = useState(false);
   const [pin, setPin] = useState({ want: false, value: "", remember: true });
+  const [code, setCode] = useState({ open: false, value: "", error: null });     // promo code (docs/PROMO_CODES.md)
   const [offers, setOffers] = useState(false);       // "Send me offers": never ticked for the customer (docs/MARKETING.md)
 
   if (!app.cart.lines.length && !review) {
@@ -142,6 +143,21 @@ export default function Checkout() {
     }
   };
 
+  const useCode = async (value) => {
+    setCode({ ...code, error: null });
+    setWorking(true);
+    try {
+      const data = await api.useCode(app.sid, value);
+      app.applyView(data);
+      setReview(data);
+      setCode({ open: false, value: "", error: null });
+    } catch (err) {
+      setCode({ ...code, error: err.message });           // the summary they saw still counts
+    } finally {
+      setWorking(false);
+    }
+  };
+
   // ---------------------------------------------------------------- step 2: the summary
   if (review) {
     const r = review.review;
@@ -156,6 +172,7 @@ export default function Checkout() {
             {r.items.map((line) => <div className="line-sum" key={line}><span>{line.split(" = ")[0]}</span><span>{rs(line.split(" = ")[1]?.replace(/[^0-9.]/g, ""))}</span></div>)}
             {r.delivery_fee_pkr ? <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>{rs(r.delivery_fee_pkr)}</span></div> : null}
             {r.delivery_fee_pkr === 0 && <div className="line-sum muted"><span>Delivery{r.delivery_area ? ` · ${r.delivery_area}` : ""}</span><span>Free</span></div>}
+            {r.promo && <div className="line-sum" style={{ color: "var(--red)" }}><span>🏷️ Code {r.promo.code}</span><span>−{rs(r.promo.discount_pkr)}</span></div>}
             {points?.used > 0 && <div className="line-sum" style={{ color: "var(--red)" }}><span>🎁 Points</span><span>−{rs(points.used)}</span></div>}
             <div className="divider" />
             <div className="line-sum" style={{ fontWeight: 600, fontSize: 16 }}><span>Total</span><span>{rs(r.total_pkr)}</span></div>
@@ -166,6 +183,18 @@ export default function Checkout() {
             {r.delivery_minutes ? <div className="muted">🛵 Delivery andaazan {r.delivery_minutes} minute (khana tayyar hone ke baad)</div>
               : r.estimated_minutes && <div className="muted">Andaazan {r.estimated_minutes} minute</div>}
           </section>
+          {r.promo ? (
+            <button type="button" className="btn ghost" disabled={working} onClick={() => useCode("")}>Code {r.promo.code} hata dein</button>
+          ) : code.open ? (
+            <form className="box stack" onSubmit={(e) => { e.preventDefault(); useCode(code.value.trim()); }}>
+              <label className="field">Promo code
+                <input className="input" autoFocus autoCapitalize="characters" autoComplete="off" maxLength={30} value={code.value}
+                       onChange={(e) => setCode({ ...code, value: e.target.value.toUpperCase(), error: null })} />
+              </label>
+              {code.error && <div className="alert" role="alert">{code.error}</div>}
+              <button className="btn outline" disabled={working || code.value.trim().length < 3}>Code lagayein</button>
+            </form>
+          ) : <button type="button" className="btn ghost" onClick={() => setCode({ ...code, open: true })}>🏷️ Promo code hai?</button>}
           {points && (points.used > 0 || points.can_use > 0) && (
             <label className="check box">
               <input type="checkbox" role="switch" checked={points.used > 0} disabled={working} onChange={(e) => usePoints(e.target.checked)} />

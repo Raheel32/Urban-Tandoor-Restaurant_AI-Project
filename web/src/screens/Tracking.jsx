@@ -4,6 +4,7 @@ import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { Header } from "../components/ui.jsx";
 import { RatingForm } from "../components/Rating.jsx";
+import { PhoneNews } from "../components/PhoneNews.jsx";
 import { Check, Phone } from "../components/Icons.jsx";
 
 const FINISHED = ["COMPLETED", "CANCELLED", "REJECTED"];
@@ -92,6 +93,7 @@ export default function Tracking() {
               </ol>
             )}
 
+            {!finished && <PhoneNews orderNo={order.order_no} />}
             {order.rider && (
               <div className="box rider-line">
                 <div style={{ flex: 1 }}><span className="muted">Aap ka rider</span><br /><strong>{order.rider.name}</strong></div>
@@ -112,6 +114,7 @@ export default function Tracking() {
                 {order.items.map((it) => <li key={it}>{it}</li>)}
               </ul>
             </section>
+            {order.promo && <div className="note">🏷️ Code <strong>{order.promo.code}</strong>: {rs(order.promo.amount_pkr)} ki bachat{order.ended ? ". Order nahi hua, is liye code dobara use ho sakta hai" : ""}.</div>}
             {order.points && (order.points.used > 0 || order.points.earned > 0) && (
               <div className="note">
                 🎁 {order.points.earned > 0

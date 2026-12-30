@@ -24,7 +24,10 @@ class ApprovalError(ValueError):
 def money(value) -> Decimal:
     """Any number -> Decimal with 2 decimals. Raises ValueError for text that is not a number."""
     try:
-        return Decimal(str(value if value is not None else 0)).quantize(CENT, rounding=ROUND_HALF_UP)
+        amount = Decimal(str(value if value is not None else 0)).quantize(CENT, rounding=ROUND_HALF_UP)
+        if not amount.is_finite():                       # Decimal accepts the word "nan", and nan compares with nothing
+            raise ValueError
+        return amount
     except (InvalidOperation, ValueError):
         raise ValueError(f"'{value}' is not an amount")
 
