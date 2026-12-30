@@ -17,7 +17,7 @@ const customers = () => import("./screens/customers"), stock = () => import("./s
 const settings = () => import("./screens/settings"), admin = () => import("./screens/admin"), home = () => import("./screens/home");
 const SCREEN: Record<string, ComponentType<{ part: string }>> = {
   "new-order": from(() => import("./screens/neworder"), "NewOrder"), "payment-qr": from(settings, "PaymentQr"),
-  banners: from(() => import("./screens/banners"), "Banners"), charges: from(settings, "Charges"), attendance: from(() => import("./screens/attendance"), "Attendance"),
+  banners: from(() => import("./screens/banners"), "Banners"), charges: from(settings, "Charges"), rooms: from(settings, "Rooms"), attendance: from(() => import("./screens/attendance"), "Attendance"),
   home: from(home, "Home"), board: from(orders, "Board"), "kitchen-display": from(orders, "KitchenDisplay"),
   riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),
   reservations: from(floor, "Reservations"), bills: from(money, "Bills"), day: from(money, "DayClose"), chats: from(customers, "LiveChats"),

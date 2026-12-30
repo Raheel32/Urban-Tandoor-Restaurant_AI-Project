@@ -56,7 +56,7 @@ def ingredient_needs(item: dict, qty: int = 1, multiplier=1, addons=()) -> dict:
 
 def branch_availability(db, branch_id: str, menu_id: str | None = None) -> list:
     available = branch_stock(db, branch_id)
-    query: dict = {"branches.branch_id": branch_id}
+    query: dict = {"branches.branch_id": branch_id, "catalog_status": {"$ne": "Hidden"}}
     if menu_id:
         query["_id"] = menu_id
     out = []

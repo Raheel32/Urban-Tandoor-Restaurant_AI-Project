@@ -37,6 +37,7 @@ from . import config
 from . import delivery
 from . import foodpanda
 from . import hours
+from . import rooms
 from .common import iso
 from .inventory import refresh_row
 from .numbering import insert_numbered
@@ -309,6 +310,10 @@ def prepare_order(db, *, branch: str, order_type: str, customer_name=None, phone
 
     subtotal = cart.subtotal()
     fee, notes, delivery_minutes = None, [CHARGES_NOT_INCLUDED], None
+    room = rooms.for_table(db, branch_doc["_id"], details["table_no"]) if order_type == "dine_in" else None
+    if room:                                              # kept with the order: the guest pays what they were told now
+        details["room"] = room
+        notes.insert(0, rooms.text(room))
     if order_type == "delivery" and delivery.has_zones(db, cart.branch_id):     # this branch uses delivery areas
         zone = _delivery_zone(db, area, details["delivery"], branch_doc, subtotal)
         fee, delivery_minutes = Decimal(str(zone["fee_pkr"])), zone.get("eta_minutes")

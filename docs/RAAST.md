@@ -22,3 +22,8 @@ staff to check. Automatic confirmation needs a merchant account with a bank or a
 Some bank apps may not fill in the amount. Test with the apps your guests use.
 
 Code: `app/raast.py`.
+
+## Online transfer in the ordering app
+
+A customer who chose online transfer sees the QR on the order screen. For an order that needs a phone call first, it appears after staff
+accepted the order. It disappears when staff press **Transfer received**, also on the printed bill, so nobody pays twice.

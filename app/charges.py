@@ -14,10 +14,10 @@ Nothing is added by itself: the cashier decides for every bill. The restaurant m
 import secrets
 
 from chatbot.clock import now_pkt
-from . import activity
+from . import activity, staff
 from .bills import PAID, UNPAID, BillError, _load, _save, _with_amounts
 from .common import clean, iso
-from .money import money, out
+from .money import ApprovalError, money, out
 
 SETTINGS = "billing_settings"
 MAX_READY, MAX_ON_BILL, MAX_AMOUNT, MAX_PERCENT = 12, 8, 200_000, 25
@@ -102,14 +102,25 @@ def add(db, bill_no: str, *, ready_id: str | None = None, label=None, value=None
     return _with_amounts(saved)
 
 
-def remove(db, bill_no: str, charge_id: str, *, by: str = "staff", now_fn=now_pkt) -> dict:
+def is_room(charge_id) -> bool:
+    return str(charge_id or "").startswith("room-")
+
+
+def remove(db, bill_no: str, charge_id: str, *, approved_by=None, by: str = "staff", now_fn=now_pkt) -> dict:
+    """A room's price came by itself (app/rooms.py), so taking it off is like a discount: somebody must approve it."""
     bill, now = _changeable(db, bill_no), now_fn()
     have = bill.get("charges") or []
     c = next((x for x in have if x["id"] == charge_id), None)
     if c is None:
         raise BillError("This charge is not on the bill any more.", 404)
     who = clean(by, 60) or "staff"
+    extra = ""
+    if is_room(charge_id):
+        try:
+            extra = f", approved by {staff.approver_name(db, approved_by, None, 'discounts.approve')}"
+        except ApprovalError as exc:
+            raise BillError(str(exc), 403)
     saved = _save(db, bill, {"charges": [x for x in have if x["id"] != charge_id]},
                   {"status": UNPAID, "at": iso(now), "by": who, "note": f"charge removed: {text(c)}"}, now)
-    activity.log(db, "bill.charge", by=who, branch_id=bill["branch_id"], ref=bill["_id"], now=now, detail=f"removed {text(c)}")
+    activity.log(db, "bill.charge", by=who, branch_id=bill["branch_id"], ref=bill["_id"], now=now, detail=f"removed {text(c)}{extra}")
     return _with_amounts(saved)

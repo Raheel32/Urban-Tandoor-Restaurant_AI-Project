@@ -55,8 +55,8 @@ def test_every_screen_answers(db, admin):
     admin.do("day.start", opening_float=5000)
     for name in SCREENS:
         params = {"party": 2} if name == "tables" else {}
-        if name == "bill":
-            params = {"bill_no": admin.do("bill.create", order_no=place(db, phone="03111234567")).json()["bill_no"]}
+        if name in ("bill", "bill-share"):
+            params = {"bill_no": admin.do("bill.create", order_no=place(db, phone=f"0311123456{len(name)}"[:11])).json()["bill_no"]}
         if name == "customer":
             db["customers"].insert_one({"_id": "+923001234567", "name": "Ali Khan", "addresses": []})
             params = {"phone": "+923001234567"}

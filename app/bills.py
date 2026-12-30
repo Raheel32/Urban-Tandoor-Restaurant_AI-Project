@@ -23,6 +23,7 @@ from . import config
 from .common import clean, iso
 from . import days as day_service
 from . import staff as staff_service
+from . import rooms
 from . import table_access
 from .money import ApprovalError, bill_points, clean_reason, money, out, split_equal
 from .numbering import insert_numbered
@@ -123,6 +124,7 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
     now = now_fn()
     fees = [o.get("delivery_fee_pkr") for o in orders if o["order_type"] == "delivery"]
     lines = [{**ln, "order_no": o["order_no"]} for o in orders for ln in o["lines"]]
+    visit = reservation_no or orders[0].get("reservation_no") or orders[0].get("table_visit")
     doc = {"branch_id": orders[0]["branch_id"], "branch_name": orders[0]["branch_name"], "order_nos": order_nos,
            "reservation_no": reservation_no or orders[0].get("reservation_no"),
            "order_types": sorted({o["order_type"] for o in orders}),
@@ -132,7 +134,7 @@ def create_bill(db, *, order_nos=None, reservation_no=None, by: str = "staff", n
            "delivery_fee": out(sum((money(f) for f in fees if f is not None), money(0))),
            "delivery_fee_note": ("Delivery charge not set up: agree it with the customer." if any(f is None for f in fees) else None),
            "tax_percent": config.TAX_PERCENT, "tax_label": config.TAX_LABEL if config.TAX_PERCENT is not None else None,
-           "discount": None, "charges": [], "channel": (orders[0].get("partner") or {}).get("id"), "points_orders": sum(int((o.get("points") or {}).get("used") or 0) for o in orders),
+           "discount": None, "charges": rooms.bill_lines(db, orders, visit, iso(now)), "visit": visit, "channel": (orders[0].get("partner") or {}).get("id"), "points_orders": sum(int((o.get("points") or {}).get("used") or 0) for o in orders),
            "points_staff": None, "payments": [], "refunds": [], "status": UNPAID, "version": 1,
            "status_history": [{"status": UNPAID, "at": iso(now), "by": clean(by) or "staff"}],
            "business_date": now.date().isoformat(), "created_by": clean(by) or "staff",
@@ -478,6 +480,26 @@ def bill_summary(bill: dict | None) -> dict | None:
         return None
     return {"bill_no": bill["bill_no"], "status": bill["status"], "status_label": STATUS_LABELS[bill["status"]],
             "total_pkr": bill["total"], "balance_pkr": bill["balance"], "orders": len(bill["order_nos"])}
+
+
+def share_text(bill: dict) -> str:
+    """The bill as a WhatsApp message (*bold* is WhatsApp's own). Like the printed one: nothing that is only for staff."""
+    rows = ["*Urban Tandoor & Grill*", bill["branch_name"], f"Bill {bill['bill_no']}, {bill['created_at'][:10]}", ""]
+    rows += [f"{ln['qty']} x {ln['item_name']}: PKR {out(ln['line_total_pkr']):,}" for ln in bill["lines"]] + [""]
+    if bill.get("discount"):
+        rows.append(f"Discount: -PKR {bill['discount']['amount']:,}")
+    if bill.get("points"):
+        rows.append(f"Points used: -PKR {out(money(bill['points'])):,}")
+    if bill.get("tax_percent") is not None:
+        rows.append(f"{bill.get('tax_label') or 'Tax'}: PKR {bill['tax']:,}")
+    if money(bill.get("delivery_fee") or 0):
+        rows.append(f"Delivery: PKR {bill['delivery_fee']:,}")
+    rows += [f"{c['label']}{' %g%%' % c['value'] if c['kind'] == 'percent' else ''}: PKR {c['amount']:,}" for c in bill.get("charges") or []]
+    rows.append(f"*Total: PKR {bill['total']:,}*")
+    rows.append("Paid. Thank you! Shukriya!" if bill["status"] == PAID else f"Still to pay: PKR {bill['balance']:,}")
+    if config.CUSTOMER_APP_URL:
+        rows += ["", f"Order again: {config.CUSTOMER_APP_URL}"]
+    return "\n".join(rows)
 
 
 def customer_receipt(bill: dict) -> dict:

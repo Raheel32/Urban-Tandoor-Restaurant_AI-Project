@@ -182,3 +182,6 @@ dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, calc(100v
 /* Attendance on Home, banners */
 .attend { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; } .attend small { display: block; }
 .banner img { width: 100%; aspect-ratio: 12 / 5; object-fit: cover; border-radius: var(--r-in); display: block; }
+.dish-photo { width: 100%; max-width: 320px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-in); }
+.chips button:disabled { opacity: 0.4; } .tips { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }

@@ -52,7 +52,7 @@ function Form({ d, table }: { d: Row; table: string }) {
     setCart([]); reset(); setKey(newKey());
     if (r.bill_no) go(`bills/${r.bill_no}`);
   };
-  const cartId = "the-order";
+  const cartId = "the-order", room = d.tables.find((t: Row) => String(t.no) === f.table_no)?.room as string | undefined;
   return (
     <Page actions={may("orders.accept", "kitchen.update", "orders.handover", "orders.create") && <Button icon="back" onClick={() => go("board")}>Order board</Button>}>
       {!d.day_ready && <Note tone="warn">The day has not been started. The order is saved, but the kitchen gets it only after the day is started.</Note>}
@@ -76,6 +76,7 @@ function Form({ d, table }: { d: Row; table: string }) {
           {kind === "takeaway" && <Text label="Name to call out (optional)" value={f.name} onChange={set("name")} />}
           {kind === "foodpanda" && <><Text label="Foodpanda order number" value={f.foodpanda_no} onChange={set("foodpanda_no")} maxLength={24} hint="From the Foodpanda tablet. Foodpanda's rider asks for this number." /><Note>Accept the order on the Foodpanda tablet too. Foodpanda pays you later, so no money goes in the drawer.</Note></>}
           {kind === "dine_in" && <Select label="Table" value={f.table_no} onChange={set("table_no")} options={[["", "Choose the table"], ...d.tables.map((t: Row) => [String(t.no), `${t.label}${t.seated ? " (guests are here)" : ""}`] as [string, string])]} />}
+          {kind === "dine_in" && room && <Note>{room} The bill adds it by itself. Tell the guest.</Note>}
           {(kind === "pickup" || kind === "delivery") && <Guest f={f} set={set} delivery={kind === "delivery"} areas={d.areas} />}
           {kind === "pickup" && <Text label="Ready at (optional)" type="time" value={f.pickup_time} onChange={set("pickup_time")} hint="Empty means as soon as possible." />}
           {kind === "delivery" && <Select label="The guest pays the rider with" value={f.payment} onChange={set("payment")} options={(d.payments as string[]).map((p) => [p, PAY[p] ?? p] as [string, string])} />}

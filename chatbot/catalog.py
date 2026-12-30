@@ -74,7 +74,8 @@ class Catalog:
         self._cache.clear()
 
     def items(self) -> list:
-        return self._cached("items", lambda: list(self.db["menu_items"].find({}).sort("_id")))
+        return self._cached("items", lambda: [i for i in self.db["menu_items"].find({}).sort("_id")
+                                               if not menu_settings.is_hidden(i)])
 
     def get(self, menu_id: str) -> dict | None:
         return next((i for i in self.items() if i["_id"] == menu_id), None)
