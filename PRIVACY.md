@@ -23,6 +23,7 @@ restaurant, and how you can have it deleted.
 | **A friend's link** | You make an account through a friend's link | To give you both a stamp after your first order. Your friend only sees how many friends joined, never who. If you delete your account after ordering, we remember a scrambled form of your number for one year, only so a friend's stamp cannot be collected twice |
 | **Suggestion box** | You write a suggestion | To improve. It is anonymous: we keep your number only if you type it because you want an answer |
 | **Promo codes** | You use a promo code | To count a code once per phone number |
+| **Gift cards** | Somebody buys a gift card | The names and the message on the card, only if you give them. The code is kept scrambled |
 | **Phone notifications** | You press "Order ki khabar is phone par bhejein" | To send messages about that one order to your phone. We keep the address your browser gives us for this |
 | **Offers choice** | You tick (or untick) "Send me offers" | To send offers **only** if you said yes. We keep when and where you said it |
 | **Account PIN** | You make an account in our app | To log you in. It is stored scrambled (hashed), never as the PIN itself |

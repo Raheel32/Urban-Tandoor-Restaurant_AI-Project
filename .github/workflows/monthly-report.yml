@@ -1,0 +1,35 @@
+name: Monthly report
+
+on:
+  schedule:
+    - cron: "23 4 1 * *"           # the 1st of every month, 04:23 UTC = 09:23 in the morning in Pakistan
+  workflow_dispatch:               # the "Run workflow" button, for a test
+    inputs:
+      month:
+        description: "Month, for example 2026-12 (empty = last month)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install (only what the report needs)
+        run: pip install "pymongo>=4.10" "dnspython>=2.6" "python-dotenv>=1.0"
+      - name: Send the report          # prints no numbers: these logs are public (docs/MONTHLY_REPORT.md)
+        env:
+          MONGODB_URI: ${{ secrets.BACKUP_MONGODB_URI }}
+          MONGODB_DB: ${{ vars.MONGODB_DB || 'urban_tandoor' }}
+          REPORT_GMAIL_USER: ${{ secrets.REPORT_GMAIL_USER }}
+          REPORT_GMAIL_APP_PASSWORD: ${{ secrets.REPORT_GMAIL_APP_PASSWORD }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
+          REPORT_MONTH: ${{ inputs.month }}
+        run: python -m app.ownerreport

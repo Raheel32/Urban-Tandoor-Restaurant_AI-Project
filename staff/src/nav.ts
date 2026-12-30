@@ -19,6 +19,7 @@ export const NAV: Group[] = [
   { label: "Money", icon: "cash", items: [
     { path: "bills", label: "Bills", may: ["bills.manage"] },
     { path: "day", label: "Day close", may: ["day.manage"] },
+    { path: "gift-cards", label: "Gift cards", may: ["giftcards.sell"] },
     { path: "expenses", label: "Expenses", may: ["expenses.manage"] },
     { path: "tax", label: "Tax invoices", may: ["tax.manage"] }] },
   { label: "Customers", icon: "chat", items: [
@@ -33,10 +34,12 @@ export const NAV: Group[] = [
   { label: "Stock", icon: "stock", items: [
     { path: "stock", label: "Stock levels", may: ["inventory.view"] },
     { path: "purchasing", label: "Purchasing", may: ["purchasing.manage", "inventory.receive"] },
+    { path: "suppliers", label: "Supplier payments", may: ["suppliers.pay"] },
     { path: "stock-count", label: "Stock count", may: ["inventory.count"] }] },
   { label: "Reports", icon: "report", items: [
     { path: "reports", label: "All reports", may: ["reports.view"] },
     { path: "profit", label: "Profit", may: ["profit.view"] },
+    { path: "monthly-report", label: "Monthly report", may: ["owner.report"] },
     { path: "pairings", label: "Pairings", may: ["reports.view"] },
     { path: "ask", label: "Ask AI", may: ["assistant.use"] }] },
   { label: "Store settings", icon: "shop", items: [
@@ -52,6 +55,7 @@ export const NAV: Group[] = [
     { path: "rooms", label: "Room prices", may: ["charges.manage"] },
     { path: "payment-qr", label: "Payment QR", may: ["raast.manage"] }] },
   { label: "Admin", icon: "shield", items: [
+    { path: "schedule", label: "Schedule", may: ["schedule.manage", "attendance.manage"] },
     { path: "attendance", label: "Attendance", may: ["attendance.manage"] },
     { path: "salaries", label: "Salaries", may: ["payroll.manage"] },
     { path: "staff", label: "Staff & PINs", may: ["staff.manage"] },

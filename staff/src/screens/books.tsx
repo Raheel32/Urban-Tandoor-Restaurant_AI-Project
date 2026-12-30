@@ -11,13 +11,13 @@ const nextMonth = (m: string, by: number) => { const [y, n] = m.split("-").map(N
 /** 1200.5 -> 1200.5, "" -> 0: what the server would read */
 const n = (v: unknown) => Number(v) || 0;
 
-function Month({ value, onChange }: { value: string; onChange: (m: string) => void }) {
+export function Month({ value, onChange }: { value: string; onChange: (m: string) => void }) {
   return <div className="row"><Button icon="back" aria-label="The month before" onClick={() => onChange(nextMonth(value, -1))} /><h2 style={{ minWidth: "9em", textAlign: "center" }}>{monthName(value)}</h2>
     <Button icon="arrow" aria-label="The month after" disabled={value >= today().slice(0, 7)} onClick={() => onChange(nextMonth(value, 1))} /></div>;
 }
 
 /** "How was it paid?" with the manager's approval when cash leaves the drawer. */
-function PaidFrom({ d, f, set, label = "How was it paid?" }: { d: Row; f: Row; set: (key: any) => (v: any) => void; label?: string }) {
+export function PaidFrom({ d, f, set, label = "How was it paid?" }: { d: Row; f: Row; set: (key: any) => (v: any) => void; label?: string }) {
   return <><Select label={label} value={f.paid_from} onChange={set("paid_from")} options={Object.entries(d.paid_from) as [string, string][]} />
     {f.paid_from === "drawer" && (d.day_open ? <><p className="muted small">A cash out is written in today's day close by itself.</p><Approval permission="cash_out.approve" f={f} set={set} /></> : <Note tone="warn">Start the day first: cash can only leave a drawer that is open.</Note>)}</>;
 }
@@ -143,7 +143,7 @@ function PayOut({ p, d, month, onClose }: { p: Row; d: Row; month: string; onClo
     <Button kind="main" busy={!!busy} disabled={net < 0 || (f.paid_from === "drawer" && !d.day_open)} onClick={async () => { if (await act("salary.pay", { username: p.username, month, absent_deduction: n(f.off), expected: net, ...f })) onClose(); else set("manager_pin")(""); }}>Write down as paid: {pkr(net)}</Button></Dialog>;
 }
 
-const esc = (t: unknown) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const esc = (t: unknown) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 function slipPage(p: Row, month: string, from: Row) {
   const s = p.slip, line = (a: string, b: string) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`;
   const words: Row = { advance: "Advance", bonus: "Bonus", deduction: "Deduction" };

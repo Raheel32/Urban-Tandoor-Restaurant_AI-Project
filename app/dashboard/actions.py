@@ -18,6 +18,7 @@ from .. import orders as svc, pairings as prs, print_settings as pst, raast as r
 from .. import reservations as rsv, riders as rdr
 from .. import staff as stf, tickets as tkt
 from . import DashError
+from .. import giftcards as gft, schedule as sch, suppliers as sup
 from .. import expenses as exp, payroll as prl, promos as prm, taxinvoice as txi
 from .. import hub as hbs, rewards as rwd, suggestions as sgs
 from .screens import Ctx, _lead_rows, may_cancel
@@ -320,6 +321,84 @@ def expense_add(c: Ctx) -> dict:
 def expense_cancel(c: Ctx) -> dict:
     e = exp.cancel(c.db, c.q.get("expense_no"), branch_id=c.branch_id, reason=c.q.get("reason"), by=c.by)
     return {"message": f"{e['expense_no']} cancelled."}
+
+
+# ---------------------------------------------------------------- suppliers, schedule, gift cards
+def supplier_add(c: Ctx) -> dict:
+    q = c.q
+    e = sup.add(c.db, branch_id=c.branch_id, **{k: q.get(k) for k in ("supplier_id", "kind", "amount", "date", "paid_from", "note")}, client_key=q.get("key"),
+                approved_by=_drawer(c, q.get("paid_from") if q.get("kind") == sup.PAY else None), by=c.by)
+    return {"message": f"{e['supplier_name']}: {sup.KINDS[e['kind']].lower()} of PKR {e['amount']:,} written down."}
+
+
+def supplier_cancel(c: Ctx) -> dict:
+    e = sup.cancel(c.db, c.q.get("entry_no"), branch_id=c.branch_id, reason=c.q.get("reason"), by=c.by)
+    return {"message": f"{e['_id']} cancelled."}
+
+
+def supplier_days(c: Ctx) -> dict:
+    s = sup.set_days(c.db, c.q.get("supplier_id"), c.q.get("days"), branch_id=c.branch_id, by=c.by)
+    return {"message": f"{s['name']}: " + (f"pay within {s['days']} days." if s["days"] else "cash on delivery.")}
+
+
+def supplier_assign(c: Ctx) -> dict:
+    s = sup.assign(c.db, c.q.get("delivery_no"), c.q.get("supplier_id"), branch_id=c.branch_id, by=c.by)
+    return {"message": f"This delivery is from {s['supplier_name']} now."}
+
+
+def schedule_save(c: Ctx) -> dict:
+    q = c.q
+    sch.save(c.db, branch_id=c.branch_id, username=q.get("username"), date=q.get("date"), slots=q.get("slots") or [], off=bool(q.get("off")), note=q.get("note"), by=c.by)
+    return {"message": "Schedule saved."}
+
+
+def schedule_shifts(c: Ctx) -> dict:
+    sch.save_shifts(c.db, c.branch_id, c.q.get("shifts") or [], by=c.by)
+    return {"message": "Shifts saved. Days that are already planned stay as they are."}
+
+
+def schedule_copy(c: Ctx) -> dict:
+    r = sch.copy_week(c.db, c.branch_id, c.q.get("start"), by=c.by)
+    if not r["copied"]:
+        return {"message": "Nothing to copy: the week before is empty, or this week is already planned."}
+    return {"message": f"{r['copied']} days copied from the week before." + (f" {r['skipped']} did not fit." if r["skipped"] else "")}
+
+
+def _gift_card(card: dict) -> dict:
+    """What the person at the counter gets once: the code, the text for WhatsApp and the card to print."""
+    return {"card": {**gft.public(card), "code": card["code"]}, "text": gft.share_text(card)}
+
+
+def gift_sell(c: Ctx) -> dict:
+    q = c.q
+    card = gft.sell(c.db, branch_id=c.branch_id, **{k: q.get(k) for k in ("value", "method", "reference", "buyer", "for_name", "message")}, client_key=q.get("key"), by=c.by)
+    return {"message": f"Gift card {card['_id']} of PKR {card['value']:,} is ready.", **_gift_card(card)}
+
+
+def gift_check(c: Ctx) -> dict:
+    card = gft.find(c.db, c.q.get("code"))
+    return {"message": f"{card['_id']}: PKR {card['balance']:,} left of PKR {card['value']:,}."}
+
+
+def gift_code(c: Ctx) -> dict:
+    card = gft.new_code(c.db, c.q.get("card_no"), branch_id=c.branch_id, approved_by=_approval(c, "cash_out.approve"), by=c.by)
+    return {"message": f"{card['_id']} has a new code. The old one does not work any more.", **_gift_card(card)}
+
+
+def gift_cancel(c: Ctx) -> dict:
+    card = gft.cancel(c.db, c.q.get("card_no"), branch_id=c.branch_id, reason=c.q.get("reason"), approved_by=_approval(c, "cash_out.approve"), by=c.by)
+    return {"message": f"{card['_id']} cancelled. " + (f"Give PKR {card['value']:,} cash back to the guest." if card["method"] == "cash" else "Send the money back the way it came.")}
+
+
+def bill_gift(c: Ctx) -> dict:
+    no = _bill(c)["bill_no"]
+    b = gft.pay(c.db, no, c.q.get("code"), amount=c.q.get("amount"), by=c.by)
+    paid = b["status"] == bil.PAID
+    done = {"message": f"{no}: PKR {b['payments'][-1]['amount']:,} taken from the gift card. " + ("The bill is fully paid." if paid else f"Still to pay: PKR {b['balance']:,}."), "paid": paid}
+    s = pst.get(c.db, c.branch_id)
+    if s["auto_print_bill"] and paid:
+        done["print"] = _print(tkt.bill_tickets(b, s, rst.for_bill(c.db, b)), no, s["paper_mm"])
+    return done
 
 
 def _my_staff(c: Ctx) -> str:
@@ -976,6 +1055,12 @@ ACTIONS = {
     "expense.add": (expense_add, ("expenses.manage",)), "expense.cancel": (expense_cancel, ("expenses.manage",)),
     "salary.set": (salary_set, ("payroll.manage",)), "salary.entry": (salary_entry, ("payroll.manage",)),
     "salary.pay": (salary_pay, ("payroll.manage",)), "salary.cancel": (salary_cancel, ("payroll.manage",)),
+    "supplier.add": (supplier_add, ("suppliers.pay",)), "supplier.cancel": (supplier_cancel, ("suppliers.pay",)),
+    "supplier.days": (supplier_days, ("suppliers.pay",)), "supplier.assign": (supplier_assign, ("suppliers.pay",)),
+    "schedule.save": (schedule_save, ("schedule.manage",)), "schedule.shifts": (schedule_shifts, ("schedule.manage",)),
+    "schedule.copy": (schedule_copy, ("schedule.manage",)),
+    "gift.sell": (gift_sell, ("giftcards.sell",)), "gift.check": (gift_check, ("giftcards.sell", "bills.manage")),
+    "gift.code": (gift_code, ("giftcards.sell",)), "gift.cancel": (gift_cancel, ("giftcards.sell",)), "bill.gift": (bill_gift, ("bills.manage",)),
     "tax.save": (tax_save, ("tax.manage",)), "tax.test": (tax_test, ("tax.manage",)),
     "bill.whatsapp": (bill_whatsapp, ("bills.manage",)), "rooms.save": (rooms_save, ("charges.manage",)),
     "dish.add": (dish_add, ("store.manage",)), "dish.edit": (dish_edit, ("store.manage",)), "dish.photo": (dish_photo, ("store.manage",)), "dish.delete": (dish_delete, ("store.manage",)),

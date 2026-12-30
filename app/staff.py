@@ -93,6 +93,10 @@ PERMISSIONS = {
     "payroll.manage": "See and pay salaries and advances (Salaries screen; private numbers)",           # docs/SALARIES.md
     "profit.view": "See the profit of a month (Profit screen; includes all salaries together)",        # docs/PROFIT.md
     "tax.manage": "Try out tax invoices (Tax invoices screen; nothing is live)",                        # docs/TAX_INVOICES.md
+    "suppliers.pay": "Supplier payments: see what is owed, write down payments, days to pay",           # docs/SUPPLIERS.md
+    "schedule.manage": "Change the weekly staff schedule (people with attendance.manage can look)",     # docs/SCHEDULE.md
+    "owner.report": "See the monthly report for the owner (includes profit and all salaries together)",  # docs/MONTHLY_REPORT.md
+    "giftcards.sell": "Sell gift cards (a new code or a cancelled card needs a manager)",                # docs/GIFT_CARDS.md
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added
@@ -102,9 +106,9 @@ PHASE4_PERMISSIONS = tuple(ALL[:ALL.index("staff.manage") + 1])
 ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
     "manager": ("Manager", tuple(p for p in ALL if p not in ("staff.manage", "branches.manage", "raast.manage", "payroll.manage", "profit.view",
-                                                         "tax.manage"))),
+                                                         "tax.manage", "schedule.manage", "owner.report"))),
     "cashier": ("Cashier", ("orders.view", "orders.create", "orders.handover", "bills.manage", "day.start", "chats.reply",
-                            "complaints.manage")),
+                            "complaints.manage", "giftcards.sell")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),
     "waiter": ("Waiter", ("orders.view", "orders.create", "orders.accept", "orders.handover", "floor.manage",
                           "bills.manage")),

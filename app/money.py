@@ -14,7 +14,7 @@ from . import config
 CENT = Decimal("0.01")
 
 
-PAY_METHODS = ("cash", "card", "online", "foodpanda")        # names: METHODS in app/bills.py
+PAY_METHODS = ("cash", "card", "online", "foodpanda", "gift")        # names: METHODS in app/bills.py
 
 
 class ApprovalError(ValueError):

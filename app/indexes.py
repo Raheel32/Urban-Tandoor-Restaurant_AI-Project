@@ -128,6 +128,13 @@ def ensure_service_setup(db) -> None:
     db["promo_uses"].create_index([("code", 1)])                                # app/promos.py
     db["push_subs"].create_index([("order_no", 1)])                             # app/push.py
     db["push_subs"].create_index("expires_at", expireAfterSeconds=0)
+    db["supplier_entries"].create_index([("branch_id", 1), ("supplier_id", 1)])  # app/suppliers.py
+    db["supplier_entries"].create_index("client_key", unique=True, sparse=True)
+    db["deliveries"].create_index([("branch_id", 1), ("supplier_id", 1)])
+    db["schedule"].create_index([("branch_id", 1), ("date", 1)])                # app/schedule.py
+    db["schedule"].create_index([("username", 1), ("date", 1)])
+    db["gift_cards"].create_index("code_hash", unique=True)                     # app/giftcards.py
+    db["gift_cards"].create_index("client_key", unique=True, sparse=True)
     db["attendance"].create_index([("branch_id", 1), ("date", 1)])            # app/attendance.py
     db["attendance"].create_index([("username", 1), ("open", 1), ("date", -1)])
     db["orders"].create_index([("branch_id", 1), ("partner.ref", 1)], sparse=True)

@@ -186,3 +186,9 @@ dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, calc(100v
 .chips button:disabled { opacity: 0.4; } .tips { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .scan { width: 100%; max-height: 46vh; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; background: #1b1c19; }
+
+/* the weekly schedule and gift cards */
+.week table { min-width: 940px; } .week th, .week td { padding: 8px; vertical-align: top; } .week th[aria-current] { color: var(--red); }
+.plan { display: grid; gap: 3px; width: 100%; min-height: 44px; min-width: 86px; padding: 6px 8px; text-align: left; align-content: center; border: 1px solid transparent; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 18px; } button.plan { border-color: var(--line); cursor: pointer; } button.plan:hover { background: var(--page); } .plan.on { background: var(--red-soft); } .plan .slot { white-space: nowrap; } .plan .slot b { display: block; } .day-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .day-row > .plan { width: 150px; flex: none; }
+.my-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; } .my-days > div { display: grid; gap: 3px; justify-items: start; }
+.shift-row { align-items: end; flex-wrap: nowrap; } .shift-row .field { flex: 1 1 0; min-width: 0; } @media (max-width: 640px) { .shift-row { flex-wrap: wrap; } .shift-row .field:first-child { flex-basis: 100%; } .shift-row input[type="time"] { padding: 0 8px; } } .gift { text-align: center; } .gift b { font: 700 21px/1.4 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
