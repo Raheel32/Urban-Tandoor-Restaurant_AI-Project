@@ -5,7 +5,7 @@ import { mount } from "../start.jsx";
 import { api, useData } from "../api.js";
 import { APP_URL } from "../config.js";
 import { home } from "../content.js";
-import { Band, BookButton, ChatLink, DishCard, Eyebrow, Icon, Loading, ORDERABLE, OrderButton, Page, photoOf } from "../ui.jsx";
+import { Band, BookButton, ChatLink, DishCard, Eyebrow, Icon, Loading, ORDERABLE, OrderButton, Page } from "../ui.jsx";
 
 // Type here and press the arrow: the real chat opens with your words in its message box.
 function ChatStart() {
@@ -61,7 +61,7 @@ function Hero() {
   );
 }
 
-// Four dishes you can order now: the most ordered ones, those with our own photo first.
+// Four dishes you can order now, in the order of the API: karahi, biryani and kabab first (chatbot/suggest.py).
 function Popular() {
   const { data, slow, error } = useData(() => api.menu());
   if (error) return null;                                // the rest of the page still works
@@ -69,7 +69,7 @@ function Popular() {
   if (data) {
     const all = data.sections.flatMap((s) => s.items.map((dish) => ({ dish, category: s.category })))
       .filter((p) => ORDERABLE.has(p.dish.status));
-    const rank = (p) => { const i = (data.popular || []).indexOf(p.dish.menu_id); return (photoOf(p.dish.name) ? 0 : 1000) + (i < 0 ? 500 : i); };
+    const rank = (p) => { const i = (data.popular || []).indexOf(p.dish.menu_id); return i < 0 ? 1000 : i; };
     picks = all.map((p, i) => ({ ...p, order: rank(p) + i / 1000 })).sort((a, b) => a.order - b.order).slice(0, 4);
   }
   return (

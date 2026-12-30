@@ -695,6 +695,15 @@ def dish_edit(c: Ctx) -> dict:
     return {"message": f"{d['item_name']} saved."}
 
 
+def dish_photo(c: Ctx) -> dict:
+    _only_mine(c)
+    photo = _picture(c)
+    if not photo:
+        raise DashError("Choose a photo first.")
+    mad.set_photo(c.db, c.q.get("id"), photo, by=c.by)
+    return {"message": "Photo saved. Customers see it now."}
+
+
 def dish_delete(c: Ctx) -> dict:
     _only_mine(c)
     d = mad.delete_dish(c.db, c.q.get("id"), by=c.by)
@@ -947,7 +956,7 @@ ACTIONS = {
     "salary.pay": (salary_pay, ("payroll.manage",)), "salary.cancel": (salary_cancel, ("payroll.manage",)),
     "tax.save": (tax_save, ("tax.manage",)), "tax.test": (tax_test, ("tax.manage",)),
     "bill.whatsapp": (bill_whatsapp, ("bills.manage",)), "rooms.save": (rooms_save, ("charges.manage",)),
-    "dish.add": (dish_add, ("store.manage",)), "dish.edit": (dish_edit, ("store.manage",)), "dish.delete": (dish_delete, ("store.manage",)),
+    "dish.add": (dish_add, ("store.manage",)), "dish.edit": (dish_edit, ("store.manage",)), "dish.photo": (dish_photo, ("store.manage",)), "dish.delete": (dish_delete, ("store.manage",)),
     "charges.save": (charges_save, ("charges.manage",)),
     "attendance.in": (attendance_in, ()), "attendance.out": (attendance_out, ()),      # everybody, only for themselves
     "attendance.correct": (attendance_correct, ("attendance.manage",)),

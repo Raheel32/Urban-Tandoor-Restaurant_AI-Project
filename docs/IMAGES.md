@@ -41,6 +41,11 @@ python -m app.images generate --yes         # the rest (skips dishes that alread
   no text, no people, no extra side dishes. AI pictures are **illustrative**; the page says so.
 
 ### B. Use your own photos (free, most accurate)
+**From a phone or the staff dashboard (easiest):** Store settings > Menu > **Change** next to the dish > **Choose a photo** >
+**Save photo**. On a phone you can use the camera. Dishes marked "No real photo" only have a coloured card.
+Your photo is shown first everywhere, also instead of a photo that is built into the app.
+
+**Many files at once:**
 Put files in a folder named after the dish id or the dish name: `MENU001.jpg`, `chicken-karahi.png`.
 ```powershell
 python -m app.images import --dir my_photos

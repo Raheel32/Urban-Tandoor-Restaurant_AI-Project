@@ -65,7 +65,8 @@ export function TitleBar({ title, back = "/", right }) {
 
 export function Thumb({ src, alt = "", small, className = "thumb" }) {
   const [failed, setFailed] = useState(false);
-  const url = photoOf(alt) || imageUrl(src);       // our own photo of the dish first (photos.js)
+  // A photo uploaded in the dashboard (its link has ?v=) first, then our built-in one (photos.js), then the generated picture.
+  const url = (src?.includes("?v=") && imageUrl(src)) || photoOf(alt) || imageUrl(src);
   if (!url || failed) return <div className={`${className}${small ? " sm" : ""}`} aria-hidden="true"><Plate /></div>;
   return <img className={`${className}${small ? " sm" : ""}`} src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} />;
 }

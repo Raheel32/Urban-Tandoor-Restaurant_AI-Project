@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from chatbot import cards
 from chatbot.catalog import Catalog
+from chatbot.imagestore import OUR_PHOTOS, ImageStore
 from chatbot.clock import now_pkt
 
 from .. import table_access as tac
@@ -572,7 +573,11 @@ def activity_log(c: Ctx) -> dict:
 # ---------------------------------------------------------------- store settings
 def menu(c: Ctx) -> dict:
     items = sorted(Catalog(c.db).items(), key=lambda i: (str(i.get("category") or ""), str(i.get("item_name"))))
-    return {"show_soon": mnu.show_coming_soon(c.db), "dishes": mad.list_dishes(c.db, c.branch_id),
+    pictures = ImageStore(c.db)
+    links, real = pictures.links(), pictures.real()
+    return {"show_soon": mnu.show_coming_soon(c.db), "dishes": [
+                {**d, "image": links.get(d["id"]), "built_in": d["name"].lower() in OUR_PHOTOS and "?v=" not in (links.get(d["id"]) or ""),
+                 "real_photo": d["id"] in real or d["name"].lower() in OUR_PHOTOS} for d in mad.list_dishes(c.db, c.branch_id)],
             "branches": [{"id": k, "name": v} for k, v in c.my_branches().items()], "all_branches": not c.me.get("branch_ids"),
             "categories": [{"id": x["_id"], "name": x["category_name"]} for x in Catalog(c.db).categories() if (x.get("status") or "Active") == "Active"],
             "ingredients": [{"id": x["_id"], "name": x["ingredient_name"], "unit": x.get("unit") or ""}

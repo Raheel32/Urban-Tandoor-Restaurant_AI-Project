@@ -83,7 +83,7 @@ class ChatService:
         self.embedder_factory = embedder_factory or get_embedder
         self.store = SessionStore(db)
         self.catalog = Catalog(db)
-        self._image_ids: set | None = None
+        self._image_links: dict | None = None
 
     # ------------------------------------------------------------------ loading and saving a chat
     def _agent(self, sid: str, account: dict | None) -> ChatAgent:
@@ -135,7 +135,8 @@ class ChatService:
         self.store.save(ctx.sid, state, ctx.count)
 
     def start(self, requested=None, account: dict | None = None) -> dict:
-        """Resume the chat `requested` (when it still exists) or start a new one. Returns everything the app shows."""
+        """Resume the chat `requested` (when it still exists) or start a new one. An old chat that ended needs
+        no message: the greeting of the new chat is enough ("resumed" is False). Returns everything the app shows."""
         clean = clean_session_id(requested) if requested else None
         found = self.store.load(clean) if clean else None
         if found is not None:
@@ -143,9 +144,6 @@ class ChatService:
         else:
             ctx = Ctx(new_session_id(), self._agent("", account), resumed=False)
             ctx.agent.toolbox.session_id = ctx.sid
-            if requested:
-                ctx.notices.append("We couldn't find that chat (chats are kept "
-                                   f"{config.CHAT_SESSION_TTL_HOURS:g} hours after the last message), so this is a new one.")
         self.save(ctx)
         last_card = next((m.get("card") for m in reversed(ctx.agent.transcript) if m["role"] == "assistant"), None)
         return {**self.view(ctx), "resumed": ctx.resumed, "messages": self.messages(ctx),
@@ -156,9 +154,9 @@ class ChatService:
 
     # ------------------------------------------------------------------ what the app is sent
     def image_url(self, menu_id: str | None) -> str | None:
-        if self._image_ids is None:
-            self._image_ids = ImageStore(self.db).ids()
-        return f"/chat/images/{menu_id}" if menu_id and menu_id in self._image_ids else None
+        if self._image_links is None:
+            self._image_links = ImageStore(self.db).links()
+        return self._image_links.get(menu_id)
 
     def cart_view(self, ctx: Ctx) -> dict:
         c = ctx.agent.cart.summary()

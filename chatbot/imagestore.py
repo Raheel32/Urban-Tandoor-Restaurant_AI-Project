@@ -13,6 +13,11 @@ from app import config
 log = logging.getLogger(__name__)
 
 
+# Photos that are built into the app and the website (web/src/photos.js, site/src/content.js), by the dish's name.
+OUR_PHOTOS = {"chicken biryani", "beef seekh kabab", "mutton karahi", "chicken malai boti", "beef nihari", "garlic naan", "mint margarita",
+              "gulab jamun"}
+
+
 class ImageStore:
     def __init__(self, db, cache_size: int = 64):
         self.col = db[config.IMAGE_COLLECTION]
@@ -31,6 +36,24 @@ class ImageStore:
         """The menu_ids that have a picture (empty when unknown). Lets the app API send picture links only where one exists."""
         try:
             return {d["_id"] for d in self.col.find({}, {"_id": 1})}
+        except Exception as exc:
+            log.warning("Could not list pictures: %s", exc)
+            return set()
+
+    def links(self) -> dict:
+        """{menu_id: link}. A photo the restaurant uploaded has its time in the link (?v=...), so a new photo is seen at once
+        and the app knows to show it before its own built-in one."""
+        try:
+            return {d["_id"]: f"/chat/images/{d['_id']}" + (f"?v={int(d['updated_at'].timestamp())}" if d.get("source") == "upload" and d.get("updated_at") else "")
+                    for d in self.col.find({}, {"source": 1, "updated_at": 1})}
+        except Exception as exc:
+            log.warning("Could not list pictures: %s", exc)
+            return {}
+
+    def real(self) -> set:
+        """The menu_ids with a real picture: not one of the coloured cards with only the dish's name."""
+        try:
+            return {d["_id"] for d in self.col.find({"source": {"$ne": "placeholder"}}, {"_id": 1})}
         except Exception as exc:
             log.warning("Could not list pictures: %s", exc)
             return set()
