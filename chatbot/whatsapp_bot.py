@@ -441,6 +441,8 @@ class WhatsAppBot:
         if card.get("delivery_fee_pkr") is not None:
             fee = float(card["delivery_fee_pkr"] or 0)
             money.append(f"Delivery: {'Free' if not fee else f'Rs {int(fee):,}'}")
+        if card.get("promo"):
+            money.append(f"🏷️ Code {card['promo']['code']}: -Rs {int(card['promo']['discount_pkr']):,}")
         if card.get("points_used"):
             money.append(f"🎁 Points: -Rs {int(card['points_used']):,}")
         money.append(f"*Total: Rs {int(float(card.get('total_pkr') or 0)):,}*")

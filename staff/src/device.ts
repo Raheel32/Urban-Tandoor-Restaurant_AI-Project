@@ -60,3 +60,14 @@ export function remember(key: string, value?: string): string | null {
     return localStorage.getItem(`ut_staff_${key}`);
   } catch { return null; }
 }
+
+/** A photo from a phone is often bigger than the server takes: make it at most 1600 px wide, as a JPEG "data:" text. */
+export async function smallPhoto(file: File): Promise<string> {
+  const picture = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(picture.width, picture.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(picture.width * scale); c.height = Math.round(picture.height * scale);
+  const pen = c.getContext("2d")!;
+  pen.fillStyle = "#fff"; pen.fillRect(0, 0, c.width, c.height);
+  pen.drawImage(picture, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.88);
+}

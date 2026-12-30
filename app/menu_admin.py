@@ -333,8 +333,9 @@ def edit_dish(db, menu_id: str, *, name, category_id, description=None, minutes=
 
 
 def set_photo(db, menu_id: str, raw: bytes, *, by: str = "staff") -> None:
+    """The photo of ANY dish, also of the original menu. A generated picture never replaces it (app/images.py)."""
     from .images import ImageWriter, to_webp
-    item = _own(db, menu_id)
+    item = _dish(db, menu_id)
     try:
         picture = to_webp(raw)
     except Exception:

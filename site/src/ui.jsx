@@ -195,7 +195,7 @@ export const ORDERABLE = new Set(["AVAILABLE", "LOW", "NO_RECIPE"]);
 export const photoOf = (name) => photos[(name || "").trim().toLowerCase()] || null;
 
 export function DishCard({ dish, category, branch }) {
-  const img = photoOf(dish.name) || imageUrl(dish.image);
+  const img = (dish.image?.includes("?v=") && imageUrl(dish.image)) || photoOf(dish.name) || imageUrl(dish.image);     // uploaded photo first
   const soldOut = !ORDERABLE.has(dish.status || "AVAILABLE");     // sold out, or "coming soon" (not on sale yet)
   const tags = dish.special || dish.veg || dish.rating || (dish.note && !soldOut);
   return (

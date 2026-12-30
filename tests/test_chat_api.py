@@ -82,7 +82,7 @@ def test_new_chat_resume_and_unknown_chat(api):
     again = api.post("/chat/session", json={"sid": first["sid"]}).json()
     assert again["sid"] == first["sid"] and again["resumed"] is True
     lost = api.post("/chat/session", json={"sid": "x" * 22}).json()
-    assert lost["sid"] != "x" * 22 and "couldn't find" in lost["notices"][0]
+    assert lost["sid"] != "x" * 22 and lost["resumed"] is False and not lost.get("notices")   # just a greeting
     assert api.post(f"/chat/{'y' * 22}/cart/branch", json={"branch": "PECHS"}).status_code == 404
     assert api.delete(f"/chat/{first['sid']}").json() == {"deleted": True}
     assert api.post(f"/chat/{first['sid']}/cart/branch", json={"branch": "PECHS"}).status_code == 404

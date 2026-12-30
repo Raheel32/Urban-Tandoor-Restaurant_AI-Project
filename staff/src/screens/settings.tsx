@@ -1,7 +1,7 @@
 // Store settings: menu, deals, opening hours, delivery areas and printing.
 import { useState } from "react";
 import { API, type Row } from "../api";
-import { download } from "../device";
+import { download, smallPhoto } from "../device";
 import { clock, day, pkr, plural, today, when } from "../format";
 import { useAct, useScreen, useShared } from "../state";
 import { Button, Card, Check, Dialog, Loaded, Many, More, Note, Num, Page, Pill, Search, Select, Table, Tabs, Text, Toggle, useForm } from "../ui";
@@ -19,7 +19,7 @@ export function Menu() {
           <Tabs label="Which dishes" value={show} onChange={(v) => { setShow(v); setCategory(""); }} options={[["sale", "On the menu", n(false)], ["soon", "Not on sale yet", n(true)]]} />
           {show === "soon" && <Card><Toggle label="Show Coming soon dishes to customers" hint="On the website, in the app, on WhatsApp and in the AI chat. They can see these dishes but can't order them. Takes up to 30 seconds." on={d.show_soon} disabled={!!busy} onChange={(on) => act("menu.soon", { on })} /></Card>}
           <div className="row"><Search value={search} onChange={setSearch} placeholder="Search dish or category" /><select aria-label="Category" style={{ width: "auto", maxWidth: "100%" }} value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{[...new Set(all.map((r: Row) => r.category as string))].map((c) => <option key={c as string}>{c as string}</option>)}</select></div>
-          <Table rows={rows} empty={all.length ? "No dish matches." : "No dishes here."} columns={[{ key: "name", label: "Dish", show: (r) => <>{r.name}{r.hidden && <> <Pill tone="warn">Hidden</Pill></>}{r.special && <> <Pill tone="warn">Chef's Special</Pill></>}{r.veg === "yes" && <> <Pill tone="ok">Veg</Pill></>}{r.sizes.length > 1 && <small className="muted"><br />{plural(r.sizes.filter((s: Row) => s.on).length, "size")} of {r.sizes.length} on sale</small>}</> }, { key: "category", label: "Category" }, { key: "price", label: "Price", right: true, show: (r) => (r.price ? pkr(r.price) : "–") },
+          <Table rows={rows} empty={all.length ? "No dish matches." : "No dishes here."} columns={[{ key: "name", label: "Dish", show: (r) => <>{r.name}{r.hidden && <> <Pill tone="warn">Hidden</Pill></>}{r.special && <> <Pill tone="warn">Chef's Special</Pill></>}{r.veg === "yes" && <> <Pill tone="ok">Veg</Pill></>}{!r.real_photo && show !== "soon" && <> <Pill>No real photo</Pill></>}{r.sizes.length > 1 && <small className="muted"><br />{plural(r.sizes.filter((s: Row) => s.on).length, "size")} of {r.sizes.length} on sale</small>}</> }, { key: "category", label: "Category" }, { key: "price", label: "Price", right: true, show: (r) => (r.price ? pkr(r.price) : "–") },
             show === "soon" ? { key: "recipe", label: "Recipe", show: (r) => (r.recipe ? <Pill tone="ok">Ready</Pill> : <Pill tone="warn">Missing</Pill>) } : { key: "on", label: "On sale", show: (r) => <span className="row"><input type="checkbox" role="switch" aria-label={`${r.name} on sale`} checked={r.on} disabled={!!busy} onChange={(e) => act("dish.switch", { id: r.id, on: e.target.checked, without_recipe: true }, r.id)} /><span className={r.on ? "" : "bad-text"}>{r.on ? "On" : "Off"}</span></span> },
             { key: "do", label: "", right: true, show: (r) => <Button aria-label={`Change ${r.name}`} onClick={() => setId(r.id)}>{show === "soon" ? "Put on sale" : "Change"}</Button> }]} />
           {add && <DishForm d={d} onClose={(made) => { setAdd(false); if (made) { setShow("soon"); setCategory(""); setId(made); } }} />}
@@ -34,6 +34,7 @@ function Dish({ r, d, onClose }: { r: Row; d: Row; onClose: () => void }) {
     <Dialog title={r.name} onClose={onClose}>
       <p className="muted small">{r.category}{others.length > 0 && ` · ${others.map((b: Row) => `${b.name}: ${r.prices[b.id] ? pkr(r.prices[b.id]) : "no price"}`).join(" · ")}`}</p>
       {r.hidden && <Note>Customers can't see this dish yet. Check the price and the photo, then press Put on sale at the end.</Note>}
+      <Photo r={r} />
       {r.mine && <Own r={r} d={d} onGone={onClose} />}
       <section className="card soft"><h3>Price</h3><Num label={`Price at ${branch.name} (PKR)`} value={price} onChange={setPrice} />
         {many && <Check label="The same price at every branch" on={every} onChange={setEvery} />}
@@ -51,13 +52,25 @@ function Dish({ r, d, onClose }: { r: Row; d: Row; onClose: () => void }) {
     </Dialog>
   );
 }
-/** A dish that was added here: its photo, and everything about it can be changed. */
+/** The dish's photo. On a phone "Choose a photo" also offers the camera. */
+function Photo({ r }: { r: Row }) {
+  const { act, busy } = useAct(), { say } = useShared(), [chosen, setChosen] = useState("");
+  const pick = (file?: File) => { if (file) smallPhoto(file).then(setChosen).catch(() => say("This photo can't be opened. Use a JPG or PNG.", "bad")); };
+  return (
+    <section className="card soft"><h3>Photo</h3>
+      {!chosen && r.built_in ? <p className="muted">The app and the website show their own photo of this dish. Yours replaces it.</p> : chosen || r.image ? <img className="dish-photo" src={chosen || API + r.image} alt={chosen ? "The chosen photo" : r.name} /> : null}
+      {!r.real_photo && !chosen && <Note tone="warn">{r.image ? "This is only a coloured card with the name." : "This dish has no photo."} A real photo sells better.</Note>}
+      <label className="stack" style={{ gap: 6 }}><b>{r.real_photo ? "Choose another photo" : "Choose a photo"}</b><input type="file" accept="image/*" onChange={(e) => pick(e.target.files?.[0])} /><small className="muted">Take it from above or a little from the side, in daylight, with the plate in the middle. Use only your own photos.</small></label>
+      {chosen && <Button kind="main" busy={busy === "dish.photo"} onClick={async () => { if (await act("dish.photo", { id: r.id, image: chosen })) setChosen(""); }}>Save photo</Button>}</section>
+  );
+}
+/** A dish that was added here: everything about it can be changed. */
 function Own({ r, d, onGone }: { r: Row; d: Row; onGone: () => void }) {
   const { act, busy } = useAct(), [edit, setEdit] = useState(false), [gone, setGone] = useState(false);
   return (
-    <section className="card soft"><img className="dish-photo" src={`${API}/chat/images/${r.id}`} alt={r.name} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+    <section className="card soft">
       {r.description && <p className="muted">{r.description}</p>}
-      <div className="buttons"><Button onClick={() => setEdit(true)}>Change name, photo or recipe</Button><Button icon="trash" onClick={() => setGone(true)}>Delete</Button></div>
+      <div className="buttons"><Button onClick={() => setEdit(true)}>Change name or recipe</Button><Button icon="trash" onClick={() => setGone(true)}>Delete</Button></div>
       {edit && <DishForm r={r} d={d} onClose={() => setEdit(false)} />}
       {gone && <Dialog title={`Delete ${r.name}?`} onClose={() => setGone(false)}><p>Only a dish that nobody ordered can be deleted. Otherwise switch it off.</p><div className="buttons"><Button onClick={() => setGone(false)}>Keep it</Button><Button kind="danger" busy={!!busy} onClick={async () => { if (await act("dish.delete", { id: r.id })) onGone(); else setGone(false); }}>Delete dish</Button></div></Dialog>}</section>
   );
@@ -68,7 +81,7 @@ function DishForm({ r, d, onClose }: { r?: Row; d: Row; onClose: (made?: string)
   const { act, busy } = useAct(), { say, branch } = useShared(), many = d.all_branches && d.branches.length > 1;
   const [f, set] = useForm<Row>({ name: r?.name ?? "", category_id: r?.category_id ?? "", price: "", description: r?.description ?? "", minutes: String(r?.minutes ?? ""), everywhere: many, image: "", recipe: (r?.parts ?? []).map((p: Row) => ({ id: p.id, qty: String(p.qty) })) });
   const part = (i: number, x: Row) => set("recipe")(f.recipe.map((p: Row, j: number) => (j === i ? { ...p, ...x } : p))), unit = (id: string) => d.ingredients.find((x: Row) => x.id === id)?.unit || "";
-  const pick = (file?: File) => { if (!file) return; if (file.size > 4_000_000) return say("The photo is too big (4 MB at most).", "bad"); const read = new FileReader(); read.onload = () => set("image")(String(read.result)); read.readAsDataURL(file); };
+  const pick = (file?: File) => { if (file) smallPhoto(file).then(set("image")).catch(() => say("This photo can't be opened. Use a JPG or PNG.", "bad")); };
   const save = async () => {
     const body = { ...f, minutes: Number(f.minutes) || 0, recipe: f.recipe.filter((p: Row) => p.id).map((p: Row) => ({ id: p.id, qty: Number(p.qty) })) };
     const done = await act(r ? "dish.edit" : "dish.add", r ? { ...body, id: r.id } : { ...body, price: Number(f.price) });
@@ -81,7 +94,7 @@ function DishForm({ r, d, onClose }: { r?: Row; d: Row; onClose: (made?: string)
         {!r && <Num label="Price (PKR)" min={1} value={f.price} onChange={set("price")} />}</div>
       <Text label="Description (optional)" value={f.description} onChange={set("description")} maxLength={200} hint="Customers read it, and the AI uses it to answer questions." />
       <Num label="Cooking time in minutes (optional)" min={0} max={240} step={1} value={f.minutes} onChange={set("minutes")} />
-      <label className="stack" style={{ gap: 6 }}><b>{r ? "New photo (optional)" : "Photo (optional)"}</b>{f.image && <img className="dish-photo" src={f.image} alt="The chosen photo" />}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pick(e.target.files?.[0])} /><small className="muted">JPG or PNG, 4 MB at most. Use your own photo of the dish.</small></label>
+      <label className="stack" style={{ gap: 6 }}><b>{r ? "New photo (optional)" : "Photo (optional)"}</b>{f.image && <img className="dish-photo" src={f.image} alt="The chosen photo" />}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => pick(e.target.files?.[0])} /><small className="muted">JPG or PNG. Use your own photo of the dish.</small></label>
       <details open={f.recipe.length > 0 || undefined}><summary>Recipe for one plate (optional)</summary><div className="stack"><p className="muted small">With a recipe the stock goes down by itself, and the dish shows as sold out when an ingredient is finished.</p>
         {f.recipe.map((p: Row, i: number) => <div key={i} className="row end"><div style={{ flex: "2 1 160px" }}><Select label={`Ingredient ${i + 1}`} value={p.id} onChange={(id) => part(i, { id })} options={[["", "Choose"], ...d.ingredients.map((x: Row) => [x.id, x.name] as [string, string])]} /></div><div style={{ flex: "1 1 100px" }}><Num label={`Quantity${unit(p.id) && ` (${unit(p.id)})`}`} min={0} step="any" value={p.qty} onChange={(qty) => part(i, { qty })} /></div><Button icon="trash" aria-label={`Remove ingredient ${i + 1}`} onClick={() => set("recipe")(f.recipe.filter((_: Row, j: number) => j !== i))} /></div>)}
         <Button icon="add" onClick={() => set("recipe")([...f.recipe, { id: "", qty: "" }])}>Add an ingredient</Button></div></details>

@@ -221,7 +221,8 @@ export function AppProvider({ children }) {
   }, [patch, applyView, toast, recover]);
 
   // move = true: the cart has dishes and the customer agreed to move them to this branch (e.g. it delivers to their area)
-  const setBranch = useCallback((branch, move = false) => cartStep((sid) => api.setBranch(sid, branch, move)), [cartStep]);
+  const setBranch = useCallback((branch, move = false) => cartStep((sid) => api.setBranch(sid, branch, move),
+                                                        { quiet: (m) => /^Branch set to [^.]*\.$/.test(m) }), [cartStep]);   // the header shows the branch
   // A plain "Added 1 × ..." needs no message (the - n + shows it); a warning about stock or size does.
   const add = useCallback((menuId, qty = 1) => cartStep((sid) => api.add(sid, menuId, qty),
                                                         { quiet: (m) => /^Added [^.]*\.$/.test(m) }), [cartStep]);
