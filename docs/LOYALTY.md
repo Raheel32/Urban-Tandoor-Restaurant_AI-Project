@@ -7,6 +7,8 @@ order completed ──► 1 point per Rs 10 of food ──► balance ──► 
                     every 10th order: +200 bonus              or staff use them on the bill (dine-in, pickup)
 ```
 
+The **stamp card** in the app draws the way to the 10th-order bonus, and staff can scan it: [STAMP_CARD.md](STAMP_CARD.md).
+
 ## The rules
 | Rule | Start value | Example |
 |---|---|---|

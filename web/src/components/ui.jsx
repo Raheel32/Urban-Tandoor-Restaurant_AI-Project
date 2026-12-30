@@ -3,7 +3,7 @@ import { photoOf } from "../photos.js";
 import { useState } from "react";
 import { imageUrl, rs } from "../api.js";
 import { embedded, useApp } from "../state.jsx";
-import { Back, Bag, Close, Down, Flame, Plate } from "./Icons.jsx";
+import { Back, Bag, Close, Down, Flame, Person, Plate } from "./Icons.jsx";
 
 // "Regular / Standard" is the only size of most dishes: not worth showing. "Half" or "Large" is.
 export const realSize = (size) => (size && !/^(regular|standard)\b/i.test(size) ? size : "");
@@ -42,7 +42,7 @@ export function Header() {
         {cart.items_count > 0 && <span className="badge">{cart.items_count}</span>}
       </button>
       <button className="avatar" onClick={() => app.go(name ? "/account" : "/login")} aria-label={name ? "My account" : "Log in"}>
-        {name ? name.trim()[0].toUpperCase() : "A"}
+        {name ? name.trim()[0].toUpperCase() : <Person />}
       </button>
       {embedded && <button className="icon-btn round" onClick={closeWidget} aria-label="Close chat"><Close /></button>}
     </header>

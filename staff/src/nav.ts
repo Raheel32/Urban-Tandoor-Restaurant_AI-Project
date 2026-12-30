@@ -24,6 +24,7 @@ export const NAV: Group[] = [
   { label: "Customers", icon: "chat", items: [
     { path: "chats", label: "Live chats", may: ["chats.reply"], badge: "chats" },
     { path: "complaints", label: "Complaints", may: ["complaints.manage"], badge: "complaints" },
+    { path: "suggestions", label: "Suggestions", may: ["complaints.manage"], badge: "suggestions" },
     { path: "chat-history", label: "Chat history", may: ["chats.view"] },
     { path: "customers", label: "Customer list", may: ["customers.manage"] },
     { path: "loyalty", label: "Loyalty", may: ["loyalty.view"] },
@@ -43,6 +44,7 @@ export const NAV: Group[] = [
     { path: "deals", label: "Deals", may: ["store.manage"] },
     { path: "banners", label: "Banners", may: ["store.manage"] },
     { path: "promos", label: "Promo codes", may: ["store.manage"] },
+    { path: "stand", label: "QR stand", may: ["store.manage"] },
     { path: "hours", label: "Opening hours", may: ["store.manage"] },
     { path: "areas", label: "Delivery areas", may: ["store.manage"] },
     { path: "printing", label: "Printing", may: ["printing.manage"] },

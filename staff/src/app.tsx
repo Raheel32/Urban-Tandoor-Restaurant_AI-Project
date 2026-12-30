@@ -18,6 +18,7 @@ const settings = () => import("./screens/settings"), admin = () => import("./scr
 const SCREEN: Record<string, ComponentType<{ part: string }>> = {
   "new-order": from(() => import("./screens/neworder"), "NewOrder"), "payment-qr": from(settings, "PaymentQr"),
   expenses: from(books, "Expenses"), salaries: from(books, "Salaries"), profit: from(books, "Profit"), promos: from(books, "Promos"), tax: from(books, "Tax"),
+  stand: from(() => import("./screens/stand"), "Stand"), suggestions: from(customers, "Suggestions"),
   banners: from(() => import("./screens/banners"), "Banners"), charges: from(settings, "Charges"), rooms: from(settings, "Rooms"), attendance: from(() => import("./screens/attendance"), "Attendance"),
   home: from(home, "Home"), board: from(orders, "Board"), "kitchen-display": from(orders, "KitchenDisplay"),
   riders: from(orders, "Riders"), today: from(orders, "Today"), floor: from(floor, "Floor"),

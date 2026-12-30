@@ -5,6 +5,7 @@ import { useApp } from "../state.jsx";
 import { Header } from "../components/ui.jsx";
 import { RatingForm } from "../components/Rating.jsx";
 import { PhoneNews } from "../components/PhoneNews.jsx";
+import { SpinHint } from "../components/Wheel.jsx";
 import { Check, Phone } from "../components/Icons.jsx";
 
 const FINISHED = ["COMPLETED", "CANCELLED", "REJECTED"];
@@ -101,6 +102,7 @@ export default function Tracking() {
               </div>
             )}
             {order.rating && <RatingForm order={order} onSaved={setOrder} />}
+            <SpinHint when={order.status === "COMPLETED"} />
 
             <section className="box" style={{ fontSize: 14 }}>
               {order.delivery_address && <div style={{ fontWeight: 600 }}>{order.delivery_address}</div>}

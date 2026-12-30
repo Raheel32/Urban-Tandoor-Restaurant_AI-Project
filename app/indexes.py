@@ -133,6 +133,15 @@ def ensure_service_setup(db) -> None:
     db["orders"].create_index([("branch_id", 1), ("partner.ref", 1)], sparse=True)
     db["orders"].create_index([("completed_at", 1)], sparse=True)
     db["marketing"].create_index([("ok", 1), ("at", -1)])                       # the Leads screen (docs/MARKETING.md)
+    db["member_codes"].create_index("expires_at", expireAfterSeconds=0)         # app/rewards.py
+    db["member_codes"].create_index([("phone", 1)])
+    db["customers"].create_index("ref_code", unique=True, sparse=True)
+    db["referrals"].create_index([("by", 1), ("status", 1)])
+    db["past_members"].create_index("until", expireAfterSeconds=0)
+    db["spins"].create_index([("at", -1)])
+    db["orders"].create_index([("points_phone", 1)], sparse=True)
+    db["hub"].create_index("code", unique=True)                                 # app/hub.py
+    db["suggestions"].create_index([("status", 1), ("created_at", -1)])         # app/suggestions.py
     ensure_sample_zones(db)                 # the sample delivery areas, once (app/delivery.py)
 
 

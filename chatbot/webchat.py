@@ -29,7 +29,7 @@ from app import abuse, complaints, config, customers, delivery, hours, livechat,
 from app import reservations, table_access
 from app import bills as bill_service
 from app import push
-from app import raast
+from app import raast, rewards
 from app import marketing as marketing_consent
 from app import deals as deal_service
 from app import orders as order_service
@@ -578,7 +578,7 @@ class ChatService:
                 **self.view(ctx), "suggestions": self.suggestions(ctx, card=card)}
 
     def checkout_place(self, sid, token: str, account: dict | None = None, *, new_pin: str | None = None,
-                       remember: bool = False, marketing: bool = False) -> dict:
+                       remember: bool = False, marketing: bool = False, ref: str | None = None) -> dict:
         """The customer confirmed the summary: send the order. Optionally make an account with `new_pin` (first order)."""
         ctx = self.open(sid, account)
         box = ctx.agent.toolbox
@@ -598,14 +598,14 @@ class ChatService:
                                           name=order["customer"].get("name"), now_fn=self.now_fn)
         login = None
         if new_pin and not account:
-            login = self._account_from_order(order, new_pin, remember)
+            login = self._account_from_order(order, new_pin, remember, ref)
             if login.get("account"):
                 box.account = customers.get(self.db, login["account"]["phone"])
         self.save(ctx)
         return {"order": self.order_view(order_service.get_order(self.db, order["order_no"])), "login": login,
                 **self.view(ctx), "suggestions": self.suggestions(ctx, card=card)}
 
-    def _account_from_order(self, order: dict, pin: str, remember: bool) -> dict:
+    def _account_from_order(self, order: dict, pin: str, remember: bool, ref: str | None = None) -> dict:
         """'Create a PIN on your first order': the order's name and number become the account. The order is placed
         already, so a problem here only gives a note; it never undoes the order."""
         phone, name = order["customer"].get("phone"), order["customer"].get("name")
@@ -615,6 +615,8 @@ class ChatService:
             customers.register(self.db, phone=phone, name=name, pin=pin, now_fn=self.now_fn)
         except customers.CustomerError as exc:
             return {"error": str(exc)}
+        if ref:
+            rewards.joined_with(self.db, phone, ref, now_fn=self.now_fn)
         self.db[order_service.ORDERS].update_one({"_id": order["order_no"]}, {"$set": {"customer_account": phone}})
         if order.get("delivery"):
             customers.remember_address(self.db, phone, address=order["delivery"]["address"],

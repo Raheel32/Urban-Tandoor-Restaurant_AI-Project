@@ -3,9 +3,10 @@
 
 export const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
-// The browser remembers two things between visits (only on this phone):
+// The browser remembers three things between visits (only on this phone):
 //   ut_sid    the chat's key, so the chat and cart are still there when the customer comes back
 //   ut_token  the login, when the customer chose to log in
+//   ut_ref    a friend's code from their link, until an account is made
 // localStorage can fail (private mode, blocked storage), so every use is wrapped in try/catch.
 export const store = {
   get(key) {
@@ -62,6 +63,9 @@ async function sendVoice(sid, blob, seconds) {
   return data;
 }
 
+// The code of a friend's link, only when there is one: an API from before the stamp card refuses fields it does not know.
+const friend = () => (store.get("ut_ref") ? { ref: store.get("ut_ref") } : {});
+
 export const api = {
   voice: sendVoice,
   settings: () => request("GET", "/chat/settings"),
@@ -93,13 +97,18 @@ export const api = {
   pushKey: () => request("GET", "/chat/push/key"),                                                  // docs/NOTIFICATIONS.md
   pushOn: (sid, orderNo, sub) => request("POST", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/push`, sub),
   place: (sid, token, newPin, remember, marketing = false) =>
-    request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember, marketing: !!marketing }),
+    request("POST", `/chat/${sid}/checkout/place`, { token, new_pin: newPin || null, remember: !!remember, marketing: !!marketing, ...(newPin ? friend() : {}) }),
   order: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}`),
   receipt: (sid, orderNo) => request("GET", `/chat/${sid}/orders/${encodeURIComponent(orderNo)}/receipt`),
   scanTable: (sid, code) => request("POST", `/chat/${sid}/table`, { code }),            // at the table: docs/QR_TABLES.md
   tablePin: (sid, pin) => request("POST", `/chat/${sid}/table/pin`, { pin }),
   tableAsk: (sid, kind) => request("POST", `/chat/${sid}/table/ask`, { kind }),
   table: (sid) => request("GET", `/chat/${sid}/table`),
+  // the counter stand, the stamp card, the suggestion box, the wheel (docs/HUB.md, docs/STAMP_CARD.md)
+  hub: (code) => request("GET", `/club/hub${code ? `?code=${encodeURIComponent(code)}` : ""}`),
+  suggest: (text, phone, code) => request("POST", "/club/suggestions", { text, phone: phone || null, code: code || null }),
+  card: () => request("GET", "/club/card"),
+  spin: () => request("POST", "/club/spin"),
   bookTimes: (branch, date, guests) => request("GET", `/site/tables?${new URLSearchParams({ branch, date, guests })}`),
   tableMap: (branch, date, time, guests) => request("GET", `/site/table-map?${new URLSearchParams({ branch, date, time, guests })}`),
   bookTable: (sid, booking) => request("POST", `/chat/${sid}/booking`, booking),
@@ -108,7 +117,7 @@ export const api = {
   deleteChat: (sid) => request("DELETE", `/chat/${sid}`),
 
   register: (phone, name, pin, remember, marketing = false) =>
-    request("POST", "/customer/register", { phone, name, pin, remember, marketing: !!marketing }),
+    request("POST", "/customer/register", { phone, name, pin, remember, marketing: !!marketing, ...friend() }),
   setOffers: (ok) => request("POST", "/customer/me/marketing", { ok: !!ok }),
   login: (phone, pin, remember) => request("POST", "/customer/login", { phone, pin, remember }),
   logout: () => request("POST", "/customer/logout"),

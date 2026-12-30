@@ -93,6 +93,18 @@ function OneComplaint({ c, max }: { c: Row; max: number }) {
   );
 }
 
+export function Suggestions() {
+  const [show, setShow] = useState<"new" | "done" | "all">("new"), screen = useScreen("suggestions", { show }, 30), { act, busy } = useAct();
+  return (
+    <Page sub="What guests wrote in the suggestion box. They are anonymous unless they left a number for an answer." actions={<Tabs label="Show" value={show} onChange={setShow} options={[["new", "New"], ["done", "Done"], ["all", "All"]]} />}>
+      <Loaded of={screen}>{(d) => (!d.rows.length ? <Empty title={show === "new" ? "No new suggestions" : "Nothing here yet"} icon="chat">Guests find the box on the page of the QR stand (Store settings, QR stand).</Empty>
+        : <div className="grid two">{d.rows.map((s: Row) => <Card key={s.id}><p dir="auto" style={{ overflowWrap: "anywhere" }}>{s.text}</p>
+          <small className="muted">{when(s.at)}{s.branch ? ` · written at ${s.branch}` : " · not at a counter"}{s.done_by && ` · done by ${s.done_by}`}</small>
+          <div className="buttons">{s.phone && <a className="btn" href={`tel:${s.phone}`}>Call {s.phone}</a>}{s.status === "new" && <Button icon="check" busy={busy === s.id} onClick={() => act("suggestion.done", { id: s.id }, s.id)}>Done</Button>}</div></Card>)}</div>)}</Loaded>
+    </Page>
+  );
+}
+
 export function Customers() {
   const [search, setSearch] = useState(""), screen = useScreen("customers", { search: useSlow(search) }), [phone, setPhone] = useState("");
   return (
@@ -138,6 +150,10 @@ export function Loyalty() {
         <div className="grid four stats"><Stat label="Members" value={num(d.members)} /><Stat label="Points not used yet" value={num(d.owed)} note={`Worth ${pkr(d.owed)}`} /><Stat label="Points given" value={num(d.given)} note={`${num(d.bonus)} as a bonus`} /><Stat label="Points used" value={num(d.used)} /></div>
         <Card><h2>How points work</h2><div className="pills"><Pill icon="cash">PKR {num(d.rules.pkr_per_point)} = 1 point</Pill><Pill icon="gift">1 point = PKR 1 off</Pill><Pill icon="circle">Use from {num(d.rules.min_points)} points</Pill><Pill icon="pot">Up to {num(d.rules.max_percent)}% of the food</Pill>{d.rules.bonus_every > 0 && <Pill icon="star">Every {d.rules.bonus_every}th order from {pkr(d.rules.bonus_min)}: {num(d.rules.bonus_points)} extra</Pill>}</div>
           <Toggle label="Customers earn and use points" hint="When off, nobody earns or uses points; the balances are kept." on={d.on} disabled={!may("store.manage") || !!busy} onChange={(on) => act("loyalty.on", { on })} /></Card>
+        <Card><h2>Bring more guests</h2>
+          <Toggle label="Refer a friend" hint={`A member's friend makes an account with their link. After the friend's first completed order both get one extra stamp. ${plural(d.extra.friends, "friend")} came in this period, ${num(d.extra.friends_waiting)} have not ordered yet.`} on={d.extra.referral_on} disabled={!d.on || !may("store.manage") || !!busy} onChange={(on) => act("loyalty.extra", { what: "referral", on })} />
+          <Toggle label="Wheel after an order" hint={`One spin per completed order: ${d.extra.prizes.join(", ")} points, on average ${num(d.extra.spin_average)}. ${plural(d.extra.spins, "spin")} in this period.`} on={d.extra.spin_on} disabled={!d.on || !d.extra.prizes.length || !may("store.manage") || !!busy} onChange={(on) => act("loyalty.extra", { what: "spin", on })} />
+          {!d.extra.spin_on && <Note tone="warn">Prize draws tied to a purchase may be restricted by law in Pakistan. Ask a lawyer before you switch the wheel on.</Note>}</Card>
         <form className="row end" onSubmit={(e) => { e.preventDefault(); setFind(phone.trim()); }}><Text label="One customer's points: mobile number" type="tel" value={phone} onChange={setPhone} placeholder="0300 1234567" /><Button type="submit" icon="search">Show</Button></form>
         {d.member && <><h2>{d.member.name || "Customer"}: {num(d.member.points)} points</h2><Table rows={d.member.history} empty="No points yet." columns={[{ key: "what", label: "What" }, { key: "at", label: "When", show: (h) => when(h.at) }, { key: "ref", label: "Order or bill" }, { key: "by", label: "By" }, { key: "points", label: "Points", right: true, show: (h) => num(h.points) }]} /></>}
         <h2>Members with the most points</h2><Table rows={d.rows} empty="Nobody has earned points yet." columns={[{ key: "name", label: "Member" }, { key: "phone", label: "Number" }, { key: "earned", label: "Earned", right: true, show: (m) => num(m.earned) }, { key: "used", label: "Used", right: true, show: (m) => num(m.used) }, { key: "points", label: "Not used yet", right: true, show: (m) => <b>{num(m.points)}</b> },

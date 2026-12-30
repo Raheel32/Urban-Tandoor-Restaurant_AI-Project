@@ -295,6 +295,8 @@ app/
   backup.py        encrypted database backups: create, verify, test-restore, restore  -> see docs/BACKUP.md
   routers/assistant.py  /assistant  /assistant/ask
   customers.py     customer app accounts: phone + PIN, lockout, saved addresses, forget me   -> see docs/APP_API.md
+  hub.py, suggestions.py   the QR stand's page, guest Wi-Fi, suggestion box   -> see docs/HUB.md
+  rewards.py       stamp card code, refer a friend, the wheel   -> see docs/STAMP_CARD.md
   routers/chat.py  /chat  /customer  (the customer app's API)      routers/customers.py  /customers (staff)
   main.py          FastAPI app
   common.py        tiny shared helpers (timestamps, text cleaning, branch lookup)

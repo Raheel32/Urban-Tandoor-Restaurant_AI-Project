@@ -241,9 +241,11 @@ def owns_order(db, phone: str, order_no: str) -> bool:
 
 # ---------------------------------------------------------------- forget me, and what staff can do
 def _delete(db, phone: str) -> None:
-    from . import loyalty, marketing                      # deleting the account deletes the offers consent and points too
+    from . import loyalty, marketing, rewards, suggestions   # the offers consent, points, friend link and codes go too
     marketing.forget(db, phone)
+    rewards.forget(db, phone)                              # before the points: it looks if this number has ordered
     loyalty.forget(db, phone)
+    suggestions.forget(db, phone)
     db[CUSTOMERS].delete_one({"_id": phone})
     db[SESSIONS].delete_many({"phone": phone})
     db[ORDERS].update_many({"customer_account": phone}, {"$unset": {"customer_account": ""}})

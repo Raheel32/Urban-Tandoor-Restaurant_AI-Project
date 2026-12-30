@@ -62,15 +62,16 @@ SIDE_WORDS = re.compile(r"\b(naan|roti|puri|paratha|raita|salad|fries|eggs?)\b",
 def popular(db, sections: list, branch_id: str | None, limit: int = 4, now_fn=now_pkt) -> list:
     """menu_ids for "Popular right now": real meals that can be ordered now. First the best-selling karahi, biryani and kabab,
     then the other best sellers. Drinks, desserts, breakfast and breads sell with every order, so by numbers alone they would
-    always win: they are only used when there is nothing else. Between dishes, one with a real photo comes first."""
+    always win: they are only used when there is nothing else, desserts before drinks. Between dishes, one with a real photo
+    comes first; between dishes that sell the same, the chef's special."""
     orderable = [{**i, "category": s["category"]} for s in sections for i in s["items"]
                  if i["can_add"] or not branch_id and i["status"] == "AVAILABLE"]
     sold = best_sellers(db, branch_id, now_fn=now_fn)
     photos = ImageStore(db).real()
     meal = lambda i: (kind_of(i["category"]) == "food" and "breakfast" not in str(i["category"]).lower()      # noqa: E731
                       and not SIDE_WORDS.search(i["name"]))
-    ranked = sorted(orderable, key=lambda i: (not meal(i), i["name"].lower() not in OUR_PHOTOS and i["menu_id"] not in photos,
-                                              -sold.get(i["menu_id"], 0)))
+    ranked = sorted(orderable, key=lambda i: (not meal(i), ("food", "dessert", "drink").index(kind_of(i["category"])), i["name"].lower() not in OUR_PHOTOS and i["menu_id"] not in photos,
+                                              -sold.get(i["menu_id"], 0), not i.get("special")))
     first = [next((i for i in ranked if word in i["name"].lower() and meal(i)), None) for word in LEADS]
     ids = [i["menu_id"] for i in first if i] + [i["menu_id"] for i in ranked]
     return list(dict.fromkeys(ids))[:limit]

@@ -28,6 +28,7 @@ from .routers.customers import router as customers_router
 from .routers.whatsapp import router as whatsapp_router
 from .routers.riders import router as riders_router
 from .routers.site import router as site_router
+from .routers.club import router as club_router
 from .routers.dash import router as dash_router
 
 log = logging.getLogger("api")
@@ -122,6 +123,7 @@ app.include_router(customers_router)
 app.include_router(whatsapp_router)
 app.include_router(riders_router)
 app.include_router(site_router)
+app.include_router(club_router)
 app.include_router(dash_router)
 
 # The customer app runs on another address (Vite: http://localhost:5173, later Vercel), so browsers need CORS permission.

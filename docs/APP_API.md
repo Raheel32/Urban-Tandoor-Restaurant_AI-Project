@@ -227,3 +227,14 @@ Orders placed while logged in get one extra field, `customer_account` (the phone
 
 The API on your PC uses your main database user, so nothing needs to change in Atlas. The Streamlit customer chat does
 not use these collections.
+
+## Stamp card and counter stand
+
+| Request | Body | Answer |
+|---|---|---|
+| `GET /club/hub?code=` | | branch, guest Wi-Fi (only with a stand's code), Instagram, Google review link ([HUB.md](HUB.md)) |
+| `POST /club/suggestions` | `{"text", "phone"?, "code"?}` | the suggestion box; 30 per internet address per day |
+| `GET /club/card` | | logged in: `loyalty`, `member` (`code`, `seconds`), `referral`, `spin` ([STAMP_CARD.md](STAMP_CARD.md)) |
+| `POST /club/spin` | | logged in: `{"points", "order_no"}`; 409 when there is no spin |
+
+`POST /customer/register` and `POST /chat/{sid}/checkout/place` (with `new_pin`) also take `ref`, the code of a friend's link.
