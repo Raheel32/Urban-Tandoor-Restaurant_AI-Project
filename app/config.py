@@ -104,6 +104,25 @@ LOYALTY_BONUS_POINTS = int(os.getenv("LOYALTY_BONUS_POINTS", "200"))
 LOYALTY_BONUS_MIN_ORDER_PKR = float(os.getenv("LOYALTY_BONUS_MIN_ORDER_PKR", "500"))   # smaller orders don't count towards it
 LOYALTY_MIN_POINTS = int(os.getenv("LOYALTY_MIN_POINTS", "100"))             # points can be used from this balance
 LOYALTY_MAX_PERCENT = min(90.0, float(os.getenv("LOYALTY_MAX_PERCENT", "50")))   # points pay at most this % of the food
+# stamp card, refer a friend, the wheel, the suggestion box (docs/STAMP_CARD.md, docs/HUB.md)
+REFERRAL_ENABLED = os.getenv("REFERRAL_ENABLED", "true").lower() in ("1", "true", "yes")   # until staff change it (Loyalty screen)
+REFERRAL_MAX_PER_MONTH = int(os.getenv("REFERRAL_MAX_PER_MONTH", "10"))     # friends one member is rewarded for in 30 days
+SPIN_ENABLED = os.getenv("SPIN_ENABLED", "false").lower() in ("1", "true", "yes")          # OFF until staff switch it on
+SPIN_DAYS = int(os.getenv("SPIN_DAYS", "7"))                                # an order can be spun for this many days
+SUGGESTIONS_PER_IP_DAY = int(os.getenv("SUGGESTIONS_PER_IP_DAY", "30"))     # suggestions per internet address; 0 = no limit
+
+
+def _prizes(text: str) -> list:
+    """"10:40,20:30" -> [(10, 40), (20, 30)]: points and how often (a weight). A part that makes no sense is left out."""
+    found = []
+    for part in text.split(","):
+        points, _, weight = part.partition(":")
+        if points.strip().isdigit() and weight.strip().isdigit() and int(points) > 0 and int(weight) > 0:
+            found.append((int(points), int(weight)))
+    return found
+
+
+SPIN_PRIZES = _prizes(os.getenv("SPIN_PRIZES", "10:40,20:30,30:15,50:10,100:5"))   # average: 24.5 points = Rs 24.50 per spin
 # voice notes in the app (docs/VOICE.md) - logged-in customers only; the audio is never stored
 VOICE_ENABLED = os.getenv("VOICE_ENABLED", "true").lower() in ("1", "true", "yes")
 VOICE_MAX_SECONDS = int(os.getenv("VOICE_MAX_SECONDS", "60"))                # the app stops recording here

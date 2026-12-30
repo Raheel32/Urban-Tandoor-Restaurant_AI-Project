@@ -1,11 +1,13 @@
 // Money: bills (discount, points, payments, void) and the day (start, cash in and out, blind count, close).
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Row } from "../api";
 import { download } from "../device";
 import { clock, day, num, pkr, plural, when } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
 import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Select, Stat, Table, Tabs, Text, useForm, useNarrow, useSlow } from "../ui";
 import { TYPE } from "./orders";
+
+const ScanCard = lazy(async () => ({ default: (await import("./scan")).ScanCard }));      // the QR reader is loaded when it is needed
 
 const DISCOUNTS = ["Regular guest", "Complaint", "Staff meal", "Bank promotion", "Manager offer", "Other"];
 /** The bill exactly, then the next round amounts a guest is likely to hand over: 3,240 -> 3,500, 4,000, 5,000 */
@@ -46,7 +48,7 @@ export function Bills({ part }: { part: string }) {
 
 function Bill({ no }: { no: string }) {
   const [parts, setParts] = useState(1), screen = useScreen("bill", { bill_no: no, parts }), { act, busy } = useAct();
-  const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "code" | "charges" | "whatsapp" | "room" | null>(null);
+  const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "code" | "charges" | "whatsapp" | "room" | "scan" | null>(null);
   return (
     <Loaded of={screen}>{(b) => {
       const line = (label: string, value: unknown, minus = false) => (value ? <div className="total"><span className="muted">{label}</span><span className={minus ? "bad-text" : ""}>{minus && "− "}{pkr(value)}</span></div> : null);
@@ -62,7 +64,8 @@ function Bill({ no }: { no: string }) {
           {b.delivery_fee_note && <p className="muted small">{b.delivery_fee_note}</p>}
           <div className="total big"><b>{open ? "To pay" : "Total"}</b><strong>{pkr(open ? b.balance : b.total)}</strong></div>
           {b.credits.map((c: Row) => <Note key={c.id} tone="ok" icon="gift">This customer has a complaint credit of <b>{pkr(c.amount)}</b> ({c.complaint_no}, approved by {c.approved_by}, until {day(c.until)}).<br /><Button busy={!!busy} onClick={() => act("bill.credit", { bill_no: no, credit_id: c.id })}>Use it on this bill</Button></Note>)}
-          {b.can_change && b.channel !== "foodpanda" && <div className="buttons"><Button icon="add" onClick={() => setWindow("charges")}>Add a charge</Button></div>}
+          {(b.can_change || (b.points_on && b.status !== "VOID" && !b.members.length)) && b.channel !== "foodpanda" && <div className="buttons">{b.points_on && b.status !== "VOID" && !b.members.length && <Button icon="qr" onClick={() => setWindow("scan")}>Scan stamp card</Button>}{b.can_change && <Button icon="add" onClick={() => setWindow("charges")}>Add a charge</Button>}</div>}
+          {window_ === "scan" && <Suspense fallback={null}><ScanCard no={no} onClose={() => setWindow(null)} /></Suspense>}
           {b.points_on && b.status !== "VOID" && <Points b={b} />}
           {open && (b.channel === "foodpanda" ? <Foodpanda b={b} /> : b.day_open ? <Pay key={`${b.balance}`} b={b} /> : <Note tone="warn">Start the day before taking payments.</Note>)}
           {window_ === "receipt" && <Dialog title="Receipt" onClose={() => setWindow(null)}><pre>{b.receipt}</pre><Button icon="file" onClick={() => download(`${no}.txt`, b.receipt, "text/plain")}>Download</Button></Dialog>}

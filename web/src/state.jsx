@@ -20,7 +20,7 @@ export const embedded = new URLSearchParams(window.location.search).has("embed")
 
 // The website around the widget may open the chat at a screen with words ready in the message box ("Book a table"
 // button). The words only FILL the box: the customer still presses send. Screens are limited to the app's own.
-const SCREENS = new Set(["home", "menu", "checkout", "order", "login", "account", "add", "book"]);
+const SCREENS = new Set(["home", "menu", "checkout", "order", "login", "account", "add", "book", "hub", "card", "suggest"]);
 const DRAFT_MAX = 200;
 const cleanDraft = (text) => (typeof text === "string" ? text.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, DRAFT_MAX) : "");
 const safePath = (path) => {
@@ -36,6 +36,7 @@ export function AppProvider({ children }) {
     sid: null, cart: { branch: null, lines: [], items_count: 0, subtotal_pkr: 0 }, orders: [], account: null,
     messagesLeft: null, reviewWaiting: false,
     messages: [], suggestions: { quick_replies: [], upsell: null },
+    chatExpired: false,                                  // the saved chat was gone when the app started (Home says so)
     table: null,                                         // the table whose QR code was scanned (docs/QR_TABLES.md)
     live: null, liveChat: false,                         // talk to staff (docs/LIVE_CHAT.md)
     sending: false, busy: false,
@@ -78,7 +79,7 @@ export function AppProvider({ children }) {
   }, [s.toast, patch]);
 
   // Most API answers carry the whole picture (cart, orders, account ...): copy it into memory.
-  const applyView = useCallback((data) => {
+  const applyView = useCallback((data, { quiet = false } = {}) => {
     if (!data) return;
     patch((old) => ({
       sid: data.sid || old.sid,
@@ -94,7 +95,7 @@ export function AppProvider({ children }) {
       messages: data.messages || old.messages,
     }));
     if (data.sid) store.set("ut_sid", data.sid);
-    (data.notices || []).forEach((n) => toast(n, "warn"));
+    if (!quiet) (data.notices || []).forEach((n) => toast(n, "warn"));
   }, [patch, toast]);
 
   // ---------------------------------------------------------------- starting up
@@ -120,8 +121,9 @@ export function AppProvider({ children }) {
       store.set("ut_token", null);             // the login expired: carry on as a guest
       data = await api.startChat(sid);
     }
-    applyView(data);
-    patch({ messages: data.messages || [] });
+    const expired = !!sid && data.resumed === false;    // a new chat instead of the saved one: a line on Home, not a message over it
+    applyView(data, { quiet: expired });
+    patch({ messages: data.messages || [], chatExpired: expired });
     return data;
   }, [applyView, patch]);
 
@@ -280,6 +282,7 @@ export function AppProvider({ children }) {
   // ---------------------------------------------------------------- logging in and out
   const afterLogin = useCallback(async (result) => {
     store.set("ut_token", result.token);
+    store.set("ut_ref", null);                    // a friend's code counts for one new account
     await loadMe();
     await startChat(ref.current.sid);             // the chat now knows who is logged in
   }, [loadMe, startChat]);

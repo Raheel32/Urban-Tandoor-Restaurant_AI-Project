@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from pymongo.database import Database
 
-from .. import abuse, banners, config, customers, loyalty, marketing, push
+from .. import abuse, banners, config, customers, loyalty, marketing, push, rewards
 from ..db import get_db
 from chatbot.imagestore import ImageStore
 from chatbot.webchat import MENU_ID_RE, ChatError, ChatService, public_settings
@@ -222,6 +222,7 @@ class PlaceIn(Strict):
     new_pin: str | None = Field(None, max_length=12, description="Make an account with this PIN (first order)")
     remember: bool = False
     marketing: bool = Field(False, description="The customer ticked 'Send me offers' at checkout")
+    ref: str | None = Field(None, max_length=20, description="The code of a friend's link (docs/STAMP_CARD.md)")
 
 
 # ---------------------------------------------------------------- no chat needed
@@ -462,7 +463,7 @@ def checkout_place(sid: str, body: PlaceIn, request: Request, svc: ChatService =
         run(customers.check_new_pin, body.new_pin)       # a bad PIN is refused BEFORE the order is sent
         run(abuse.take_ip_try, db, ip=client_ip(request), kind="signup", per_day=config.CUSTOMER_SIGNUPS_PER_IP_DAY)
     return run(svc.checkout_place, sid, body.token, account, new_pin=body.new_pin, remember=body.remember,
-               marketing=body.marketing)
+               marketing=body.marketing, ref=body.ref)
 
 
 @router.get("/{sid}/orders/{order_no}", summary="Live status of an order from this chat or your account")
@@ -488,6 +489,7 @@ class RegisterIn(Strict):
     pin: str = Field(min_length=4, max_length=12)
     remember: bool = False
     marketing: bool = Field(False, description="The customer ticked 'Send me offers' (never ticked for them)")
+    ref: str | None = Field(None, max_length=20, description="The code of a friend's link (docs/STAMP_CARD.md)")
 
 
 class LoginIn(Strict):
@@ -516,7 +518,9 @@ class PinIn(Strict):
 @account_router.post("/register", summary="Make an account (phone + your own PIN) and log in")
 def register(body: RegisterIn, request: Request, db: Database = Depends(get_db)):
     run(abuse.take_ip_try, db, ip=client_ip(request), kind="signup", per_day=config.CUSTOMER_SIGNUPS_PER_IP_DAY)
-    run(customers.register, db, phone=body.phone, name=body.name, pin=body.pin)
+    made = run(customers.register, db, phone=body.phone, name=body.name, pin=body.pin)
+    if body.ref:
+        rewards.joined_with(db, made["_id"], body.ref)
     if body.marketing:
         marketing.set_consent(db, body.phone, True, source="signup", name=body.name)
     return run(customers.login, db, phone=body.phone, pin=body.pin, remember=body.remember)

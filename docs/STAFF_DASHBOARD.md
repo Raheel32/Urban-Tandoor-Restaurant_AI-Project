@@ -81,6 +81,10 @@ All colours, sizes and corners have a name at the top of `staff/src/styles.css`.
 | What a customer spent, points, addresses, last orders | Customer list |
 | Prices, dishes on and off | Store settings → Menu ([MENU.md](MENU.md)) |
 | Table PINs, QR cards to print, guests who call the waiter | Front of house → Floor, tap a table ([QR_TABLES.md](QR_TABLES.md)) |
+| The QR stand for the counter, guest Wi-Fi, Instagram and Google review link | Store settings → QR stand ([HUB.md](HUB.md)) |
+| The suggestion box | Customers → Suggestions ([HUB.md](HUB.md)) |
+| Scan a guest's stamp card | Money → Bills → Scan stamp card ([STAMP_CARD.md](STAMP_CARD.md)) |
+| Refer a friend, the wheel | Customers → Loyalty ([STAMP_CARD.md](STAMP_CARD.md)) |
 | Branches: address, tables | Admin → Branches. Only admins (`branches.manage`) |
 | Your last AI questions, Helpful / Not helpful | Ask AI. Kept 30 days, only you see your own; a vote goes to the Activity log |
 

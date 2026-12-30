@@ -25,6 +25,14 @@ export const Warn = (p) => <Svg size={18} {...p}><path d="M12 4l9 16H3z" /><path
 export const Stop = (p) => <Svg size={18} {...p}><circle cx="12" cy="12" r="9" /><path d="M6 6l12 12" /></Svg>;
 export const Retry = (p) => <Svg size={18} {...p}><path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5" /><path d="M18 3v4h-4M6 21v-4h4" /></Svg>;
 export const Wifi = (p) => <Svg size={18} {...p}><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0" /><path d="M12 19h.01" /><path d="M3 3l18 18" /></Svg>;
+export const Person = (p) => <Svg size={20} {...p}><circle cx="12" cy="8" r="4" /><path d="M4 20c1.5-4 4.500-5.500 8-5.500s6.500 1.500 8 5.500" /></Svg>;
+export const Go = (p) => <Svg width={2.2} size={16} {...p}><path d="M9 5l7 7-7 7" /></Svg>;
+export const Copy = (p) => <Svg size={16} {...p}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></Svg>;
+export const WifiOn = (p) => <Svg {...p}><path d="M2 8.500a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.500 15.500a5 5 0 0 1 7 0" /><path d="M12 19h.01" /></Svg>;
+export const Bubble = (p) => <Svg {...p}><path d="M4 5h16v11H11l-5 4v-4H4z" /><path d="M8 9h8M8 12h5" /></Svg>;
+export const Star = (p) => <Svg {...p}><path d="M12 4l2.500 5.200 5.700.8-4.100 4 1 5.700L12 17l-5.100 2.700 1-5.700-4.100-4 5.700-.8z" /></Svg>;
+export const Insta = (p) => <Svg {...p}><rect x="4" y="4" width="16" height="16" rx="5" /><circle cx="12" cy="12" r="3.600" /><path d="M16.500 7.500h.01" /></Svg>;
+export const Spin = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9" /></Svg>;
 export const Expand = (p) => <Svg size={16} width={2.2} {...p}><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" /></Svg>;
 export const Plate = (p) => <Svg size={22} {...p}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /></Svg>;
 

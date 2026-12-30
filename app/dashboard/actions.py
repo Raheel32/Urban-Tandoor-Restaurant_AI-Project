@@ -19,6 +19,7 @@ from .. import reservations as rsv, riders as rdr
 from .. import staff as stf, tickets as tkt
 from . import DashError
 from .. import expenses as exp, payroll as prl, promos as prm, taxinvoice as txi
+from .. import hub as hbs, rewards as rwd, suggestions as sgs
 from .screens import Ctx, _lead_rows, may_cancel
 
 LOGO_MAX_BYTES = 2_000_000
@@ -427,9 +428,12 @@ def bill_credit(c: Ctx) -> dict:
 
 def bill_points(c: Ctx) -> dict:
     no, what = _bill(c)["bill_no"], c.q.get("what")
-    if what == "add":
-        m = loy.link_bill(c.db, no, c.q.get("phone"), by=c.by)
-        return {"message": f"{m['name'] or 'Customer'} added to {no}: this bill earns points. Balance: {m['points']:,}."}
+    if what == "add":                                       # a scanned stamp card, or the number typed
+        phone = rwd.phone_of_code(c.db, c.q["code"]) if c.q.get("code") else c.q.get("phone")
+        m = loy.link_bill(c.db, no, phone, by=c.by)
+        done = loy.customer_view(c.db, m["phone"])
+        card = f" Stamp card: {done['stamps']} of {done['bonus_every']}." if done["bonus_every"] > 0 else ""
+        return {"message": f"{m['name'] or 'Customer'} added to {no}: this bill earns points.{card} Balance: {done['points']:,}."}
     if what == "use":
         b = loy.use_on_bill(c.db, no, c.q.get("phone"), int(c.q.get("points") or 0), by=c.by)
         return {"message": f"{b['points_staff']['points']:,} points used on {no}. To pay: PKR {b['balance']:,}."}
@@ -579,6 +583,24 @@ def loyalty_on(c: Ctx) -> dict:
     on = loy.set_on(c.db, bool(c.q.get("on")), by=c.by)
     return {"message": "Points are on: customers earn and use them." if on else
             "Points are off. Nobody earns or uses points; the balances are kept."}
+
+
+def loyalty_extra(c: Ctx) -> dict:
+    what, on = c.q.get("what"), rwd.switch(c.db, c.q.get("what"), bool(c.q.get("on")), by=c.by)
+    return {"message": ("Refer a friend is " if what == "referral" else "The wheel is ") + ("on." if on else "off.")}
+
+
+def suggestion_done(c: Ctx) -> dict:
+    sgs.done(c.db, c.q.get("id"), c.branch_id, by=c.by)
+    return {"message": "Marked as done."}
+
+
+def stand_save(c: Ctx) -> dict:
+    keys = ("wifi_on", "wifi_name", "wifi_password")                 # the Wi-Fi has its own code on the paper
+    before = hbs.get(c.db, c.branch_id)
+    after = hbs.save(c.db, c.branch_id, by=c.by, **{k: c.q.get(k) for k in ("wifi_on", "wifi_name", "wifi_password", "instagram", "google_review")})
+    return {"message": "Saved. Guests see it the next time they open the page. " + (
+        "The Wi-Fi changed: print the stand again." if any(before.get(k) != after.get(k) for k in keys) else "The printed stand stays the same.")}
 
 
 def customer_pin(c: Ctx) -> dict:
@@ -973,6 +995,8 @@ ACTIONS = {
     "chat.reply": (chat_reply, ("chats.reply",)), "chat.back": (chat_back, ("chats.reply",)),
     "complaint.note": (complaint_note, ("complaints.manage",)), "complaint.resolve": (complaint_resolve, ("complaints.manage",)),
     "ratings.public": (ratings_public, ("store.manage",)), "loyalty.on": (loyalty_on, ("store.manage",)),
+    "loyalty.extra": (loyalty_extra, ("store.manage",)), "stand.save": (stand_save, ("store.manage",)),
+    "suggestion.done": (suggestion_done, ("complaints.manage",)),
     "customer.pin": (customer_pin, ("customers.manage",)), "customer.delete": (customer_delete, ("customers.manage",)),
     "leads.export": (leads_export, ("leads.export",)), "pairings.count": (pairings_count, ("reports.view",)),
     "csv": (make_csv, ("reports.view",)),

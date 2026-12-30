@@ -1,11 +1,15 @@
 // LOG IN or MAKE AN ACCOUNT: phone number + a PIN the customer chooses (4-6 digits). No SMS codes.
 import { useState } from "react";
+import { store } from "../api.js";
 import { useApp } from "../state.jsx";
 import { Close, Flame } from "../components/Icons.jsx";
 
 export default function Login() {
   const app = useApp();
-  const [mode, setMode] = useState("login");
+  // #/login/card/new: from the hub or a friend's link. Start with a new account and go to the stamp card afterwards.
+  const next = app.route.param === "card" ? "/card" : "/account";
+  const [mode, setMode] = useState(app.route.extra === "new" ? "register" : "login");
+  const friend = !!store.get("ut_ref");
   const [f, setF] = useState({ phone: "", pin: "", pin2: "", name: "", remember: true, marketing: false });
   const [error, setError] = useState(null);
   const [working, setWorking] = useState(false);
@@ -21,7 +25,7 @@ export default function Login() {
       if (mode === "login") await app.login(f.phone, f.pin, f.remember);
       else await app.register(f.phone, f.name, f.pin, f.remember, f.marketing);
       app.toast(mode === "login" ? "Welcome back!" : "Account ban gaya.");
-      app.go("/account");
+      app.go(next);
     } catch (err) {
       setError(err.message);
       setF((old) => ({ ...old, pin: "", pin2: "" }));
@@ -43,9 +47,10 @@ export default function Login() {
             {mode === "login" ? "Wapas aaye? Login karein" : "Apna account banayein"}
           </h1>
           <p className="muted" style={{ fontSize: 15, margin: "8px 0 0" }}>
-            Aap ke addresses aur pichle orders yaad rahenge. Login ke baghair bhi order ho sakta hai.
+            {next === "/card" ? "Bas naam, number aur PIN. Phir aap ka stamp card tayyar hai." : "Aap ke addresses aur pichle orders yaad rahenge. Login ke baghair bhi order ho sakta hai."}
           </p>
         </div>
+        {friend && mode === "register" && <div className="note">Aap ke dost ne bulaya hai. Pehle mukammal order (Rs. {app.settings?.loyalty?.bonus_min_order_pkr || 500} ya zyada) ke baad aap dono ko 1 extra stamp.</div>}
         <div className="segment" role="group" aria-label="Login or new account">
           <button type="button" aria-pressed={mode === "login"} onClick={() => { setMode("login"); setError(null); }}>Login</button>
           <button type="button" aria-pressed={mode === "register"} onClick={() => { setMode("register"); setError(null); }}>Naya account</button>

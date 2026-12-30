@@ -3,13 +3,14 @@ LOYALTY POINTS (docs/LOYALTY.md): customers earn points on completed orders and 
 
     earn     1 point for every PKR 10 of FOOD actually paid for (LOYALTY_PKR_PER_POINT). Not on the delivery fee, tax, tips,
              or the part paid with points or a discount.
-    bonus    every 10th completed order gives extra points (LOYALTY_BONUS_EVERY, LOYALTY_BONUS_POINTS). Orders below
+    stamps   the orders counted for the bonus (`orders`) + extra stamps for a friend who joined (`extra`, app/rewards.py)
+    bonus    every 10th stamp gives extra points (LOYALTY_BONUS_EVERY, LOYALTY_BONUS_POINTS). Orders below
              LOYALTY_BONUS_MIN_ORDER_PKR do not count towards it, so ten cups of tea are not ten orders.
     use      1 point = PKR 1 off the food. At most LOYALTY_MAX_PERCENT of the food on one order, and only from
              LOYALTY_MIN_POINTS points. The customer uses them at checkout; staff can use them on the bill.
     who      a known phone number: an app account, or a WhatsApp customer. Guests and walk-ins without one earn nothing.
 
-    loyalty       one document per phone: {_id: "+92...", name, points, earned, used, orders}
+    loyalty       one document per phone: {_id: "+92...", name, points, earned, used, orders, extra}
     loyalty_log   every change, for the customer's history and for staff: {phone, kind, points (+/-), order_no, bill_no, at, by}
 
 On an order:   points        {phone, used}      points used at checkout (total_pkr already has them taken off)
@@ -35,8 +36,9 @@ from .orders import mask_phone, normalize_phone
 
 log = logging.getLogger("urban_tandoor.loyalty")
 ACCOUNTS, LOG = "loyalty", "loyalty_log"
-EARN, BONUS, USE, BACK, CORRECTION = "earn", "bonus", "use", "back", "correction"
-KIND_LABELS = {EARN: "Earned", BONUS: "Bonus", USE: "Used", BACK: "Given back", CORRECTION: "Corrected"}
+EARN, BONUS, USE, BACK, CORRECTION, SPIN, STAMP, UNSTAMP = "earn", "bonus", "use", "back", "correction", "spin", "stamp", "unstamp"
+KIND_LABELS = {EARN: "Earned", BONUS: "Bonus", USE: "Used", BACK: "Given back", CORRECTION: "Corrected", SPIN: "Wheel",
+               STAMP: "Extra stamp (friend)", UNSTAMP: "Stamp taken back"}
 
 
 class LoyaltyError(Exception):
@@ -161,22 +163,59 @@ def settle(db, order_no: str, *, by: str = "system", now_fn=now_pkt) -> int:
         {"_id": order_no, "points_earned": {"$exists": False} if first else before}, {"$set": {"points_earned": target}})
     if saved.modified_count != 1:
         return before
-    counts = first and money(order["subtotal_pkr"]) >= money(config.LOYALTY_BONUS_MIN_ORDER_PKR)
+    # A stamp is for food that is paid for: a voided bill takes it back, and billing the order again gives it again.
+    big = money(order["subtotal_pkr"]) >= money(config.LOYALTY_BONUS_MIN_ORDER_PKR)
+    had = bool(order.get("stamp", big and not first))        # orders from before the stamp card have no "stamp" field
+    counts = big and target > 0
     # the member's own name: the name on an order can be somebody else's (staff add a member to a table's bill)
     own = db["customers"].find_one({"_id": phone}, {"name": 1})
     name = {"$set": {"name": own["name"], "updated_at": iso(now)}} if own else \
         {"$set": {"updated_at": iso(now)}, "$setOnInsert": {"name": (order.get("customer") or {}).get("name")}}
     account = db[ACCOUNTS].find_one_and_update(
-        {"_id": phone}, {"$inc": {"points": target - before, "earned": target - before, "orders": 1 if counts else 0}, **name},
+        {"_id": phone}, {"$inc": {"points": target - before, "earned": target - before, "orders": int(counts) - int(had)}, **name},
         upsert=True, return_document=True)
     if target != before:
         _note(db, phone, EARN if first else CORRECTION, target - before, now=now, by=by, order_no=order_no)
-    every = config.LOYALTY_BONUS_EVERY
-    if counts and every > 0 and config.LOYALTY_BONUS_POINTS > 0 and account["orders"] % every == 0:
-        bonus = config.LOYALTY_BONUS_POINTS
-        db[ACCOUNTS].update_one({"_id": phone}, {"$inc": {"points": bonus, "earned": bonus}})
-        _note(db, phone, BONUS, bonus, now=now, by=by, order_no=order_no)
+    if counts != bool(order.get("stamp")):
+        db["orders"].update_one({"_id": order_no}, {"$set": {"stamp": counts}})
+    if counts != had:
+        from . import rewards
+        if had:
+            _note(db, phone, UNSTAMP, 0, now=now, by=by, order_no=order_no)
+        _full_card(db, account, int(counts) - int(had), now=now, by=by, order_no=order_no)
+        # a friend's link: one stamp for both, and back again when that first order was not paid after all
+        (rewards.first_order_done if counts else rewards.first_order_undone)(db, phone, order_no, by=by, now_fn=now_fn)
     return target
+
+
+def stamps(account: dict | None) -> int:
+    return int((account or {}).get("orders") or 0) + int((account or {}).get("extra") or 0)
+
+
+def _full_card(db, account: dict, change: int, *, now: datetime, by: str, order_no=None) -> None:
+    """`account` is the document as ONE stamp (change = +1 or -1) just changed it: every stamp sees its own number, so a full
+    card pays once. A stamp taken back that had filled a card takes its bonus back too."""
+    every, bonus = config.LOYALTY_BONUS_EVERY, config.LOYALTY_BONUS_POINTS
+    if every <= 0 or bonus <= 0:
+        return
+    cards = stamps(account) // every - (stamps(account) - change) // every
+    if cards:
+        add_points(db, account["_id"], cards * bonus, kind=BONUS, now=now, by=by, order_no=order_no)
+
+
+def add_points(db, phone: str, points: int, *, kind: str, now: datetime, by: str, order_no=None) -> None:
+    """Points that are not earned with the food of an order: the bonus and the wheel."""
+    db[ACCOUNTS].update_one({"_id": phone}, {"$inc": {"points": int(points), "earned": int(points)}}, upsert=True)
+    _note(db, phone, kind, points, now=now, by=by, order_no=order_no)
+
+
+def add_stamp(db, phone: str, change: int = 1, *, now: datetime, by: str) -> None:
+    """One extra stamp (a friend joined, or the member came through a friend). It can fill the card like an order does.
+    change = -1 takes it back."""
+    account = db[ACCOUNTS].find_one_and_update({"_id": phone}, {"$inc": {"extra": change, "points": 0}, "$set": {"updated_at": iso(now)}},
+                                               upsert=True, return_document=True)
+    _note(db, phone, STAMP if change > 0 else UNSTAMP, 0, now=now, by=by)
+    _full_card(db, account, change, now=now, by=by)
 
 
 def settle_quietly(db, order_nos, *, by: str = "system", now_fn=now_pkt) -> None:
@@ -244,8 +283,8 @@ def usable_on_bill(db, bill: dict, phone: str) -> int:
     just_earned = 0
     for o in db["orders"].find({"_id": {"$in": bill["order_nos"]}, "points_earned": {"$gt": 0}}):
         if member_of(o) == phone:
-            bonus = db[LOG].find_one({"order_no": o["_id"], "kind": BONUS}, {"points": 1})
-            just_earned += int(o["points_earned"]) + (bonus["points"] if bonus else 0)
+            bonus = sum(int(h["points"]) for h in db[LOG].find({"order_no": o["_id"], "kind": BONUS}, {"points": 1}))
+            just_earned += int(o["points_earned"]) + max(0, bonus)
     return usable(db, phone, food, already=int(bill.get("points_orders") or 0), not_these=just_earned)
 
 
@@ -300,11 +339,12 @@ def rules(db) -> dict:
 def customer_view(db, phone: str) -> dict:
     """The points card in "Mera account": balance, the way to the next bonus, the rules and the last changes."""
     doc = db[ACCOUNTS].find_one({"_id": phone}) or {}
-    every = config.LOYALTY_BONUS_EVERY
+    every, have = config.LOYALTY_BONUS_EVERY, stamps(doc)
     locked = bool(doc.get("needs_whatsapp"))
     history = [] if locked else db[LOG].find({"phone": phone}).sort([("at", -1), ("_id", -1)]).limit(10)
     return {**rules(db), "locked": locked, "points": max(0, int(doc.get("points") or 0)),
-            "orders_to_bonus": every - int(doc.get("orders") or 0) % every if every > 0 else None,
+            "orders_to_bonus": every - have % every if every > 0 else None,
+            "stamps": have % every if every > 0 else 0, "cards_full": have // every if every > 0 else 0,
             "history": [{"kind": h["kind"], "points": h["points"], "order_no": h.get("order_no"), "bill_no": h.get("bill_no"),
                          "at": h["at"]} for h in history]}
 

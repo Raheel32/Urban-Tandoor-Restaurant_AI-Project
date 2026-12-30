@@ -113,6 +113,7 @@ export default function Checkout() {
       app.refreshMenu(app.cart.branch?.id);          // stock went down
       if (data.login?.token) {
         store.set("ut_token", data.login.token);
+        store.set("ut_ref", null);
         await app.loadMe();
         app.toast("Account ban gaya. Agli baar sirf phone aur PIN.");
       } else if (data.login?.error) {

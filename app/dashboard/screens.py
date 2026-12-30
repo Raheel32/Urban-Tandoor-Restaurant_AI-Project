@@ -18,6 +18,7 @@ from .. import activity, assistant as ast, attendance as att, banners as bnr, bi
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
 from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, raast as rst, ratings as rtg, rooms as rms
 from .. import expenses as exp, payroll as prl, profit as prf, promos as prm, taxinvoice as txi
+from .. import hub as hbs, rewards as rwd, suggestions as sgs
 from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
 from ..money import money, out
 from . import DashError
@@ -27,7 +28,7 @@ ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table.")
                    "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
                    "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.", "banner."), "charges": ("charge.", "bill.charge", "room."),
                    "attendance": ("attendance.",), "expenses": ("expense.",), "salaries": ("salary.",),
-                   "promo codes": ("promo.",), "tax": ("tax.",)}
+                   "promo codes": ("promo.",), "tax": ("tax.",), "suggestions": ("suggestion.",), "QR stand": ("hub.",)}
 
 
 @dataclass
@@ -444,10 +445,27 @@ def loyalty(c: Ctx) -> dict:
                   "history": [{"at": h["at"], "what": loy.KIND_LABELS.get(h["kind"], h["kind"]), "points": h["points"],
                                "ref": h.get("order_no") or h.get("bill_no"), "by": h["by"]} for h in loy.history(c.db, m["phone"])]}
     return {**{k: o[k] for k in ("members", "owed", "given", "used", "bonus")}, "on": loy.is_on(c.db), "rows": loy.top_members(c.db),
-            "member": member,
+            "member": member, "extra": rwd.overview(c.db, int(c.q.get("days") or 30), c.now),
             "rules": {"pkr_per_point": config.LOYALTY_PKR_PER_POINT, "min_points": config.LOYALTY_MIN_POINTS,
                       "max_percent": config.LOYALTY_MAX_PERCENT, "bonus_every": config.LOYALTY_BONUS_EVERY,
                       "bonus_points": config.LOYALTY_BONUS_POINTS, "bonus_min": config.LOYALTY_BONUS_MIN_ORDER_PKR}}
+
+
+def suggestions(c: Ctx) -> dict:
+    """Customers > Suggestions: what guests wrote in the suggestion box."""
+    show = c.q.get("show") if c.q.get("show") in ("new", "done", "all") else "new"
+    names = {b["_id"]: b["branch_name"] for b in c.db["branches"].find({}, {"branch_name": 1})}
+    return {"rows": [{"id": s["_id"], "text": s["text"], "phone": s.get("phone"), "branch": names.get(s.get("branch_id")), "at": s["created_at"],
+                      "status": s["status"], "done_by": s.get("done_by"), "done_at": s.get("done_at")}
+                     for s in sgs.rows(c.db, c.branch_id, show=show)], "waiting": sgs.waiting(c.db, c.branch_id)}
+
+
+def stand(c: Ctx) -> dict:
+    """Store settings > QR stand: the card for the counter and what its page shows."""
+    s = hbs.get(c.db, c.branch_id)
+    return {"branch": c.my_branches()[c.branch_id], "url": hbs.link(s), "loyalty_on": loy.is_on(c.db), "bonus_every": config.LOYALTY_BONUS_EVERY,
+            "bonus_points": config.LOYALTY_BONUS_POINTS,
+            **{k: s.get(k) or "" for k in ("wifi_name", "wifi_password", "instagram", "google_review")}, "wifi_on": bool(s.get("wifi_on"))}
 
 
 def customers(c: Ctx) -> dict:
@@ -844,6 +862,7 @@ def frame(c: Ctx) -> dict:
         badges["floor"] = len(tac.open_requests(c.db, c.branch_id))
     if c.may("complaints.manage"):
         badges["complaints"] = c.db["complaints"].count_documents({"branch_id": c.branch_id, "status": cmp.OPEN})
+        badges["suggestions"] = sgs.waiting(c.db, c.branch_id)
     return {"accepting": shop["accepting"], "shop_text": shop["text"], "badges": badges, "now": c.now.isoformat(),
             "day": {"opened_at": d["opened_at"], "minutes": int((c.now - opened).total_seconds() // 60)} if d else None,
             "start_day_first": starts_day_first(c)}
@@ -860,6 +879,7 @@ SCREENS = {
     "board": (board, ("orders.accept", "kitchen.update", "orders.handover", "orders.create")),
     "order-form": (order_form, ("orders.create",)), "order-customer": (order_customer, ("orders.create",)),
     "expenses": (expenses, ("expenses.manage",)), "salaries": (salaries, ("payroll.manage",)), "profit": (profit, ("profit.view",)),
+    "suggestions": (suggestions, ("complaints.manage",)), "stand": (stand, ("store.manage",)),
     "promos": (promos, ("store.manage",)), "tax": (tax, ("tax.manage",)),
     "banners": (banners, ("store.manage",)), "charges": (charge_list, ("charges.manage",)),
     "rooms": (room_prices, ("charges.manage",)), "bill-share": (bill_share, ("bills.manage",)),

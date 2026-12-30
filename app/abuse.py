@@ -106,7 +106,7 @@ def take_message(db, *, chat_id: str | None, ip: str | None = None, now_fn=now_p
                                    f"Please try again {when}, or call the restaurant.")
 
 
-IP_TRY_WORDS = {"login": "login tries", "signup": "sign-up tries", "track": "order searches", "booking": "bookings"}
+IP_TRY_WORDS = {"login": "login tries", "signup": "sign-up tries", "track": "order searches", "booking": "bookings", "suggestion": "suggestions"}
 
 
 def check_ip_tries(db, *, ip: str | None, kind: str, per_hour: int, now_fn=now_pkt) -> None:

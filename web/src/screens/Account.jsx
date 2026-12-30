@@ -7,7 +7,7 @@ import { Trash } from "../components/Icons.jsx";
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-PK", { day: "numeric", month: "short" }) : "");
 
-const KIND = { earn: "Order se mile", bonus: "Bonus", use: "Use kiye", back: "Wapas mile", correction: "Bill badalne par" };
+const KIND = { earn: "Order se mile", bonus: "Bonus", use: "Use kiye", back: "Wapas mile", correction: "Bill badalne par", spin: "Wheel", stamp: "Dost ka extra stamp", unstamp: "Stamp wapas (bill cancel)" };
 
 // Loyalty points (docs/LOYALTY.md): balance, the way to the next bonus, how it works, the last changes.
 function PointsCard({ p }) {
@@ -46,7 +46,7 @@ function PointsCard({ p }) {
           {p.history.map((h, i) => (
             <div className="line-sum" key={i}>
               <span>{KIND[h.kind] || h.kind} <span className="muted">{h.order_no || h.bill_no} · {day(h.at)}</span></span>
-              <strong>{h.points > 0 ? "+" : "−"}{Math.abs(h.points)}</strong>
+              <strong>{h.kind === "stamp" ? "1 stamp" : h.kind === "unstamp" ? "−1 stamp" : `${h.points > 0 ? "+" : "−"}${Math.abs(h.points)}`}</strong>
             </div>
           ))}
         </>
