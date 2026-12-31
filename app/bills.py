@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 BILLS, ORDERS, RESERVATIONS = "bills", "orders", "reservations"
 UNPAID, PARTIALLY_PAID, PAID, VOID = "UNPAID", "PARTIALLY_PAID", "PAID", "VOID"
 OPEN_BILL_STATUSES = (UNPAID, PARTIALLY_PAID)
-METHODS = {"cash": "Cash", "card": "Card", "online": "Online transfer", "foodpanda": "Foodpanda"}     # app/foodpanda.py
+METHODS = {"cash": "Cash", "card": "Card", "online": "Online transfer", "foodpanda": "Foodpanda", "gift": "Gift card"}     # app/foodpanda.py, app/giftcards.py
 NOT_BILLABLE = ("REJECTED", "CANCELLED")
 
 
@@ -308,7 +308,7 @@ def apply_credit_discount(db, bill_no: str, *, amount, reason: str, approved_by:
 
 
 def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, received=None, reference=None,
-                   by: str = "staff", now_fn=now_pkt) -> dict:
+                   gift_card: str | None = None, by: str = "staff", now_fn=now_pkt) -> dict:
     """Take a payment towards the bill. amount = the bill part (default: everything left); tip is extra.
     Cash: `received` is what the customer handed over; the change is worked out."""
     bill = _load(db, bill_no)
@@ -320,6 +320,8 @@ def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, receive
     if (method == "foodpanda") != (bill.get("channel") == "foodpanda"):    # else cash could be put in a pocket as "Foodpanda"
         raise BillError("Foodpanda pays this order later: it cannot be paid here another way." if bill.get("channel") == "foodpanda"
                         else "Only an order entered as a Foodpanda order can be paid by Foodpanda.")
+    if (method == "gift") != bool(gift_card):                 # only app/giftcards.py pays this way: it takes the money off the card
+        raise BillError("Type the code of the gift card (dashboard > the bill > Pay with a gift card).")
     day = day_service.require_open_day(db, bill["branch_id"])
     a = amounts(bill)
     try:
@@ -346,7 +348,7 @@ def record_payment(db, bill_no: str, *, method: str, amount=None, tip=0, receive
     n = len(bill.get("payments", [])) + 1
     payment = {"payment_id": f"{bill['_id']}-P{n}", "method": method, "amount": out(pay), "tip": out(tip_amount),
                "received": out(given) if given is not None else None, "change": out(change),
-               "reference": clean(reference, 80) or None, "day_no": day["day_no"], "by": clean(by) or "staff", "at": iso(now)}
+               "reference": clean(reference, 80) or None, "day_no": day["day_no"], "by": clean(by) or "staff", "at": iso(now), **({"gift_card": gift_card} if gift_card else {})}
     new_balance = a["balance"] - pay
     status = PAID if new_balance == 0 else PARTIALLY_PAID
     changes = {"payments": bill.get("payments", []) + [payment], "status": status}
@@ -392,6 +394,10 @@ def void_bill(db, bill_no: str, *, reason, approved_by=None, manager_code=None, 
     saved = _save(db, bill, {"status": VOID, "void": void, "refunds": refunds},
                   {"status": VOID, "at": iso(now), "by": clean(by), "note": f"{why} (approved by {approver})"}, now)
     _free_code(db, bill)
+    for p in to_refund:
+        if p.get("gift_card"):                            # the amount goes back on the card, not to the guest in cash
+            from . import giftcards
+            giftcards.give_back(db, p["gift_card"], p["amount"], bill_no=saved["_id"], by=clean(by) or "staff", now_fn=now_fn)
     db[ORDERS].update_many({"bill_no": saved["_id"]}, {"$unset": {"bill_no": "", "payment.bill_no": "", "payment.paid_with": ""},
                                                        "$set": {"payment.status": "unpaid"}})
     staff_points = saved.get("points_staff")

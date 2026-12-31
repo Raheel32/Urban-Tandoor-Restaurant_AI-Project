@@ -5,6 +5,7 @@ import { download } from "../device";
 import { clock, day, num, pkr, plural, when } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
 import { Approval, Button, Card, Dialog, Loaded, More, Note, Num, Page, Pill, Select, Stat, Table, Tabs, Text, useForm, useNarrow, useSlow } from "../ui";
+import { PayGift } from "./giftcards";
 import { TYPE } from "./orders";
 
 const ScanCard = lazy(async () => ({ default: (await import("./scan")).ScanCard }));      // the QR reader is loaded when it is needed
@@ -48,7 +49,7 @@ export function Bills({ part }: { part: string }) {
 
 function Bill({ no }: { no: string }) {
   const [parts, setParts] = useState(1), screen = useScreen("bill", { bill_no: no, parts }), { act, busy } = useAct();
-  const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "code" | "charges" | "whatsapp" | "room" | "scan" | null>(null);
+  const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "code" | "gift" | "charges" | "whatsapp" | "room" | "scan" | null>(null);
   return (
     <Loaded of={screen}>{(b) => {
       const line = (label: string, value: unknown, minus = false) => (value ? <div className="total"><span className="muted">{label}</span><span className={minus ? "bad-text" : ""}>{minus && "− "}{pkr(value)}</span></div> : null);
@@ -58,7 +59,7 @@ function Bill({ no }: { no: string }) {
           <div className="row between"><div><h2>{b.customer}</h2><p className="muted small">{b.bill_no} · {when(b.created_at)}</p></div>
             <div className="row"><Pill tone={b.status === "PAID" ? "ok" : b.status === "VOID" ? "bad" : "warn"}>{({ PAID: "Paid", VOID: "Void", PARTIALLY_PAID: "Part paid" } as Row)[b.status] ?? "To pay"}</Pill>
               <Button icon="print" aria-label="Print the bill" busy={busy === "bill.print"} onClick={() => act("bill.print", { bill_no: no })} />
-              <More label="More for this bill" items={[b.status !== "VOID" && ["Send on WhatsApp", () => setWindow("whatsapp")], ["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && !b.discount && b.channel !== "foodpanda" && ["Use a promo code", () => setWindow("code")], b.can_change && ["Add a charge", () => setWindow("charges")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
+              <More label="More for this bill" items={[b.status !== "VOID" && ["Send on WhatsApp", () => setWindow("whatsapp")], ["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && !b.discount && b.channel !== "foodpanda" && ["Use a promo code", () => setWindow("code")], b.can_change && ["Add a charge", () => setWindow("charges")], open && b.channel !== "foodpanda" && b.day_open && ["Pay with a gift card", () => setWindow("gift")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
           <ul className="lines">{(b.lines ?? []).map((l: Row, i: number) => <li key={i} className="total"><span><b>{l.qty}x</b> {l.item_name}</span><span>{pkr(l.line_total_pkr)}</span></li>)}</ul><hr />
           {line("Subtotal", b.subtotal)}{line(`Discount${b.discount?.reason ? ` (${b.discount.reason})` : ""}`, b.discount?.amount, true)}{line("Loyalty points", b.points, true)}{line("Tax", b.tax)}{line("Delivery", b.delivery_fee)}{(b.charges ?? []).map((c: Row) => <div key={c.id} className="total"><span className="muted">{c.label}{c.kind === "percent" && ` ${c.value}%`}{b.can_change && <> <button type="button" className="link-btn" disabled={!!busy} aria-label={`Remove ${c.label}`} onClick={() => (c.id.startsWith("room-") ? (setRoom(c), setWindow("room")) : act("bill.charge", { bill_no: no, remove: c.id }))}>Remove</button></>}</span><span>{pkr(c.amount)}</span></div>)}{line("Tips", b.tips)}{b.paid > 0 && open && line("Already paid", b.paid, true)}
           {b.delivery_fee_note && <p className="muted small">{b.delivery_fee_note}</p>}
@@ -76,6 +77,7 @@ function Bill({ no }: { no: string }) {
           {window_ === "room" && room && <NoRoom no={no} c={room} onClose={() => setWindow(null)} />}
           {b.status === "PAID" && <Button wide icon="chat" onClick={() => setWindow("whatsapp")}>Send the bill on WhatsApp</Button>}
           {window_ === "discount" && <Discount b={b} onClose={() => setWindow(null)} />}
+          {window_ === "gift" && <PayGift b={b} onClose={() => setWindow(null)} />}
           {window_ === "code" && <PromoCode no={no} onClose={() => setWindow(null)} />}
           {window_ === "void" && <Void b={b} onClose={() => setWindow(null)} />}
         </Card>
@@ -227,7 +229,7 @@ export function DayClose() {
         {!d.day && <Card className="narrow"><h2>Start the day</h2><p className="muted">Count the cash in the drawer. Accepting orders and taking payments need an open day.</p>
           <Num label="Opening cash in the drawer (PKR)" value={cash ?? d.default_float} onChange={setCash} /><Button kind="main" icon="play" busy={!!busy} onClick={() => act("day.start", { opening_float: Number(cash ?? d.default_float) })}>Start day</Button></Card>}
         {d.day && <>
-          <div className="grid four stats"><Stat label="Cash sales" icon={d.count ? undefined : "lock"} value={d.count ? pkr(d.count.cash) : "Hidden"} note={d.count ? undefined : "Shown after you count"} /><Stat label="Card" value={pkr(d.totals.card)} /><Stat label="Online" value={pkr(d.totals.online)} />{d.totals.foodpanda > 0 && <Stat label="Foodpanda" value={pkr(d.totals.foodpanda)} note="They pay you later" />}<Stat label="Tips" value={pkr(d.totals.tips)} />
+          <div className="grid four stats"><Stat label="Cash sales" icon={d.count ? undefined : "lock"} value={d.count ? pkr(d.count.cash) : "Hidden"} note={d.count ? undefined : "Shown after you count"} /><Stat label="Card" value={pkr(d.totals.card)} /><Stat label="Online" value={pkr(d.totals.online)} />{d.totals.foodpanda > 0 && <Stat label="Foodpanda" value={pkr(d.totals.foodpanda)} note="They pay you later" />}{d.totals.gift > 0 && <Stat label="Gift cards used" value={pkr(d.totals.gift)} note="Paid when the card was sold" />}<Stat label="Tips" value={pkr(d.totals.tips)} />
             <Stat label="Bills paid" value={d.totals.bills_paid} /><Stat label="Discounts" value={pkr(d.totals.discounts)} note={d.totals.points ? `and ${num(d.totals.points)} points` : undefined} /><Stat label="Voids" value={d.totals.voids} /><Stat label="Refunds" value={pkr(d.totals.refunds)} /></div>
           {d.partly_paid.length > 0 && <Note tone="bad">Partly paid bills. Finish or void them before closing: {d.partly_paid.join(", ")}</Note>}
           {d.unpaid.length > 0 && <Note tone="warn">Unpaid bills: {d.unpaid.join(", ")}</Note>}

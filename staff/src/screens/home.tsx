@@ -1,4 +1,5 @@
 // Home: the sales, what waits for somebody, how the service is going, and what sells. The API leaves out what a role may not see.
+import { MyDays } from "./schedule";
 import type { Row } from "../api";
 import { clock, greeting, howLong, longDay, num, pkr, plural, weekday } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
@@ -46,7 +47,7 @@ export function Home() {
   return (
     <>
       <header className="page-head"><h1>{greeting()}, {me.user.name.split(" ")[0]}</h1><p className="muted">{longDay()}</p></header>
-      <Loaded of={home}>{(d) => <>{d.me && <Attend me={d.me} />}<Numbers d={d} may={may} go={go} /></>}</Loaded>
+      <Loaded of={home}>{(d) => <>{d.me && <Attend me={d.me} />}{d.me?.shifts?.length > 0 && <MyDays days={d.me.shifts} />}<Numbers d={d} may={may} go={go} /></>}</Loaded>
     </>
   );
 }

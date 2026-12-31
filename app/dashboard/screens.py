@@ -17,6 +17,7 @@ from .. import table_access as tac
 from .. import activity, assistant as ast, attendance as att, banners as bnr, bills as bil, charges as chg, complaints as cmp, config, customers as cus, days as dys, deals as dls
 from .. import delivery as dlv, hours as hrs, inventory as inv, livechat as lch, loyalty as loy, marketing as mkt
 from .. import menu_admin as mad, menu_settings as mnu, orders as svc, pairings as prs, print_settings as pst, raast as rst, ratings as rtg, rooms as rms
+from .. import giftcards as gft, ownerreport as own, schedule as sch, suppliers as sup
 from .. import expenses as exp, payroll as prl, profit as prf, promos as prm, taxinvoice as txi
 from .. import hub as hbs, rewards as rwd, suggestions as sgs
 from .. import reports as rpt, reservations as rsv, riders as rdr, staff as stf, tickets as tkt
@@ -28,7 +29,7 @@ ACTIVITY_GROUPS = {"orders": ("order.",), "bookings": ("reservation.", "table.")
                    "chats": ("chat.",), "complaints": ("complaint.",), "ratings": ("rating.",), "loyalty": ("loyalty.",),
                    "riders": ("rider.",), "leads": ("leads.",), "payment QR": ("raast.",), "menu": ("menu.", "branch.", "banner."), "charges": ("charge.", "bill.charge", "room."),
                    "attendance": ("attendance.",), "expenses": ("expense.",), "salaries": ("salary.",),
-                   "promo codes": ("promo.",), "tax": ("tax.",), "suggestions": ("suggestion.",), "QR stand": ("hub.",)}
+                   "promo codes": ("promo.",), "tax": ("tax.",), "suppliers": ("supplier.",), "schedule": ("schedule.",), "gift cards": ("gift.",), "suggestions": ("suggestion.",), "QR stand": ("hub.",)}
 
 
 @dataclass
@@ -355,7 +356,7 @@ def day(c: Ctx) -> dict:
         return base
     t = dys.day_totals(c.db, d)
     shown = {"card": t["sales_by_method"]["card"], "online": t["sales_by_method"]["online"],
-             "foodpanda": t["sales_by_method"]["foodpanda"], "tips": t["tips"],
+             "foodpanda": t["sales_by_method"]["foodpanda"], "gift": t["sales_by_method"].get("gift", 0), "tips": t["tips"],
              "discounts": t["discounts"], "points": t["points"], "voids": t["bills_voided"], "bills_paid": t["bills_paid"],
              "refunds": out(sum((money(x) for x in t["refunds_by_method"].values()), money(0)))}
     count = None
@@ -671,6 +672,26 @@ def charge_list(c: Ctx) -> dict:
     return {**chg.get(c.db, c.branch_id), "most": chg.MAX_READY, "most_percent": chg.MAX_PERCENT}
 
 
+def suppliers(c: Ctx) -> dict:
+    return {**sup.overview(c.db, c.branch_id, c.now), "kinds": sup.KINDS, "paid_from": exp.PAID_FROM, "today": c.now.date().isoformat(),
+            "day_open": bool(dys.current_day(c.db, c.branch_id))}
+
+
+def schedule(c: Ctx) -> dict:
+    return {**sch.week(c.db, c.branch_id, c.q.get("start"), c.now), "today": c.now.date().isoformat(), "can_edit": c.may("schedule.manage")}
+
+
+def gift_cards(c: Ctx) -> dict:
+    return {**gft.overview(c.db, search=c.q.get("search"), now=c.now), "day_open": bool(dys.current_day(c.db, c.branch_id))}
+
+
+def monthly_report(c: Ctx) -> dict:
+    if c.me.get("branch_ids"):
+        raise DashError("This report is about all branches: only somebody who works at all of them may see it.", 403)
+    month = exp.month_of(c.q.get("month") or exp.month_before(c.now.date().isoformat()[:7]), c.now)
+    return {"month": month, "html": own.page(own.build(c.db, month, c.now))}
+
+
 def attendance(c: Ctx) -> dict:
     return {**att.sheet(c.db, c.branch_id, c.q.get("date"), c.now), "statuses": att.STATUSES, "today": c.now.date().isoformat()}
 
@@ -777,6 +798,7 @@ def home(c: Ctx) -> dict:
     r, today_ = {}, c.now.date().isoformat()
     if c.me.get("username"):
         r["me"] = att.mine(c.db, c.me, c.now)
+        r["me"]["shifts"] = sch.mine(c.db, c.me["username"], c.now)
         r["me"]["branch"] = c.my_branches().get(r["me"].pop("branch_id"))
     if c.may("orders.accept", "kitchen.update", "orders.view", "orders.handover"):
         rows = [order_out(c, o) for o in svc.list_orders(c.db, branch_id=c.branch_id, statuses=svc.OPEN_STATUSES, limit=500)]
@@ -883,6 +905,8 @@ SCREENS = {
     "promos": (promos, ("store.manage",)), "tax": (tax, ("tax.manage",)),
     "banners": (banners, ("store.manage",)), "charges": (charge_list, ("charges.manage",)),
     "rooms": (room_prices, ("charges.manage",)), "bill-share": (bill_share, ("bills.manage",)),
+    "suppliers": (suppliers, ("suppliers.pay",)), "schedule": (schedule, ("schedule.manage", "attendance.manage")),
+    "gift-cards": (gift_cards, ("giftcards.sell",)), "monthly-report": (monthly_report, ("owner.report",)),
     "attendance": (attendance, ("attendance.manage",)),
     "raast": (raast_code, ("bills.manage",)), "payments": (payments, ("raast.manage",)),
     "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),

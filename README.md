@@ -290,6 +290,10 @@ app/
   profit.py        what is left of a month                                     -> see docs/PROFIT.md
   promos.py        promo codes                                                 -> see docs/PROMO_CODES.md
   push.py          messages on the customer's phone                            -> see docs/NOTIFICATIONS.md
+  suppliers.py     what is still owed to suppliers                             -> see docs/SUPPLIERS.md
+  schedule.py      weekly staff schedule                                       -> see docs/SCHEDULE.md
+  giftcards.py     gift cards                                                  -> see docs/GIFT_CARDS.md
+  ownerreport.py   monthly report, also by email                               -> see docs/MONTHLY_REPORT.md
   taxinvoice.py    tax invoices: practice and test only, never live            -> see docs/TAX_INVOICES.md
   abuse.py         message limits, order/booking caps per phone, call-to-confirm  -> see docs/PROTECTION.md
   backup.py        encrypted database backups: create, verify, test-restore, restore  -> see docs/BACKUP.md

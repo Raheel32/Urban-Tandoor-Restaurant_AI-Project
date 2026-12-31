@@ -228,7 +228,7 @@ def test_cash_moves_and_expected_cash(db, day):
         dys.add_cash_move(db, branch_id=PECHS, kind="OUT", amount=99999, reason="Ice supplier", approved_by="Asif", now_fn=now)
     dys.add_cash_move(db, branch_id=PECHS, kind="OUT", amount=300, reason="Ice supplier", approved_by="Asif", now_fn=now)
     t = dys.day_totals(db, dys.current_day(db, PECHS))
-    assert t["sales_by_method"] == {"cash": 840, "card": 0, "online": 840, "foodpanda": 0} and t["tips"] == 40
+    assert t["sales_by_method"] == {"cash": 840, "card": 0, "online": 840, "foodpanda": 0, "gift": 0} and t["tips"] == 40
     assert (t["cash_in"], t["cash_out"], t["net_sales"], t["bills_paid"]) == (1000, 300, 1680, 2)
     assert t["expected_cash"] == 5000 + 840 + 40 + 1000 - 300
 
