@@ -269,7 +269,7 @@ export default function Checkout() {
               <input className="input" required type="tel" inputMode="tel" autoComplete="tel" placeholder="0300 1234567"
                      value={f.phone} onChange={set("phone")} />
             </label>}
-            <p className="muted" style={{ margin: 0 }}>Pehle bhi order kiya hai? <a href="#/login">Login karein</a></p>
+            <p className="muted" style={{ margin: 0 }}>Pehle bhi order kiya hai? <a href="#/login/checkout">Login karein</a></p>
           </div>
         )}
 

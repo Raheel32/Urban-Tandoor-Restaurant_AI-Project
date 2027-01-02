@@ -9,10 +9,12 @@ from app import config
 from app import orders as svc
 from chatbot import factory
 from chatbot.agent import ChatAgent
-from chatbot.clock import PKT
+from chatbot.clock import PKT, now_pkt
 from chatbot.sessions import SessionStore
 from chatbot.tools import ORDER_TOOL_NAMES, ToolBox
 from tests.test_chatbot_agent import ScriptedLLM, call, say
+
+YEAR = now_pkt().year            # the apps here run on the real clock, so the numbers have this year in them
 
 ROOT = Path(__file__).resolve().parents[1]
 NOON = datetime(2026, 11, 17, 15, 0, tzinfo=PKT)
@@ -122,7 +124,7 @@ def test_customer_page_shows_the_order_status_in_the_sidebar(monkeypatch, db):
              ("review_order", PICKUP)),
         say("2 x Chicken Biryani, PKR 840, pickup. Shall I place this order?"),
         call(("place_order", {})),
-        say("Order ORD-2026-000001 is placed."),
+        say(f"Order ORD-{YEAR}-000001 is placed."),
     ])
     monkeypatch.setattr(factory, "build_agent", lambda: ChatAgent(llm, ToolBox(db)))
     monkeypatch.setattr(factory, "build_store", lambda: SessionStore(db))
@@ -133,10 +135,10 @@ def test_customer_page_shows_the_order_status_in_the_sidebar(monkeypatch, db):
     at.chat_input[0].set_value("yes").run()
     assert not at.exception
     sidebar = " ".join(m.value for m in at.sidebar.markdown)
-    assert "ORD-2026-000001" in sidebar and "Waiting for the restaurant to accept" in sidebar
-    order = db.orders.find_one({"_id": "ORD-2026-000001"})
+    assert f"ORD-{YEAR}-000001" in sidebar and "Waiting for the restaurant to accept" in sidebar
+    order = db.orders.find_one({"_id": f"ORD-{YEAR}-000001"})
     assert order["session_id"] == at.session_state.sid                           # linked to this chat
-    svc.change_status(db, "ORD-2026-000001", svc.CONFIRMED, phone_confirmed=True)   # a first chat order: staff called
+    svc.change_status(db, f"ORD-{YEAR}-000001", svc.CONFIRMED, phone_confirmed=True)   # a first chat order: staff called
     at.sidebar.button(key="refresh_orders").click().run()
     assert "Accepted, being prepared" in " ".join(m.value for m in at.sidebar.markdown)
 

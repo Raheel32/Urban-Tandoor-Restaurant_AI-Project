@@ -54,6 +54,8 @@ export function AppProvider({ children }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const go = useCallback((path) => { window.location.hash = path; }, []);
+  // Like go(), but the screen we leave is not kept: "back" must never show the login page to somebody who is logged in.
+  const swap = useCallback((path) => { window.location.replace(`#${path}`); }, []);
 
   // Messages from the website around the widget (widget.js): open a screen, put words in the message box.
   useEffect(() => {
@@ -309,10 +311,10 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     // app.toast("...") shows a message; app.toastMessage is the one showing now.
-    ...s, toastMessage: s.toast, route, go, patch, toast, applyView, init, startChat, loadMe, recover,
+    ...s, toastMessage: s.toast, route, go, swap, patch, toast, applyView, init, startChat, loadMe, recover,
     send, talkToStaff, setBranch, add, addFromSite, addDeal, switchDeal, setQty, less, qtyOf, clearCart, reorder, menuFor, refreshMenu, quick,
     login, register, logout, forgetMe, newChat,
-  }), [s, route, go, patch, toast, applyView, init, startChat, loadMe, recover, send, talkToStaff, setBranch, add, addFromSite, addDeal, switchDeal,
+  }), [s, route, go, swap, patch, toast, applyView, init, startChat, loadMe, recover, send, talkToStaff, setBranch, add, addFromSite, addDeal, switchDeal,
       setQty, less, qtyOf,
        clearCart, reorder, menuFor, refreshMenu, quick, login, register, logout, forgetMe, newChat]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -8,7 +8,10 @@ from app.routers.chat import get_chat_llm
 from app.main import app
 from chatbot.cart import Cart, CartError
 from chatbot.catalog import Catalog
+from chatbot.clock import now_pkt
 from tests.test_chatbot_agent import ScriptedLLM, call, say
+
+YEAR = now_pkt().year            # the apps here run on the real clock, so the numbers have this year in them
 
 PECHS = "UTG-KHI-001"
 PICKUP = {"order_type": "pickup", "name": "Ali Khan", "phone": "0300 1234567"}
@@ -183,9 +186,9 @@ def test_checkout_review_then_place(api, db):
     assert bad.status_code == 409 and db.orders.count_documents({}) == 0
     placed = api.post(f"/chat/{sid}/checkout/place", json={"token": out["token"]}).json()
     order = placed["order"]
-    assert order["order_no"] == "ORD-2026-000001" and order["status"] == "PENDING" and order["can_cancel"]
+    assert order["order_no"] == f"ORD-{YEAR}-000001" and order["status"] == "PENDING" and order["can_cancel"]
     assert [s["state"] for s in order["steps"]] == ["current", "todo", "todo", "todo"]
-    assert placed["cart"]["lines"] == [] and placed["orders"] == ["ORD-2026-000001"]
+    assert placed["cart"]["lines"] == [] and placed["orders"] == [f"ORD-{YEAR}-000001"]
     assert db.orders.find_one()["session_id"] == sid
     again = api.post(f"/chat/{sid}/checkout/place", json={"token": out["token"]})
     assert again.status_code == 409 and db.orders.count_documents({}) == 1           # cannot be sent twice
@@ -215,7 +218,7 @@ def test_a_review_from_the_app_can_be_confirmed_in_the_chat(api, llm, db):
     """The review is saved with the chat, so 'haan' typed in the NEXT message can place it through the AI."""
     sid, _ = chat_with_biryani(api)
     api.post(f"/chat/{sid}/checkout/review", json=PICKUP)
-    llm.script += [call(("place_order", {})), say("Your order ORD-2026-000001 is placed.")]
+    llm.script += [call(("place_order", {})), say(f"Your order ORD-{YEAR}-000001 is placed.")]
     out = api.post(f"/chat/{sid}/message", json={"text": "haan"}).json()
     assert out["reply"]["card"]["kind"] == "order" and db.orders.count_documents({}) == 1
 

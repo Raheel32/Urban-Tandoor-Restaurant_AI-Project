@@ -485,3 +485,7 @@ h1 { font-family: var(--serif); }
 .slice.odd path { fill: var(--copper); } .slice.odd text { fill: #fff; }
 .wheel circle { fill: #fff; stroke: var(--border); }
 .wheel-pin { position: absolute; z-index: 1; top: -8px; left: 50%; transform: translateX(-50%); border: 11px solid transparent; border-top: 20px solid var(--ink); border-bottom: 0; }
+
+/* the way to the chat and the menu, under the stamp card and the account */
+.order-bar { flex: none; display: flex; gap: 10px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--bg); }
+.order-bar .btn { flex: 1; } .order-bar .btn:first-child { flex: 2; }

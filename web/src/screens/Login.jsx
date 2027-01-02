@@ -1,5 +1,5 @@
 // LOG IN or MAKE AN ACCOUNT: phone number + a PIN the customer chooses (4-6 digits). No SMS codes.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { store } from "../api.js";
 import { useApp } from "../state.jsx";
 import { Close, Flame } from "../components/Icons.jsx";
@@ -7,13 +7,15 @@ import { Close, Flame } from "../components/Icons.jsx";
 export default function Login() {
   const app = useApp();
   // #/login/card/new: from the hub or a friend's link. Start with a new account and go to the stamp card afterwards.
-  const next = app.route.param === "card" ? "/card" : "/account";
+  // From the checkout: back to the checkout. Everybody else goes to the chat, where ordering starts.
+  const next = { card: "/card", checkout: "/checkout" }[app.route.param] || "/";
   const [mode, setMode] = useState(app.route.extra === "new" ? "register" : "login");
   const friend = !!store.get("ut_ref");
   const [f, setF] = useState({ phone: "", pin: "", pin2: "", name: "", remember: true, marketing: false });
   const [error, setError] = useState(null);
   const [working, setWorking] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: k === "remember" || k === "marketing" ? e.target.checked : k.startsWith("pin") ? e.target.value.replace(/\D/g, "") : e.target.value });
+  useEffect(() => { if (app.account) app.swap(next); }, []);   // logged in already  // eslint-disable-line react-hooks/exhaustive-deps
   const [min, max] = app.settings?.pin_digits || [4, 6];
 
   const submit = async (e) => {
@@ -25,7 +27,7 @@ export default function Login() {
       if (mode === "login") await app.login(f.phone, f.pin, f.remember);
       else await app.register(f.phone, f.name, f.pin, f.remember, f.marketing);
       app.toast(mode === "login" ? "Welcome back!" : "Account ban gaya.");
-      app.go(next);
+      app.swap(next);
     } catch (err) {
       setError(err.message);
       setF((old) => ({ ...old, pin: "", pin2: "" }));
@@ -37,7 +39,7 @@ export default function Login() {
   return (
     <div className="screen">
       <header className="header" style={{ borderBottom: "none" }}>
-        <button className="icon-btn round" onClick={() => app.go("/")} aria-label="Close"><Close /></button>
+        <button className="icon-btn round" onClick={() => app.swap(next === "/checkout" ? next : "/")} aria-label="Close"><Close /></button>
       </header>
       <main className="scroll" style={{ padding: "8px 24px 24px" }}>
         <div className="logo" style={{ width: 56, height: 56, color: "#fff" }}><Flame size={30} /></div>

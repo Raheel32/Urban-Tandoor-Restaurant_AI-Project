@@ -8,7 +8,10 @@ from chatbot.agent import ChatAgent
 from chatbot.catalog import Catalog
 from chatbot.sessions import SessionStore
 from chatbot.tools import ToolBox
+from chatbot.clock import now_pkt
 from tests.test_chatbot_agent import ScriptedLLM, call, say
+
+YEAR = now_pkt().year            # the apps here run on the real clock, so the numbers have this year in them
 
 ROOT = Path(__file__).resolve().parents[1]
 PICKUP = {"order_type": "pickup", "customer_name": "Ali Khan", "phone": "0300 1234567"}
@@ -123,7 +126,7 @@ def test_review_and_receipt_show_each_dish_with_its_picture(monkeypatch, db):
         call(("set_branch", {"branch": "PECHS"}), ("add_to_cart", {"menu_id": "MENU001", "quantity": 2}),
              ("review_order", PICKUP)),
         say("2 x Chicken Biryani, PKR 840, pickup. Shall I place this order?"),
-        call(("place_order", {})), say("Your order ORD-2026-000001 is placed."),
+        call(("place_order", {})), say(f"Your order ORD-{YEAR}-000001 is placed."),
     ])
     at.chat_input[0].set_value("2 biryani for pickup, Ali Khan 03001234567").run()
     text = " ".join(m.value for m in at.markdown)
@@ -131,8 +134,8 @@ def test_review_and_receipt_show_each_dish_with_its_picture(monkeypatch, db):
     assert len(at.get("image")) >= 1
     at.chat_input[0].set_value("yes").run()
     text = " ".join(m.value for m in at.markdown)
-    assert "Order ORD-2026-000001" in text and "Waiting for the restaurant to accept" in text and not at.exception
-    svc.change_status(db, "ORD-2026-000001", svc.CONFIRMED, phone_confirmed=True)                         # the receipt shows the live status
+    assert f"Order ORD-{YEAR}-000001" in text and "Waiting for the restaurant to accept" in text and not at.exception
+    svc.change_status(db, f"ORD-{YEAR}-000001", svc.CONFIRMED, phone_confirmed=True)                         # the receipt shows the live status
     at.run()
     assert "Accepted, being prepared" in " ".join(m.value for m in at.markdown)
 

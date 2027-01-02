@@ -1,9 +1,9 @@
 // MY STAMP CARD (#/card): the stamps, the QR code for the counter, the wheel and the friend link (docs/STAMP_CARD.md).
 import qrcode from "qrcode-generator";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, rs } from "../api.js";
+import { api, rs, store } from "../api.js";
 import { useApp } from "../state.jsx";
-import { TitleBar } from "../components/ui.jsx";
+import { OrderBar, TitleBar } from "../components/ui.jsx";
 import { Stamps } from "../components/StampCard.jsx";
 import { Wheel } from "../components/Wheel.jsx";
 
@@ -31,13 +31,18 @@ export default function Card() {
       setError(null);
       if (c.spin?.ready) setWheel((old) => old || c.spin.prizes);
     } catch (e) {
-      if (e.status === 401) { app.go("/login/card"); return; }
+      if (e.status === 401) {                          // the login expired: forget it, or the login page would send us back here
+        store.set("ut_token", null);
+        app.patch({ account: null, me: null });
+        app.swap("/login/card");
+        return;
+      }
       setError(e.message);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!app.account) { window.location.replace("#/login/card"); return undefined; }
+    if (!app.account) { app.swap("/login/card"); return undefined; }
     load();
     // Look every 10 seconds while the card is on the screen: a new code in time, and the stamp appears after the scan.
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10_000);
@@ -48,7 +53,7 @@ export default function Card() {
 
   if (!card) {
     return (
-      <div className="screen"><TitleBar title="Stamp card" />
+      <div className="screen"><TitleBar title="Stamp card" to="/" />
         <div className="center">{error ? <><p>{error}</p><button className="btn" style={{ maxWidth: 260 }} onClick={load}>Dobara koshish karein</button></> : <div className="spinner" aria-label="Loading" />}</div>
       </div>
     );
@@ -58,7 +63,7 @@ export default function Card() {
   const expired = card.member && until.current < Date.now();     // no internet for a while: do not show a dead code
   return (
     <div className="screen">
-      <TitleBar title="Stamp card" back="/hub" />
+      <TitleBar title="Stamp card" to="/" />
       <main className="scroll">
         {!p.enabled && <div className="note">Stamp card aur points abhi band hain. Aap ka balance mehfooz hai.</div>}
         {p.enabled && (
@@ -87,6 +92,7 @@ export default function Card() {
 
         {bonusOn && <p className="muted" style={{ fontSize: 13, margin: 0 }}>Rs. {p.bonus_min_order_pkr} ya zyada ka har mukammal order = 1 stamp.{p.cards_full > 0 ? ` Ab tak ${p.cards_full} card poore.` : ""}</p>}
       </main>
+      <OrderBar />
     </div>
   );
 }

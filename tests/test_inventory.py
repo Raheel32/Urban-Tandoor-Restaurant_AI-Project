@@ -224,7 +224,7 @@ def test_blind_stock_count_then_manager_approves(db, team):
     assert row(db, "ING003")["on_hand"] == pytest.approx(10)
     assert db.stock_movements.find_one({"reference": no, "ingredient_id": "ING003"})["movement_type"] == "COUNT_ADJUSTMENT"
     assert db.stock_movements.count_documents({"reference": no}) == 1                     # only real differences
-    assert inv.start_count(db, branch="PECHS")["count_no"] == "COUNT-2026-000002"         # the lock is gone
+    assert inv.start_count(db, branch="PECHS", now_fn=now)["count_no"] == "COUNT-2026-000002"         # the lock is gone
 
 
 def test_counts_can_be_cancelled_and_are_checked(db):
