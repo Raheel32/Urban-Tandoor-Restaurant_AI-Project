@@ -124,7 +124,7 @@ def test_customer_page_shows_the_booking_in_the_sidebar(monkeypatch, db):
     at.chat_input[0].set_value("yes").run()
     assert not at.exception
     sidebar = " ".join(m.value for m in at.sidebar.markdown)
-    assert "RES-2026-000001" in sidebar and "Confirmed" in sidebar and "2 guests" in sidebar
+    assert f"RES-{now_pkt().year}-000001" in sidebar and "Confirmed" in sidebar and "2 guests" in sidebar
 
 
 # ------------------------------------------------------------------ staff app
