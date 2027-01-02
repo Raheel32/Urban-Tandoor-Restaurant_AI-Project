@@ -190,14 +190,20 @@ def _blocked(db, detail: str, now, action: str = "order.limited") -> None:
 
 
 # ---------------------------------------------------------------- 3. call to confirm
+def known_customer(db, phone: str | None) -> bool:
+    """Somebody with a finished order from this number before."""
+    from .orders import COMPLETED, ORDERS
+    return bool(phone) and db[ORDERS].find_one({"customer.phone": phone, "status": COMPLETED}, {"_id": 1}) is not None
+
+
 def call_reasons(db, *, phone: str | None, total_pkr, now_fn=now_pkt) -> list:
     """Why staff should phone the customer before cooking ([] = no need)."""
     if not config.ORDER_CALL_TO_CONFIRM or not phone:
         return []
-    from .orders import CANCELLED, COMPLETED, ORDERS, REJECTED
+    from .orders import CANCELLED, ORDERS, REJECTED
     now = now_fn()
     reasons = []
-    if not db[ORDERS].find_one({"customer.phone": phone, "status": COMPLETED}, {"_id": 1}):
+    if not known_customer(db, phone):
         reasons.append("first order from this number")
     month_ago = (now - timedelta(days=30)).date().isoformat()
     if db[ORDERS].find_one({"customer.phone": phone, "status": {"$in": [REJECTED, CANCELLED]},

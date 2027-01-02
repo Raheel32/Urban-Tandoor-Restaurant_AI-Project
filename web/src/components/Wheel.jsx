@@ -66,7 +66,7 @@ export function SpinHint({ when = true }) {
   }, [signedIn, when]);
   if (!ready) return null;
   return (
-    <button type="button" className="hub-row spin-hint" onClick={() => app.go("/card")}>
+    <button type="button" className="hub-row spin-hint" onClick={() => app.go("/account")}>
       <span className="hub-ic"><SpinIcon /></span><span className="hub-text"><strong>Aap ka ek spin baaqi hai</strong><span className="muted">Wheel ghumayein, points jeetein</span></span><Go />
     </button>
   );

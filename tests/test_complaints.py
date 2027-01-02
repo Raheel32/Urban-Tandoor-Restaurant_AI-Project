@@ -148,5 +148,5 @@ def test_the_complaints_screen_and_the_credit_on_the_bill(monkeypatch, db):
     assert any("complaint credit" in i.value for i in at_.info)
     at_.button(key=f"{bill['bill_no']}_credit_{c['complaint_no']}").click().run()
     assert not at_.exception and bil.get_bill(db, bill["bill_no"])["discount"]["amount"] == 250
-    cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="cashier")
+    cashier = open_staff_app(monkeypatch, db, username="sana", name="Sana", role="care")       # Customer Care's work (docs/ROLES.md)
     assert "Complaints" in screens(cashier)

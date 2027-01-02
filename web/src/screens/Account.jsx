@@ -1,8 +1,9 @@
-// MY ACCOUNT: saved addresses, past orders with "Dobara", offers on/off, change PIN, log out, "Forget me".
+// MY ACCOUNT: rewards (stamp card, wheel, points, friend link), saved addresses, past orders with "Dobara", offers on/off, change PIN, log out, "Forget me".
 import { useEffect, useRef, useState } from "react";
 import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
 import { OrderBar, TitleBar } from "../components/ui.jsx";
+import Rewards from "../components/Rewards.jsx";
 import { Trash } from "../components/Icons.jsx";
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-PK", { day: "numeric", month: "short" }) : "");
@@ -13,7 +14,6 @@ const KIND = { earn: "Order se mile", bonus: "Bonus", use: "Use kiye", back: "Wa
 function PointsCard({ p }) {
   const [open, setOpen] = useState(false);
   const bonusOn = p.orders_to_bonus != null && p.bonus_points > 0;
-  const done = bonusOn ? p.bonus_every - p.orders_to_bonus : 0;
   return (
     <section className="box warm stack points" aria-label="Points" style={{ gap: 10 }}>
       <div>
@@ -26,14 +26,6 @@ function PointsCard({ p }) {
               : `${p.min_points} points se use kar sakte hain. 1 point = Rs. 1.`}
         </div>
       </div>
-      {p.enabled && bonusOn && (
-        <div>
-          <div className="points-bar" role="img" aria-label={`${done} of ${p.bonus_every} orders`}><span style={{ width: `${(done / p.bonus_every) * 100}%` }} /></div>
-          <div className="muted" style={{ marginTop: 4 }}>
-            {p.orders_to_bonus} aur {p.orders_to_bonus === 1 ? "order" : "orders"}, phir <strong>{p.bonus_points} bonus points</strong>
-          </div>
-        </div>
-      )}
       <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Band karein" : "Tafseel dekhein"}</button>
       {open && (
         <>
@@ -117,7 +109,12 @@ export default function Account() {
           </div>
         </div>
 
-        {me.loyalty && (me.loyalty.enabled || me.loyalty.points > 0) && <PointsCard p={me.loyalty} />}
+        {me.loyalty && (me.loyalty.enabled || me.loyalty.points > 0) && (
+          <section className="stack" aria-label="Rewards" style={{ gap: 12 }}>
+            <h2 style={{ margin: 0, font: "600 21px/1.25 var(--serif)" }}>Mere inaam</h2>
+            <Rewards points={<PointsCard p={me.loyalty} />} />
+          </section>
+        )}
 
         <section>
           <div className="section-head" style={{ marginBottom: 8 }}>

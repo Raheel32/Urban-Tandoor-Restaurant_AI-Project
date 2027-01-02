@@ -1,6 +1,7 @@
 // Home: the sales, what waits for somebody, how the service is going, and what sells. The API leaves out what a role may not see.
 import { MyDays } from "./schedule";
 import type { Row } from "../api";
+import { findItem, type Item } from "../nav";
 import { clock, greeting, howLong, longDay, num, pkr, plural, weekday } from "../format";
 import { useAct, useMay, useScreen, useShared } from "../state";
 import { Button, Card, Loaded, Share, Shares, Stat, WeekChart, type Tone } from "../ui";
@@ -16,6 +17,8 @@ function waitingList(d: Row, may: (...p: string[]) => boolean): Waiting[] {
     d.calls && { n: d.calls, what: "Tables calling", note: "Want the bill or a waiter", to: "floor", button: "See", tone: "warn" },
     d.chats && { n: d.chats, what: "Customers in chat", note: "Asked for a real person", to: "chats", button: "Reply", tone: "warn" },
     d.complaints && { n: d.complaints, what: "Complaints", note: "Need a reply", to: "complaints", button: "Reply", tone: "warn" },
+    d.suggestions && { n: d.suggestions, what: "Suggestions", note: "From the suggestion box", to: "suggestions", button: "Read", tone: "plain" },
+    may("floor.manage") && d.ready && { n: d.ready, what: "Ready to serve", note: "The kitchen is finished", to: "board", button: "See", tone: "ok" },
     d.stock && d.stock.low + d.stock.out > 0 && { n: d.stock.low + d.stock.out, what: "Items low in stock", note: d.stock.out ? `${d.stock.out} ran out` : "Below the reorder level",
       to: may("purchasing.manage") ? "purchasing" : "stock", button: may("purchasing.manage") ? "Reorder" : "See", tone: d.stock.out ? "bad" : "warn" }];
   return list.filter(Boolean) as Waiting[];
@@ -47,9 +50,21 @@ export function Home() {
   return (
     <>
       <header className="page-head"><h1>{greeting()}, {me.user.name.split(" ")[0]}</h1><p className="muted">{longDay()}</p></header>
-      <Loaded of={home}>{(d) => <>{d.me && <Attend me={d.me} />}{d.me?.shifts?.length > 0 && <MyDays days={d.me.shifts} />}<Numbers d={d} may={may} go={go} /></>}</Loaded>
+      <Loaded of={home}>{(d) => <>{d.me && <Attend me={d.me} />}{d.me?.shifts?.length > 0 && <MyDays days={d.me.shifts} />}<MyWork /><Numbers d={d} may={may} go={go} /></>}</Loaded>
     </>
   );
+}
+
+/** The screens each job works with, one tap from Home. Managers and admins have the menu. */
+const WORK: Record<string, string[]> = {
+  kitchen: ["kitchen-display", "board", "stock", "purchasing", "stock-count"], cashier: ["new-order", "board", "bills", "riders", "gift-cards"],
+  waiter: ["floor", "new-order", "board", "bills"], host: ["floor", "reservations"],
+  care: ["chats", "complaints", "board", "new-order", "reservations", "customers"],
+};
+function MyWork() {
+  const { me, go } = useShared(), may = useMay();
+  const items = (WORK[me.user.role] ?? []).map(findItem).filter((i): i is Item => !!i && may(...i.may));
+  return items.length ? <nav className="my-work" aria-label="Your screens">{items.map((i, n) => <Button key={i.path} kind={n ? "plain" : "main"} className="big" onClick={() => go(i.path)}>{i.label}</Button>)}</nav> : null;
 }
 
 /** Check in and out: everybody for themselves, with the time of the server. */

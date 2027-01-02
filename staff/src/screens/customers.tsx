@@ -120,7 +120,7 @@ export function Customers() {
   );
 }
 function OneCustomer({ c }: { c: Row }) {
-  const { act, busy } = useAct(), [called, setCalled] = useState(false), [sure, setSure] = useState(false), [pin, setPin] = useState<string | null>(null);
+  const { act, busy } = useAct(), may = useMay(), [called, setCalled] = useState(false), [sure, setSure] = useState(false), [pin, setPin] = useState<string | null>(null);
   const more = useScreen("customer", { phone: c.phone });
   const paused = c.locked_until && new Date(c.locked_until) > new Date();
   return (
@@ -134,8 +134,8 @@ function OneCustomer({ c }: { c: Row }) {
       <hr /><h3>Forgotten PIN</h3><p className="muted small">Call the number on the account back, so you know it is really them. Then make a new PIN.</p>
       <Check label="I called this number and spoke to the customer" on={called} onChange={setCalled} />
       <Button kind="main" busy={busy === "customer.pin"} disabled={!called} onClick={async () => { const r = await act("customer.pin", { phone: c.phone, called }); if (r) { setPin(r.pin); setCalled(false); } }}>Make a new PIN</Button></Card>
-      <Card tone="bad"><h3 className="bad-text">Delete account</h3><p className="muted small">Removes the login, the saved addresses and the points. Orders stay in the records. This cannot be undone.</p>
-        <Check label="Yes, delete this account (the customer asked)" on={sure} onChange={setSure} /><Button kind="danger" icon="trash" busy={busy === "customer.delete"} disabled={!sure} onClick={() => act("customer.delete", { phone: c.phone, sure })}>Delete account</Button></Card>
+      {may("customers.delete") && <Card tone="bad"><h3 className="bad-text">Delete account</h3><p className="muted small">Removes the login, the saved addresses and the points. Orders stay in the records. This cannot be undone.</p>
+        <Check label="Yes, delete this account (the customer asked)" on={sure} onChange={setSure} /><Button kind="danger" icon="trash" busy={busy === "customer.delete"} disabled={!sure} onClick={() => act("customer.delete", { phone: c.phone, sure })}>Delete account</Button></Card>}
       {pin && <Dialog title="The new PIN" onClose={() => setPin(null)}><p>Read this to the customer now. It is shown only once; they can change it in the app.</p><p style={{ fontSize: 40, letterSpacing: 8, textAlign: "center" }}><b>{pin}</b></p><Button kind="main" onClick={() => setPin(null)}>Done</Button></Dialog>}</div>
   );
 }

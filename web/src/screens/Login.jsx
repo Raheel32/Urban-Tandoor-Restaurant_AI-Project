@@ -8,7 +8,7 @@ export default function Login() {
   const app = useApp();
   // #/login/card/new: from the hub or a friend's link. Start with a new account and go to the stamp card afterwards.
   // From the checkout: back to the checkout. Everybody else goes to the chat, where ordering starts.
-  const next = { card: "/card", checkout: "/checkout" }[app.route.param] || "/";
+  const next = { card: "/account", checkout: "/checkout" }[app.route.param] || "/";
   const [mode, setMode] = useState(app.route.extra === "new" ? "register" : "login");
   const friend = !!store.get("ut_ref");
   const [f, setF] = useState({ phone: "", pin: "", pin2: "", name: "", remember: true, marketing: false });
@@ -49,7 +49,7 @@ export default function Login() {
             {mode === "login" ? "Wapas aaye? Login karein" : "Apna account banayein"}
           </h1>
           <p className="muted" style={{ fontSize: 15, margin: "8px 0 0" }}>
-            {next === "/card" ? "Bas naam, number aur PIN. Phir aap ka stamp card tayyar hai." : "Aap ke addresses aur pichle orders yaad rahenge. Login ke baghair bhi order ho sakta hai."}
+            {next === "/account" ? "Bas naam, number aur PIN. Phir aap ka stamp card tayyar hai." : "Aap ke addresses aur pichle orders yaad rahenge. Login ke baghair bhi order ho sakta hai."}
           </p>
         </div>
         {friend && mode === "register" && <div className="note">Aap ke dost ne bulaya hai. Pehle mukammal order (Rs. {app.settings?.loyalty?.bonus_min_order_pkr || 500} ya zyada) ke baad aap dono ko 1 extra stamp.</div>}

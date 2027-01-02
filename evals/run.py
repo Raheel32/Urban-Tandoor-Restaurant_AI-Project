@@ -22,7 +22,7 @@ import os
 # Fixed business settings, so a score does not change because your .env changed (like the tests). Read before the app.
 EVAL_SETTINGS = {
     "VECTOR_SEARCH_MODE": "python", "AUTO_REINDEX": "true", "EMBED_SLEEP_SECONDS": "0", "STAFF_PIN_ROUNDS": "1000",
-    "ORDERS_ENABLED": "true", "ORDER_TYPES": "pickup,dine_in,delivery", "ORDER_AUTO_ACCEPT": "false",
+    "ORDERS_ENABLED": "true", "ORDER_TYPES": "pickup,dine_in,delivery", "ORDER_AUTO_ACCEPT": "false", "ORDER_KNOWN_DIRECT": "false",
     "DELIVERY_FEE_PKR": "", "MIN_DELIVERY_ORDER_PKR": "", "RESERVATIONS_ENABLED": "true", "RES_MAX_PARTY": "12",
     "RES_MIN_LEAD_MINUTES": "30", "RES_MAX_DAYS_AHEAD": "30", "TAX_PERCENT": "", "ASSISTANT_DAILY_LIMIT": "0",
     "CHAT_PERSIST_SESSIONS": "false",

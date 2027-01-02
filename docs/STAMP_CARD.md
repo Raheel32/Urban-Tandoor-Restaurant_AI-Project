@@ -39,3 +39,8 @@ lawyer before switching it on in **Customers → Loyalty**.
 `app/rewards.py` (all the rules), `app/loyalty.py` (`stamps`, `add_stamp`, `add_points`), `app/routers/club.py`,
 `web/src/screens/Card.jsx`, `web/src/components/StampCard.jsx` and `Wheel.jsx`, `staff/src/screens/scan.tsx`, `tests/test_club.py`.
 Data: `member_codes` (deleted by MongoDB), `referrals`, `spins`, `past_members` (one year), `loyalty.extra`, `orders.stamp`, `customers.ref_code`.
+
+## Where the customer finds it
+
+Everything is in **Mera account > Mere inaam**: stamp card with its QR code, the wheel (when it is on), points and the friend link.
+Home stays for ordering; the QR stand's page has one line to the account. Old links to `#/card` open the account.

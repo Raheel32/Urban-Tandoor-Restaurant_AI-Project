@@ -66,7 +66,7 @@ export function OrderCard({ o, top }: { o: Row; top: ReactNode }) {
       <Lines lines={o.lines} />
       {o.note && <Note tone="warn" icon="info">{o.note}</Note>}
       {o.needs_transfer && <Note tone="warn" icon="card">Online transfer: check that {pkr(o.total)} arrived before the food leaves.
-        {may("bills.manage", "orders.handover") && <><br /><Button busy={!!busy} onClick={() => act("order.transfer", { order_no: o.no })}>Transfer received</Button></>}</Note>}
+        {may("payments.take") && <><br /><Button busy={!!busy} onClick={() => act("order.transfer", { order_no: o.no })}>Transfer received</Button></>}</Note>}
       <div className="end">
         {(o.transfer_by || o.called_by) && <p className="muted small">{o.transfer_by && `Transfer checked by ${o.transfer_by}. `}{o.called_by && `Customer called by ${o.called_by}.`}</p>}
         <div className="total"><span className="muted small">{o.payment}{o.fee ? ` · incl. ${pkr(o.fee)} delivery` : o.fee === 0 && o.type === "delivery" ? " · free delivery" : ""}{o.points ? ` · ${num(o.points)} points used` : ""}</span><strong>{pkr(o.total)}</strong></div>
@@ -120,7 +120,7 @@ function Ticket({ o, tone, time, address, money, children }: { o: Row; tone?: To
       <Lines lines={o.lines} />
       {o.note && <Note tone="warn" icon="info">{o.note}</Note>}
       {o.needs_transfer && <Note tone="warn" icon="card">Online transfer: check that {pkr(o.total)} arrived before the food leaves.
-        {may("bills.manage", "orders.handover") && <><br /><Button busy={!!busy} onClick={() => act("order.transfer", { order_no: o.no })}>Transfer received</Button></>}</Note>}
+        {may("payments.take") && <><br /><Button busy={!!busy} onClick={() => act("order.transfer", { order_no: o.no })}>Transfer received</Button></>}</Note>}
       <div className="end">{money && <div className="total"><small className="muted">{o.payment}</small><strong>{pkr(o.total)}</strong></div>}{children}</div>
       {open && <Dialog title={o.no} onClose={() => setOpen(false)}><OrderCard o={o} top={<Pill tone={STATUS_TONE[o.status]}>{o.status_text}</Pill>} /></Dialog>}
     </article>
@@ -252,7 +252,7 @@ export function Riders() {
       <Page sub="Riders on the road, the cash they hold, and their accounts" actions={may("riders.manage") && <Button kind="main" icon="add" onClick={() => setEdit({})}>Add rider</Button>}>
         <div className="grid three stats"><Stat label="On the road" value={d.on_road.reduce((s: number, r: Row) => s + r.orders, 0)} note={d.on_road.map((r: Row) => `${r.name} (${r.orders})`).join(", ")} />
           <Stat label="Cash with riders" value={pkr(d.cash_total)} /><Stat label="Payments to confirm" value={d.cards_total} /></div>
-        {may("bills.manage") && <><h2>Cash to hand in</h2>
+        {may("payments.take") && <><h2>Cash to hand in</h2>
           {!d.day_open && d.held.length > 0 && <Note tone="warn">Start the day first: the cash goes into the drawer of an open day.</Note>}
           {d.held.length ? <div className="grid two">{d.held.map((r: Row) => <HandIn key={r.phone} r={r} open={d.day_open} />)}</div> : <p className="card muted">No rider is holding any money.</p>}</>}
         {may("riders.manage") && <><h2>Rider accounts</h2>

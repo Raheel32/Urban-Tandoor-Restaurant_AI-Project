@@ -86,12 +86,11 @@ For the kitchen and the counter, make a desktop shortcut that starts Chrome in *
 1. Right-click the desktop → **New → Shortcut**.
 2. **Location**, all on one line:
    ```
-   "C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir="C:\UrbanTandoorKitchen" "http://localhost:8501/?screen=kitchen&autoprint=1"
+   "C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir="C:\UrbanTandoorKitchen" "https://urban-tandoor-staff.vercel.app/#/kitchen-display?autoprint=1"
    ```
    - `--kiosk-printing`: print straight to the printer, without the window.
    - `--user-data-dir=…`: its own Chrome profile, so it works **even when normal Chrome is already open**.
-   - The address: the kitchen screen with Auto-print on. Change `localhost` to the PC running the staff page if it's
-     another computer, e.g. `http://192.168.1.20:8501/…`.
+   - The address: the kitchen screen of the staff dashboard with Auto-print on. Log in there with a **Kitchen** account.
 3. Name it **"Kitchen screen"** → **Finish**.
 4. Open it **once without** the switch first, to log in and do step 4 in this profile: edit the shortcut, remove
    `--kiosk-printing`, open it, log in, print a test, close it. Then put `--kiosk-printing` back.
@@ -99,7 +98,7 @@ For the kitchen and the counter, make a desktop shortcut that starts Chrome in *
 
 **The cashier's PC:** the same, with its own folder and the normal staff page:
 ```
-"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir="C:\UrbanTandoorCounter" "http://localhost:8501/"
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir="C:\UrbanTandoorCounter" "https://urban-tandoor-staff.vercel.app/"
 ```
 Then switch on **"Print the bill by itself when it is fully paid"** on the Printing screen.
 
@@ -112,9 +111,9 @@ Example: tandoor/BBQ items on the grill printer, drinks and desserts at the coun
 2. Each station gets **its own computer or tablet with its own printer** (steps 1–5 on each), and a shortcut whose
    address ends with its station:
    ```
-   …/?screen=kitchen&autoprint=1&station=BBQ
-   …/?screen=kitchen&autoprint=1&station=Counter
-   …/?screen=kitchen&autoprint=1&station=Kitchen
+   …/#/kitchen-display?autoprint=1&station=BBQ
+   …/#/kitchen-display?autoprint=1&station=Counter
+   …/#/kitchen-display?autoprint=1&station=Kitchen
    ```
    The Printing screen lists these links for you. Instead of the link, a screen can also choose **"🖨 This screen
    prints"** at the top of the kitchen display.

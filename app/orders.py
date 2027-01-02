@@ -510,9 +510,9 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
     now = now_fn()
     history = [{"status": PENDING, "at": iso(now), "by": by, "note": f"placed via {source}"}]
     status = PENDING
-    if config.ORDER_AUTO_ACCEPT and not call and _day_ready(db, draft["branch_id"]):   # a 📞 order always waits for a person
-        status = CONFIRMED
-        history.append({"status": CONFIRMED, "at": iso(now), "by": "system", "note": "accepted automatically (ORDER_AUTO_ACCEPT)"})
+    if not call and _day_ready(db, draft["branch_id"]) and (config.ORDER_AUTO_ACCEPT or goes_direct(db, {**draft, "source": source})):
+        status = CONFIRMED                                # (a 📞 order always waits for a person)
+        history.append({"status": CONFIRMED, "at": iso(now), "by": "system", "note": "sent to the kitchen by itself"})
     doc = {**draft, "status": status, "status_history": history, "reserved_stock": reserved, "stock_state": "reserved",
            "source": source, "session_id": session_id, "client_key": client_key,
            "business_date": now.date().isoformat(), "created_at": iso(now), "updated_at": iso(now)}
@@ -554,6 +554,29 @@ def create_order(db, *, source: str = "api", session_id: str | None = None, clie
                  detail=f"{ORDER_TYPE_LABELS.get(doc['order_type'], doc['order_type'])} via {source}, PKR {doc['total_pkr']:,}"
                  + (f"; call to confirm: {', '.join(call)}" if call else ""))
     return public(doc)
+
+
+def goes_direct(db, order: dict) -> bool:
+    """Straight to the kitchen, without "Accept"? Yes for guests at a table (they typed its PIN) and for customers with a
+    finished order from this number. Everybody else waits until staff looked at the order. Each branch can switch it off."""
+    from . import print_settings
+    if order.get("source") not in abuse.CUSTOMER_SOURCES or needs_call(order) \
+            or not print_settings.get(db, order["branch_id"])["direct_to_kitchen"]:
+        return False
+    return order["order_type"] == "dine_in" or abuse.known_customer(db, order["customer"].get("phone"))
+
+
+def send_waiting(db, branch_id: str, now_fn=now_pkt) -> list:
+    """The day was just started: the orders that would have gone straight to the kitchen go there now."""
+    sent = []
+    for o in db[ORDERS].find({"branch_id": branch_id, "status": PENDING}).sort("created_at", 1).limit(100):
+        try:
+            if goes_direct(db, o):
+                change_status(db, o["_id"], CONFIRMED, by="system", now_fn=now_fn)
+                sent.append(o["_id"])
+        except Exception:                                 # it keeps waiting on the board; a person can accept it
+            log.exception("Order %s could not go to the kitchen by itself", o["_id"])
+    return sent
 
 
 def _day_ready(db, branch_id: str) -> bool:

@@ -11,7 +11,7 @@ export const NAV: Group[] = [
     { path: "board", label: "Order board", may: ["orders.accept", "kitchen.update", "orders.handover", "orders.create"], badge: "new-orders" },
     { path: "new-order", label: "New order", may: ["orders.create"], hidden: true },
     { path: "kitchen-display", label: "Kitchen screen", may: ["kitchen.update"], hidden: true },            // a button on the board opens it
-    { path: "riders", label: "Riders", may: ["bills.manage", "riders.manage"] },
+    { path: "riders", label: "Riders", may: ["payments.take", "riders.manage"] },
     { path: "today", label: "Today log", may: ["orders.view"] }] },
   { label: "Front of house", icon: "chair", items: [
     { path: "floor", label: "Floor", may: ["floor.manage"], badge: "floor" },

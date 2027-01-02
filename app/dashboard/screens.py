@@ -192,7 +192,7 @@ def today(c: Ctx) -> dict:
     rows = svc.list_orders(c.db, branch_id=c.branch_id, business_date=c.now.date().isoformat(), limit=500)
     done = [o for o in rows if o["status"] == svc.COMPLETED]
     return {"orders": len(rows), "completed": len(done),
-            "sales": sum(o["total_pkr"] for o in done) if c.may("bills.manage", "reports.view") else None,
+            "sales": sum(o["total_pkr"] for o in done) if c.may("payments.take", "reports.view") else None,
             "stopped": sum(o["status"] in (svc.REJECTED, svc.CANCELLED) for o in rows),
             "rows": [order_out(c, o) for o in rows]}
 
@@ -237,7 +237,7 @@ def riders(c: Ctx) -> dict:
     road = Counter((o.get("rider") or {}).get("name") or "No rider chosen" for o in
                    svc.list_orders(c.db, branch_id=c.branch_id, statuses=[svc.OUT_FOR_DELIVERY]))
     names = c.my_branches()
-    can_bill, can_edit = c.may("bills.manage"), c.may("riders.manage")
+    can_bill, can_edit = c.may("payments.take"), c.may("riders.manage")
     held = rdr.outstanding(c.db, c.branch_id)
     return {"on_road": [{"name": k, "orders": v} for k, v in road.items()], "day_open": bool(dys.current_day(c.db, c.branch_id)),
             "cash_total": sum(r["cash"] for r in held), "cards_total": sum(len(r["cards"]) for r in held),
@@ -752,7 +752,7 @@ def printing(c: Ctx) -> dict:
         x for x in (s["address"], s["phone"] and f"Tel: {s['phone']}", s["ntn"] and f"NTN: {s['ntn']}") if x]
     ticket = {"order_no": "ORD-2026-00042", "order_type": "pickup", "created_at": c.now.isoformat(),
               "customer": {"name": "Ali Khan"}, "lines": lines}
-    keep = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "menu_qr", "name", "address", "phone", "ntn",
+    keep = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "direct_to_kitchen", "auto_print_bill", "menu_qr", "name", "address", "phone", "ntn",
             "footer", "stations", "updated_at", "updated_by")
     return {**{k: s.get(k) for k in keep}, "logo": (s.get("logo") or {}).get("png_b64"), "limits": pst.TEXT_FIELDS,
             "max_stations": pst.MAX_STATIONS,
@@ -825,10 +825,11 @@ def home(c: Ctx) -> dict:
             t["sales"] += o["total_pkr"]
             for ln in o["lines"]:
                 dishes[ln["item_name"]] += ln["qty"]
-        if c.may("bills.manage", "reports.view"):                      # money only for the roles that work with it
+        if c.may("payments.take", "reports.view"):                      # money only for the roles that work with it
             r["sales"] = sum(t["sales"] for t in types.values())
             r["types"] = sorted(types.values(), key=lambda t: -t["sales"])
-        r["best"] = [{"dish": k, "sold": v} for k, v in dishes.most_common(5)]
+        if c.may("kitchen.update", "payments.take", "reports.view"):    # what sells is not the work of the others
+            r["best"] = [{"dish": k, "sold": v} for k, v in dishes.most_common(5)]
     if c.may("reservations.manage", "floor.manage"):
         rows = rsv.list_reservations(c.db, branch_id=c.branch_id, date=today_, statuses=[rsv.BOOKED, rsv.SEATED])
         nxt = min((x["time"] for x in rows if x["status"] == rsv.BOOKED and x["time"] >= f"{c.now:%H:%M}"), default=None)
@@ -842,6 +843,7 @@ def home(c: Ctx) -> dict:
         r["chats"] = sum(x["state"] == lch.WAITING for x in lch.open_chats(c.db, c.branch_id))
     if c.may("complaints.manage"):
         r["complaints"] = c.db["complaints"].count_documents({"branch_id": c.branch_id, "status": cmp.OPEN})
+        r["suggestions"] = sgs.waiting(c.db, c.branch_id)
     if c.may("ratings.view"):
         t = rtg.stats(c.db, branch_ids=[c.branch_id], days=7, now_fn=lambda: c.now)["total"]
         r["rating"] = {"food": t["food"], "ratings": t["ratings"]}
@@ -910,7 +912,7 @@ SCREENS = {
     "attendance": (attendance, ("attendance.manage",)),
     "raast": (raast_code, ("bills.manage",)), "payments": (payments, ("raast.manage",)),
     "new-orders": (new_orders, ("orders.accept",)), "kitchen": (kitchen, ("kitchen.update",)),
-    "handover": (handover, ("orders.handover",)), "riders": (riders, ("bills.manage", "riders.manage")),
+    "handover": (handover, ("orders.handover",)), "riders": (riders, ("payments.take", "riders.manage")),
     "today": (today, ("orders.view",)), "floor": (floor, ("floor.manage",)), "table-qr": (table_qr, ("floor.manage",)),
     "search": (search, ("orders.view",)), "customer": (customer, ("customers.manage",)),
     "questions": (questions, ("assistant.use",)), "branches": (branches, ("branches.manage",)),

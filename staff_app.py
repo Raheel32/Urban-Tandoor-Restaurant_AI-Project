@@ -93,7 +93,7 @@ VIEWS = {"New orders": "orders.accept", "Kitchen": "kitchen.update", "Kitchen di
          "Customers": "customers.manage", "Delivery areas": "store.manage", "Opening hours": "store.manage",
          "Deals": "store.manage", "Menu": "store.manage", "Printing": "printing.manage", "Live chats": "chats.reply", "Chat history": "chats.view",
          "Complaints": "complaints.manage", "Ratings": "ratings.view", "Loyalty": "loyalty.view", "Leads": "leads.view",
-         "Activity": "activity.view", "Riders": ("bills.manage", "riders.manage"),
+         "Activity": "activity.view", "Riders": ("payments.take", "riders.manage"),
          "Staff": "staff.manage"}        # screen: the permission it needs (a tuple = any one of them)
 # The menu on the left, in groups (docs/STAFF_DESIGN.md). Every screen in VIEWS belongs to one group.
 SECTIONS = [("Orders", ["New orders", "Kitchen", "Kitchen display", "Pickup & delivery", "Riders", "Today"]),
@@ -428,7 +428,7 @@ def act(order_no: str, status: str, reason_key: str | None = None) -> None:
         flash("error", str(exc))
 
 
-TRANSFER_PERMS = ("bills.manage", "orders.handover")      # who may say "the online transfer arrived"
+TRANSFER_PERMS = ("payments.take",)      # who may say "the online transfer arrived"
 
 
 def transfer_received(order_no: str) -> None:
@@ -732,7 +732,7 @@ def view_handover(db, branch_id, now) -> None:
 def rider_hand_in(branch_id: str, phone: str) -> None:
     ss, k = st.session_state, f"hand_{phone}"
     try:
-        guard("bills.manage")
+        guard("payments.take")
         chosen = ss.get(f"{k}_orders") or []
         owed = sum(o["amount"] for r in rdr.outstanding(ss.db, branch_id) if r["phone"] == phone
                    for o in r["orders"] if o["order_no"] in chosen)
@@ -752,7 +752,7 @@ def rider_hand_in(branch_id: str, phone: str) -> None:
 def rider_card(order_no: str) -> None:
     ss = st.session_state
     try:
-        guard("bills.manage")
+        guard("payments.take")
         rdr.confirm_card(ss.db, order_no, reference=ss.get(f"slip_{order_no}"), by=_staff())
         flash("success", f"{order_no}: card payment recorded.")
     except (rdr.RiderError, stf.StaffError) as exc:
@@ -801,7 +801,7 @@ def view_riders(db, branch_id, now) -> None:
         st.caption("Out now: " + " · ".join(f"{n} ({k})" for n, k in on_road.items()))
 
     st.subheader("Cash to hand in")
-    if allowed("bills.manage"):
+    if allowed("payments.take"):
         if held and dys.current_day(db, branch_id) is None:
             st.warning("Start the day first (Day Close screen). The cash goes into the drawer of an open day.")
         if not held:
@@ -1028,7 +1028,7 @@ def bill_pay(bill_no: str) -> None:
     method = {"Cash": "cash", "Card": "card", "Online": "online"}[ss.get(f"{bill_no}_method", "Cash")]
     amount = ss.get(f"{bill_no}_amount")
     try:
-        guard("bills.manage")
+        guard("payments.take")
         b = bil.record_payment(ss.db, bill_no, method=method, amount=amount, tip=_tip_amount(bill_no, amount),
                                received=ss.get(f"{bill_no}_received") if method == "cash" else None,
                                reference=ss.get(f"{bill_no}_ref") if method != "cash" else None, by=_staff())
@@ -1192,7 +1192,9 @@ def bill_panel(bill: dict, day_open: bool) -> None:
                 x.button("Apply discount", key=f"{k}_go", on_click=bill_discount, args=(no,))
                 if bill.get("discount"):
                     y.button("Remove discount", key=f"{k}_rm", on_click=bill_discount, args=(no, True))
-        if not day_open:
+        if not allowed("payments.take"):
+            st.info("Print the bill for the guest. The cashier takes the payment.")
+        elif not day_open:
             st.warning("Start Day (Day Close screen) before taking payments.")
         else:
             method = st.radio("Payment method", ["Cash", "Card", "Online"], key=f"{no}_method", horizontal=True,
@@ -2099,7 +2101,7 @@ def cust_reset(phone: str) -> None:
 def cust_delete(phone: str) -> None:
     ss = st.session_state
     try:
-        guard("customers.manage")
+        guard("customers.delete")
         if not ss.get(f"cu_sure_{phone}"):
             raise cus.CustomerError("Tick \"Yes, delete this account\" first.")
         cus.staff_delete(ss.db, phone, by=_staff())
@@ -2129,9 +2131,10 @@ def view_customers(db, branch_id, now) -> None:
             a, b = st.columns([3, 1])
             a.checkbox("I called this number and spoke to the customer", key=f"cu_called_{pick}")
             b.button("New PIN", key=f"cu_reset_{pick}", on_click=cust_reset, args=(pick,), type="primary")
-            c, d = st.columns([3, 1])
-            c.checkbox("Yes, delete this account (the customer asked)", key=f"cu_sure_{pick}")
-            d.button("Delete account", key=f"cu_del_{pick}", on_click=cust_delete, args=(pick,))
+            if allowed("customers.delete"):
+                c, d = st.columns([3, 1])
+                c.checkbox("Yes, delete this account (the customer asked)", key=f"cu_sure_{pick}")
+                d.button("Delete account", key=f"cu_del_{pick}", on_click=cust_delete, args=(pick,))
 
 
 # ---------------------------------------------------------------- delivery areas (app/delivery.py)

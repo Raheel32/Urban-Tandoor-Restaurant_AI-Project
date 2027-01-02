@@ -145,7 +145,7 @@ def deal_hint(catalog, cart, now_fn=now_pkt) -> dict | None:
 
 URDU_RE = re.compile(r"[\u0600-\u06ff]")
 URDU_LABELS = {"Haan, place karo": "ہاں، آرڈر کر دیں", "Kuch change karna hai": "کچھ بدلنا ہے",
-               "Points na use karein": "پوائنٹس نہ لگائیں",
+               "Points na use karein": "پوائنٹس نہ لگائیں", "Aise hi place karo": "ایسے ہی آرڈر کریں",
                "Order track karein": "آرڈر ٹریک کریں", "Menu dikhao": "مینو دکھائیں", "Menu dekhein": "مینو دیکھیں",
                "Haan, book karo": "ہاں، بک کر دیں", "Haan, add karo": "ہاں، شامل کریں", "Nahi shukriya": "نہیں، شکریہ",
                "Checkout": "چیک آؤٹ", "Deals kya hain?": "ڈیلز کیا ہیں؟", "Table book karni hai": "ٹیبل بک کرنی ہے",
@@ -169,6 +169,16 @@ def in_urdu(replies: list) -> list:
     return out
 
 
+def rewards_question(points: int, code: bool, urdu: bool = False) -> str | None:
+    """Asked before an order is placed: use the points? a promo code? (docs/LOYALTY.md)"""
+    if points and urdu:
+        return f"🎁 آپ کے پاس پوائنٹس ہیں: اس آرڈر پر {points:,} روپے کی بچت ہو سکتی ہے۔ استعمال کریں، یا ایسے ہی آرڈر کر دوں؟"
+    if points:
+        return (f"🎁 Aap points se is order par Rs {points:,} bacha sakte hain. Points use karein, ya aise hi place karoon?"
+                + (" Promo code hai to woh bhi likh dein." if code else ""))
+    return "🏷️ Koi promo code hai? Ya aise hi place karoon?" if code else None
+
+
 def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, card: dict | None = None,
                   upsell_offer: dict | None = None, has_orders: bool = False, choices: list | None = None,
                   booking_review: bool = False, booking_talk: bool = False, points: dict | None = None) -> list:
@@ -178,8 +188,11 @@ def quick_replies(*, branches: list, cart_summary: dict, branch_id: str | None, 
     kind = (card or {}).get("kind")
     if kind == "review":
         # points: {"used", "can_use"} of a member (app/loyalty.py): one button to use them, or to keep them
-        extra = [] if not points else [{"label": "Points na use karein", "action": "points", "value": "no"}] if points["used"] \
-            else [{"label": f"Points: Rs {points['can_use']} off", "action": "points", "value": "yes"}] if points["can_use"] else []
+        if points and points["can_use"] and not points["used"]:       # asked before placing: with the points, or without
+            return [{"label": f"Points: Rs {points['can_use']} off", "action": "points", "value": "yes"},
+                    {"label": "Aise hi place karo", "action": "send", "value": "Haan, aise hi place karo"},
+                    {"label": "Kuch change karna hai", "action": "send", "value": "Kuch change karna hai"}]
+        extra = [] if not points else [{"label": "Points na use karein", "action": "points", "value": "no"}] if points["used"] else []
         return [{"label": "Haan, place karo", "action": "send", "value": "Haan, place karo"}, *extra,
                 {"label": "Kuch change karna hai", "action": "send", "value": "Kuch change karna hai"}]
     if kind == "order":

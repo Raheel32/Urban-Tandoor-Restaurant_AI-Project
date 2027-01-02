@@ -3,7 +3,9 @@
     paper_mm            80 or 58 (the roll in the printer)
     kitchen_copies      1-3 kitchen tickets per order (per station)
     bill_copies         1-2 bills
-    auto_print_kitchen  kitchen screens print every accepted order by themselves (a screen can still switch it off)
+    auto_print_kitchen  kitchen screens print every accepted order by themselves (on unless switched off; a screen can still
+                        switch it off)
+    direct_to_kitchen   orders of known customers go to the kitchen without "Accept" (app/orders.py goes_direct)
     menu_qr             a paid bill gets a QR code that opens the ordering app ("order again from home")
     auto_print_bill     the bill prints by itself when it is fully paid
     name, address, phone, ntn, footer     the text at the top and bottom of the customer's bill
@@ -33,7 +35,8 @@ class PrintSettingsError(ValueError):
 
 
 def defaults() -> dict:
-    return {"paper_mm": config.PRINT_PAPER_MM, "kitchen_copies": 1, "bill_copies": 1, "auto_print_kitchen": False,
+    return {"paper_mm": config.PRINT_PAPER_MM, "kitchen_copies": 1, "bill_copies": 1, "auto_print_kitchen": True,
+            "direct_to_kitchen": config.ORDER_KNOWN_DIRECT,
             "auto_print_bill": False, "menu_qr": False, "name": "URBAN TANDOOR & GRILL", "address": "", "phone": config.RESTAURANT_PHONE or "",
             "ntn": "", "footer": "Thank you! Shukriya!", "logo": None, "stations": []}
 
@@ -43,6 +46,8 @@ def get(db, branch_id: str | None) -> dict:
     saved = (db[PRINT_SETTINGS].find_one({"_id": branch_id}) if branch_id else None) or {}
     out = defaults()
     out.update({k: v for k, v in saved.items() if k in out})
+    if not saved.get("auto_print_chosen"):                 # saved when "off" was only the start value, not somebody's choice
+        out["auto_print_kitchen"] = True
     out["branch_id"] = branch_id
     out["updated_at"], out["updated_by"] = saved.get("updated_at"), saved.get("updated_by")
     return out
@@ -101,8 +106,10 @@ def save(db, branch_id: str, changes: dict, *, by: str, known_categories=None, n
             upd[key] = _int(value, 1, 3, "Kitchen copies")
         elif key == "bill_copies":
             upd[key] = _int(value, 1, 2, "Bill copies")
-        elif key in ("auto_print_kitchen", "auto_print_bill", "menu_qr"):
+        elif key in ("auto_print_kitchen", "auto_print_bill", "menu_qr", "direct_to_kitchen"):
             upd[key] = bool(value)
+            if key == "auto_print_kitchen":
+                upd["auto_print_chosen"] = True
         elif key in TEXT_FIELDS:
             upd[key] = clean(value, TEXT_FIELDS[key]) or ""
         elif key == "stations":
@@ -117,7 +124,7 @@ def save(db, branch_id: str, changes: dict, *, by: str, known_categories=None, n
     when = now or now_pkt()
     upd.update({"updated_at": iso(when), "updated_by": by})
     db[PRINT_SETTINGS].update_one({"_id": branch_id}, {"$set": upd}, upsert=True)
-    what = ", ".join(sorted(k for k in upd if k not in ("updated_at", "updated_by")))
+    what = ", ".join(sorted(k for k in upd if k not in ("updated_at", "updated_by", "auto_print_chosen")))
     activity.log(db, "print.settings", by=by, branch_id=branch_id, ref=branch_id, detail=f"Printing settings: {what}",
                  now=when)
     return get(db, branch_id)

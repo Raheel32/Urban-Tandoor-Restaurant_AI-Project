@@ -6,8 +6,6 @@ import { AddOrStep, CartBar, Header, QuickReplies, realSize, Thumb } from "../co
 import { DishStars, RatingQuestion } from "../components/Rating.jsx";
 import Banners from "../components/Banners.jsx";
 import { Marks } from "../components/ui.jsx";
-import { Stamps } from "../components/StampCard.jsx";
-import { Go } from "../components/Icons.jsx";
 import { Again, CategoryIcon, Clock, Mic, Retry, Send, Square, Stop, Wifi } from "../components/Icons.jsx";
 
 export default function Home() {
@@ -41,9 +39,6 @@ function Welcome() {
   const tiles = [...sections.filter((s) => s !== drinks).slice(0, 4), drinks].filter(Boolean).map((s) => s.category);
   const items = Object.fromEntries(sections.flatMap((s) => s.items).map((i) => [i.menu_id, i]));
   const popular = (menu?.popular || []).map((id) => items[id]).filter(Boolean).slice(0, 3);
-
-  const rules = app.settings?.loyalty, mine = app.me?.loyalty;
-  const stampsOn = rules?.enabled && rules.bonus_every > 0 && rules.bonus_points > 0;
 
   return (
     <main className="scroll">
@@ -87,13 +82,6 @@ function Welcome() {
           <button className="tile" onClick={() => app.go("/book")}><CategoryIcon name="Book table" />Book table</button>
         )}
       </div>
-      {stampsOn && (
-        <button type="button" className="stamp-card slim" onClick={() => app.go(app.account ? "/card" : "/login/card/new")}>
-          <span className="stamp-head"><strong>{mine ? "Mera stamp card" : "Stamp card banayein"}</strong><Go /></span>
-          <Stamps have={mine?.stamps || 0} every={rules.bonus_every} />
-          <span>{mine ? `${mine.orders_to_bonus} aur, phir Rs. ${rules.bonus_points} ke points` : `Har ${rules.bonus_every} orders par Rs. ${rules.bonus_points} ke points`}</span>
-        </button>
-      )}
       {app.liveChat && <LiveBar />}
 
       {popular.length > 0 && (

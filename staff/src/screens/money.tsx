@@ -31,7 +31,7 @@ export function Bills({ part }: { part: string }) {
               {waiting === 0 && <p className="muted">Everything is paid. New orders appear here until they are billed.</p>}
               <div className="list">
                 {d.open.map((b: Row) => <div key={b.bill_no} className={`list-row${b.bill_no === pick ? " picked" : ""}`}><span className="grow"><b>{b.customer}</b><small className="muted">{b.bill_no}{b.status === "PARTIALLY_PAID" && ", part paid"}</small></span><b className="amount">{pkr(b.balance)}</b>
-                  <Button aria-pressed={b.bill_no === pick} onClick={() => go(`bills/${b.bill_no}`)}>{b.bill_no === pick ? "Open" : "Pay"}</Button></div>)}
+                  <Button aria-pressed={b.bill_no === pick} onClick={() => go(`bills/${b.bill_no}`)}>{b.bill_no === pick || !may("payments.take") ? "Open" : "Pay"}</Button></div>)}
                 {d.ready.slice(0, allReady ? undefined : 8).map((r: Row) => <div key={r.key ?? r.order_no} className="list-row"><span className="grow"><b>{r.tables ? `Table ${r.tables.join(", ")}` : `${TYPE[r.type]?.[0]}, ${r.customer}`}</b><small className="muted">{r.tables ? `${r.customer}, ${plural(r.orders, "order")}` : `${r.order_no}, ${r.status_text.toLowerCase()}`}</small></span><b className="amount">{pkr(r.total)}</b>
                   <Button busy={busy === (r.key ?? r.order_no)} onClick={() => make(r)}>Make bill</Button></div>)}
               </div>
@@ -48,6 +48,7 @@ export function Bills({ part }: { part: string }) {
 }
 
 function Bill({ no }: { no: string }) {
+  const pays = useMay()("payments.take");
   const [parts, setParts] = useState(1), screen = useScreen("bill", { bill_no: no, parts }), { act, busy } = useAct();
   const [room, setRoom] = useState<Row | null>(null), [window_, setWindow] = useState<"discount" | "void" | "receipt" | "split" | "code" | "gift" | "charges" | "whatsapp" | "room" | "scan" | null>(null);
   return (
@@ -59,7 +60,7 @@ function Bill({ no }: { no: string }) {
           <div className="row between"><div><h2>{b.customer}</h2><p className="muted small">{b.bill_no} · {when(b.created_at)}</p></div>
             <div className="row"><Pill tone={b.status === "PAID" ? "ok" : b.status === "VOID" ? "bad" : "warn"}>{({ PAID: "Paid", VOID: "Void", PARTIALLY_PAID: "Part paid" } as Row)[b.status] ?? "To pay"}</Pill>
               <Button icon="print" aria-label="Print the bill" busy={busy === "bill.print"} onClick={() => act("bill.print", { bill_no: no })} />
-              <More label="More for this bill" items={[b.status !== "VOID" && ["Send on WhatsApp", () => setWindow("whatsapp")], ["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && !b.discount && b.channel !== "foodpanda" && ["Use a promo code", () => setWindow("code")], b.can_change && ["Add a charge", () => setWindow("charges")], open && b.channel !== "foodpanda" && b.day_open && ["Pay with a gift card", () => setWindow("gift")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
+              <More label="More for this bill" items={[b.status !== "VOID" && ["Send on WhatsApp", () => setWindow("whatsapp")], ["Show the receipt", () => setWindow("receipt")], b.can_change && [b.discount ? "Change the discount" : "Give a discount", () => setWindow("discount")], b.can_change && !b.discount && b.channel !== "foodpanda" && ["Use a promo code", () => setWindow("code")], b.can_change && ["Add a charge", () => setWindow("charges")], pays && open && b.channel !== "foodpanda" && b.day_open && ["Pay with a gift card", () => setWindow("gift")], open && ["Split the bill", () => setWindow("split")], b.status !== "VOID" && ["Void this bill", () => setWindow("void")]]} /></div></div>
           <ul className="lines">{(b.lines ?? []).map((l: Row, i: number) => <li key={i} className="total"><span><b>{l.qty}x</b> {l.item_name}</span><span>{pkr(l.line_total_pkr)}</span></li>)}</ul><hr />
           {line("Subtotal", b.subtotal)}{line(`Discount${b.discount?.reason ? ` (${b.discount.reason})` : ""}`, b.discount?.amount, true)}{line("Loyalty points", b.points, true)}{line("Tax", b.tax)}{line("Delivery", b.delivery_fee)}{(b.charges ?? []).map((c: Row) => <div key={c.id} className="total"><span className="muted">{c.label}{c.kind === "percent" && ` ${c.value}%`}{b.can_change && <> <button type="button" className="link-btn" disabled={!!busy} aria-label={`Remove ${c.label}`} onClick={() => (c.id.startsWith("room-") ? (setRoom(c), setWindow("room")) : act("bill.charge", { bill_no: no, remove: c.id }))}>Remove</button></>}</span><span>{pkr(c.amount)}</span></div>)}{line("Tips", b.tips)}{b.paid > 0 && open && line("Already paid", b.paid, true)}
           {b.delivery_fee_note && <p className="muted small">{b.delivery_fee_note}</p>}
@@ -68,7 +69,8 @@ function Bill({ no }: { no: string }) {
           {(b.can_change || (b.points_on && b.status !== "VOID" && !b.members.length)) && b.channel !== "foodpanda" && <div className="buttons">{b.points_on && b.status !== "VOID" && !b.members.length && <Button icon="qr" onClick={() => setWindow("scan")}>Scan stamp card</Button>}{b.can_change && <Button icon="add" onClick={() => setWindow("charges")}>Add a charge</Button>}</div>}
           {window_ === "scan" && <Suspense fallback={null}><ScanCard no={no} onClose={() => setWindow(null)} /></Suspense>}
           {b.points_on && b.status !== "VOID" && <Points b={b} />}
-          {open && (b.channel === "foodpanda" ? <Foodpanda b={b} /> : b.day_open ? <Pay key={`${b.balance}`} b={b} /> : <Note tone="warn">Start the day before taking payments.</Note>)}
+          {open && !pays && <Note>Print the bill for the guest. The cashier takes the payment.</Note>}
+          {open && pays && (b.channel === "foodpanda" ? <Foodpanda b={b} /> : b.day_open ? <Pay key={`${b.balance}`} b={b} /> : <Note tone="warn">Start the day before taking payments.</Note>)}
           {window_ === "receipt" && <Dialog title="Receipt" onClose={() => setWindow(null)}><pre>{b.receipt}</pre><Button icon="file" onClick={() => download(`${no}.txt`, b.receipt, "text/plain")}>Download</Button></Dialog>}
           {window_ === "split" && <Dialog title="Split the bill" onClose={() => { setWindow(null); setParts(1); }}><Num label="Split equally between how many people?" min={1} max={30} step={1} value={parts} onChange={(v) => setParts(Math.max(1, Math.min(30, Math.floor(Number(v)) || 1)))} />
             {b.shares && <><div className="pills">{b.shares.map((s: number, i: number) => <Pill key={i}>{pkr(s)}</Pill>)}</div><p className="muted">Take one payment per person, with any payment method.</p></>}</Dialog>}

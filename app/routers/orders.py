@@ -97,7 +97,7 @@ def get_order(order_no: str, db: Database = Depends(get_db), user: dict = Depend
 
 @router.post("/{order_no}/transfer-received", summary="The customer's online transfer arrived (needed before the food leaves)")
 def transfer_received(order_no: str, db: Database = Depends(get_db),
-                      user: dict = Depends(need_any("bills.manage", "orders.handover"))):
+                      user: dict = Depends(need("payments.take"))):
     try:
         check_branch(user, svc.get_order(db, order_no)["branch_id"])
         return svc.confirm_transfer(db, order_no, by=actor(user, None))

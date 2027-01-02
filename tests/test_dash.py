@@ -115,7 +115,7 @@ def test_a_waiter_cannot_use_what_the_role_does_not_allow(client, db, admin):
     for button in ("staff.add", "day.close", "loyalty.on", "leads.export", "zone.import"):
         assert waiter.do(button).status_code == 403, button
     no = place(db)
-    assert waiter.do("order.status", order_no=no, status="CONFIRMED", called=True).status_code == 200      # waiters may accept
+    assert waiter.do("order.status", order_no=no, status="CONFIRMED", called=True).status_code == 403      # the cashier and Customer Care accept
     assert waiter.do("order.status", order_no=no, status="READY").status_code == 403                       # only the kitchen
 
 
