@@ -141,8 +141,8 @@ def test_the_live_chats_and_history_screens(monkeypatch, db):
     from tests.staffkit import open_staff_app
     sid = session(db)
     lch.request(db, sid, branch={"_id": PECHS, "branch_name": "PECHS"}, customer={"name": "Ali"}, reason="refund")
-    at = open_staff_app(monkeypatch, db, username="sana", name="Sana Malik", role="cashier")
-    assert "Live chats" in screens(at) and "Chat history" not in screens(at)
+    at = open_staff_app(monkeypatch, db, username="sana", name="Sana Malik", role="care")
+    assert "Live chats" in screens(at) and "Chat history" in screens(at)
     assert at.sidebar.button(key="nav_Live chats").label.endswith("·  1")
     go(at, "Live chats")
     assert not at.exception and "Reason: refund" in "".join(c.value for c in at.caption)

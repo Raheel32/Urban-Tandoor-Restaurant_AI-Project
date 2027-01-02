@@ -19,7 +19,8 @@ Bluetooth or network printer: **docs/PRINTER_SETUP.md**.
 | Paper width | 80 or 58 mm |
 | Kitchen tickets per order | 1–3 copies (per station), e.g. one for the cook and one for packing |
 | Bills per payment | 1 or 2 (customer and shop copy) |
-| Kitchen screens auto-print new orders | Kitchen screens start with **Auto-print** on. A screen can still switch it off |
+| Kitchen screens auto-print new orders | On from the start. Every kitchen screen prints each new order once; a screen can still switch it off |
+| Known customers go straight to the kitchen | No "Accept" for guests at a table and for numbers with a finished order before (docs/ORDERS.md) |
 | Print the bill by itself when it is fully paid | On the cashier's screen, right after the last payment |
 | Restaurant name, phone, address, NTN, thank-you line | The top and bottom of the customer's bill |
 | Logo | A PNG or JPG. It is made black and white and small (384 dots wide), and prints at the top of the bill |

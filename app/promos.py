@@ -112,6 +112,14 @@ def overview(db, now) -> list:
 
 
 # ---------------------------------------------------------------- using one
+def any_now(db, *, branch_id: str, order_type: str, now) -> bool:
+    """Is some code valid here today? Then the chat asks "do you have a promo code?". It never says which."""
+    today = now.date().isoformat()
+    return any((not d["branch_ids"] or branch_id in d["branch_ids"]) and (not d["types"] or order_type in d["types"])
+               and (d.get("start") or "") <= today and (d.get("until") or "9999") >= today
+               and not (d.get("max_uses") and d["used"] >= d["max_uses"]) for d in db[CODES].find({"on": True}))
+
+
 def check(db, code, *, branch_id: str, order_type: str, subtotal, phone: str | None, now) -> dict:
     """{"code", "amount", "text"} when the code can be used on this order now. Writes nothing."""
     key, today, food = clean_code(code), now.date().isoformat(), money(subtotal)

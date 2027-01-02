@@ -2,7 +2,7 @@
 STAFF ACCOUNTS - who is using the staff app / API, what their role allows, and manager approvals. ONE place for the rules.
 
     staff_users     one document per person: username, name, role, branches, PIN hash, failed tries, lock
-    staff_roles     admin / manager / cashier / host / waiter / kitchen with their permission lists (admins can edit them)
+    staff_roles     admin / manager / cashier / care / host / waiter / kitchen with their permission lists (admins can edit them)
     staff_sessions  API login tokens (only a SHA-256 hash of the token is stored); they expire on their own
 
 How a PIN is kept: never as text. We store PBKDF2-HMAC-SHA256(PIN, random salt, many rounds). To check a PIN we run the same
@@ -47,7 +47,7 @@ PERMISSIONS = {
     "floor.manage": "Seat guests and walk-ins, clear tables (Floor screen)",
     "reservations.manage": "Take, cancel and mark no-show bookings",
     "tables.edit": "Change a table's seats, name or take it out of use",
-    "bills.manage": "Make bills and take payments",
+    "bills.manage": "Make and print bills (taking the money needs payments.take)",
     "discounts.approve": "Approve discounts",
     "voids.approve": "Approve voiding a bill (and its refunds)",
     "day.manage": "Day Close: totals, cash in, count the drawer and Close Day (can also start the day)",
@@ -97,6 +97,9 @@ PERMISSIONS = {
     "schedule.manage": "Change the weekly staff schedule (people with attendance.manage can look)",     # docs/SCHEDULE.md
     "owner.report": "See the monthly report for the owner (includes profit and all salaries together)",  # docs/MONTHLY_REPORT.md
     "giftcards.sell": "Sell gift cards (a new code or a cancelled card needs a manager)",                # docs/GIFT_CARDS.md
+    # Roles, second version (docs/ROLES.md)
+    "payments.take": "Take money: bill payments, riders' cash, and checking that an online transfer arrived",
+    "customers.delete": "Delete a customer's app account",
 }
 ALL = tuple(PERMISSIONS)
 # Permissions that existed before a role document recorded which ones it already knows about (Phase 4). A permission added
@@ -107,14 +110,21 @@ ROLE_DEFAULTS = {
     "admin": ("Admin", ALL),                                          # always everything; cannot be reduced
     "manager": ("Manager", tuple(p for p in ALL if p not in ("staff.manage", "branches.manage", "raast.manage", "payroll.manage", "profit.view",
                                                          "tax.manage", "schedule.manage", "owner.report"))),
-    "cashier": ("Cashier", ("orders.view", "orders.create", "orders.handover", "bills.manage", "day.start", "chats.reply",
-                            "complaints.manage", "giftcards.sell")),
+    "cashier": ("Cashier", ("orders.view", "orders.create", "orders.accept", "orders.handover", "bills.manage", "payments.take",
+                            "day.start", "giftcards.sell")),
+    "care": ("Customer Care", ("orders.view", "orders.create", "orders.accept", "orders.cancel", "reservations.manage",
+                               "customers.manage", "chats.reply", "chats.view", "complaints.manage", "loyalty.view",
+                               "ratings.view")),
     "host": ("Host", ("orders.view", "floor.manage", "reservations.manage")),
-    "waiter": ("Waiter", ("orders.view", "orders.create", "orders.accept", "orders.handover", "floor.manage",
-                          "bills.manage")),
-    "kitchen": ("Kitchen", ("orders.view", "kitchen.update", "orders.cancel", "inventory.view", "inventory.receive",
-                            "inventory.waste", "inventory.count")),
+    "waiter": ("Waiter", ("orders.view", "orders.create", "orders.handover", "floor.manage", "bills.manage")),
+    "kitchen": ("Kitchen", ("orders.view", "kitchen.update", "inventory.view", "inventory.receive", "inventory.waste",
+                            "inventory.count")),
 }
+# The roles were divided again when Customer Care came (docs/ROLES.md). A role saved before that is changed ONCE, and only in
+# these points: everything else an admin chose stays, and an admin can give any of it back afterwards.
+ROLE_LAYOUT = 2
+LAYOUT_2 = {"cashier": (("orders.accept",), ("chats.reply", "complaints.manage")), "waiter": ((), ("orders.accept",)),
+            "kitchen": ((), ("orders.cancel",))}                       # role: (gets, gives up)
 USERNAME_RE = re.compile(r"^[a-z][a-z0-9._-]{2,29}$")
 
 
@@ -162,11 +172,11 @@ def check_new_pin(pin, username: str = "") -> str:
 
 # ---------------------------------------------------------------- roles
 def ensure_roles(db) -> None:
-    """Create the six built-in roles if they are missing, and hand out NEW permissions (added by a later phase) by their
+    """Create the built-in roles if they are missing, and hand out NEW permissions (added by a later phase) by their
     defaults. Never takes away or re-adds anything an admin has changed: each role remembers which permissions it knows."""
     for role, (label, perms) in ROLE_DEFAULTS.items():
         db[ROLES].update_one({"_id": role}, {"$setOnInsert": {"label": label, "permissions": list(perms), "builtin": True,
-                                                              "known": list(ALL)}}, upsert=True)
+                                                              "known": list(ALL), "layout": ROLE_LAYOUT}}, upsert=True)
         doc = db[ROLES].find_one({"_id": role})
         known = set(doc.get("known") or PHASE4_PERMISSIONS)
         new = [p for p in ALL if p not in known]
@@ -175,6 +185,13 @@ def ensure_roles(db) -> None:
             db[ROLES].update_one({"_id": role}, {"$addToSet": {"permissions": {"$each": given}, "known": {"$each": new}}})
             if role == "cashier" and "day.start" in new:      # once, at this upgrade: Day Close is for managers now
                 db[ROLES].update_one({"_id": role}, {"$pull": {"permissions": "day.manage"}})
+        if role != "admin" and doc.get("layout", 1) < ROLE_LAYOUT:
+            gets, loses = LAYOUT_2.get(role, ((), ()))
+            if role != "waiter" and "bills.manage" in doc.get("permissions", ()):      # could take payments before: still can
+                gets = (*gets, "payments.take")
+            if db[ROLES].update_one({"_id": role, "layout": doc.get("layout")}, {"$set": {"layout": ROLE_LAYOUT}}).modified_count:
+                db[ROLES].update_one({"_id": role}, {"$addToSet": {"permissions": {"$each": list(gets)}}})
+                db[ROLES].update_one({"_id": role}, {"$pullAll": {"permissions": list(loses)}})
 
 
 def list_roles(db) -> list:

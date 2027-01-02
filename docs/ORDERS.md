@@ -159,6 +159,7 @@ A bill paid in full also counts as checked.
 |---|---|---|
 | `ORDERS_ENABLED` | `true` | `false` hides the ordering tools; the chat goes back to cart previews |
 | `ORDER_TYPES` | `pickup,dine_in,delivery` | which order types customers may choose |
+| `ORDER_KNOWN_DIRECT` | `true` | Known customers' orders go to the kitchen at once (below) |
 | `ORDER_AUTO_ACCEPT` | `false` | `true` sends chat orders straight to the kitchen (no Accept step) |
 | `DELIVERY_FEE_PKR` | empty | empty = not configured (the restaurant confirms by phone); a number = added to delivery orders. Only for a branch WITHOUT delivery areas: areas set their own fee ([DELIVERY.md](DELIVERY.md)) |
 | `MIN_DELIVERY_ORDER_PKR` | empty | empty = no minimum |
@@ -228,3 +229,15 @@ streamlit_app.py         + "Your orders" in the sidebar
 staff_app.py             NEW: the staff app
 tests/test_orders.py, tests/test_chatbot_orders.py   42 new tests
 ```
+
+## Straight to the kitchen
+
+```
+customer confirms ─► known customer, or a guest at a table with its PIN ─► kitchen screen ─► ticket prints
+                 └─► first order from this number ─► waits under "New" ─► staff call and press Accept ─► kitchen
+```
+
+Known = a **finished** order from this phone number before (`goes_direct` in `app/orders.py`). These orders still wait for a person:
+an order cancelled or rejected in the last 30 days, a third order on one day, a very large order (docs/PROTECTION.md). Orders placed
+before Start Day go to the kitchen when the day is started. Each branch can switch it off: **Store settings > Printing**.
+`ORDER_KNOWN_DIRECT` is only the start value.

@@ -5,7 +5,7 @@ Phase 4 answers four questions a real restaurant asks every day:
 | Question | What answers it |
 |---|---|
 | **Who is using the staff app?** | Everyone logs in with their **own username + PIN** |
-| **What are they allowed to do?** | Their **role** (admin, manager, cashier, host, waiter, kitchen) and its **permissions** |
+| **What are they allowed to do?** | Their **role** (admin, manager, cashier, customer care, host, waiter, kitchen; docs/ROLES.md) and its **permissions** |
 | **Who did what, and when?** | The **activity log**: every order, booking, bill, payment, void and Day Close action |
 | **How is business going?** | **Reports**: sales, best sellers, orders, bookings, discounts/voids, Day Close, staff (CSV download) |
 
@@ -37,7 +37,7 @@ These are two different checks, and beginners often mix them up:
 In this project a **role** is just a named list of **permissions**:
 
 ```
-cashier = [orders.view, orders.handover, bills.manage, day.start]
+cashier = [orders.view, orders.accept, orders.handover, bills.manage, payments.take, day.start, ...]
 ```
 
 The code never asks "is this person a cashier?". It asks "does this person have `bills.manage`?". That is why an admin

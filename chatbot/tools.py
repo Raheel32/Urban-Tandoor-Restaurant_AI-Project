@@ -24,6 +24,7 @@ from app import loyalty
 from app import marketing
 from app import complaints
 from app import orders as order_service
+from app import promos
 from app import reservations as booking_service
 from app import table_access
 from app.availability import branch_availability
@@ -728,8 +729,14 @@ class ToolBox:
             summary["warnings"] = draft["warnings"]
         if call:
             summary["phone_check"] = "After the order is placed, the restaurant will call this number to confirm it before cooking."
+        points = (summary.get("points") or {}).get("can_use", 0) if not used else 0
+        code = not draft.get("promo") and promos.any_now(self.db, branch_id=draft["branch_id"], order_type=order_type, now=self.now_fn())
+        ask = suggest.rewards_question(points, code)         # the agent adds it when the model forgets (agent.chat)
+        if ask:
+            summary["ask_before_placing"] = ask
         return {"review": summary, "status": "NOT SENT YET",
-                "next_step": "Show this summary to the customer and ask them to confirm. Call place_order only after they "
+                "next_step": (("Show this summary, and you MUST ask ask_before_placing in the customer's language, together with "
+                               "whether to place the order. ") if ask else "") + "Show this summary to the customer and ask them to confirm. Call place_order only after they "
                              "say yes in their next message. If they want changes, change the cart or details and review again."}
 
     def tool_place_order(self) -> dict:

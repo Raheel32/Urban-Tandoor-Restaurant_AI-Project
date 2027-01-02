@@ -30,13 +30,20 @@ function Person({ u, d, onClose }: { u: Row; d: Row; onClose: () => void }) {
   return (
     <Dialog title={old ? u.name : "Add a person"} onClose={onClose}>
       {!old && <div className="row two"><Text label="Full name" value={f.name} onChange={set("name")} /><Text label="Username" value={f.username} onChange={set("username")} autoCapitalize="none" placeholder="sana.k" /></div>}
-      <Select label="Role" value={f.role} onChange={set("role")} options={roles} /><Many label="Branches (none = all)" value={f.branch_ids} onChange={set("branch_ids")} options={places} />
+      <div><Select label="Role" value={f.role} onChange={set("role")} options={roles} />{JOB[f.role] && <p className="muted small">{JOB[f.role]}</p>}</div><Many label="Branches (none = all)" value={f.branch_ids} onChange={set("branch_ids")} options={places} />
       {old ? <><Toggle label="Can log in" on={f.active} onChange={set("active")} /><Button kind="main" busy={busy === "staff.save"} onClick={async () => { if (await act("staff.save", f)) onClose(); }}>Save changes</Button><hr />
         <div className="row end"><div style={{ flex: "1 1 200px" }}><Text label="New PIN (also unlocks the account)" type="password" autoComplete="new-password" value={f.pin} onChange={set("pin")} /></div><Button busy={busy === "staff.pin"} disabled={f.pin.length < d.min_pin} onClick={async () => { if (await act("staff.pin", { username: f.username, pin: f.pin })) set("pin")(""); }}>Set PIN</Button></div></>
         : <><Text label={`First PIN (at least ${d.min_pin} characters)`} type="password" autoComplete="new-password" value={f.pin} onChange={set("pin")} hint="Tell them in person. They can change it themselves." /><Button kind="main" busy={busy === "staff.add"} disabled={!f.name.trim() || !f.username.trim() || f.pin.length < d.min_pin} onClick={async () => { if (await act("staff.add", f)) onClose(); }}>Add person</Button></>}
     </Dialog>
   );
 }
+/** What each job is about, in one line (docs/ROLES.md). */
+const JOB: Record<string, string> = {
+  kitchen: "Cooks the orders, prints the tickets, looks after the stock.", cashier: "Takes orders and money, bills, gift cards, riders' cash, starts the day.",
+  waiter: "Tables: takes orders, serves, prints the bill. The cashier takes the money.", host: "Seats guests and takes table bookings.",
+  care: "Talks to customers: chats, complaints, phone orders, first-time online orders, bookings, lost PINs.",
+  manager: "Runs the branch: everything except staff accounts, salaries and profit.", admin: "The owner: everything.",
+};
 function Roles({ d }: { d: Row }) { const [role, setRole] = useState("manager"), r = d.roles.find((x: Row) => x.id === role); return <><Tabs label="Role" value={role} onChange={setRole} options={d.roles.map((x: Row) => [x.id, x.label])} /><RoleForm key={role + r.permissions.length} r={r} all={d.permissions} /></>; }
 function RoleForm({ r, all }: { r: Row; all: Record<string, string> }) {
   const { act, busy } = useAct(), [has, setHas] = useState<string[]>(r.permissions), admin = r.id === "admin";

@@ -387,8 +387,6 @@ h1 { font-family: var(--serif); }
 
 /* loyalty points (docs/LOYALTY.md) */
 .points-n { font: 700 38px/1.15 var(--serif); color: var(--red); }
-.points-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
-.points-bar span { display: block; height: 100%; background: var(--red); border-radius: 4px; }
 
 /* three dots while a branch's menu loads (components/ui.jsx AddOrStep) */
 .wait-dots { display: inline-flex; gap: 4px; align-items: center; min-height: 32px; padding: 0 8px; }
@@ -489,3 +487,7 @@ h1 { font-family: var(--serif); }
 /* the way to the chat and the menu, under the stamp card and the account */
 .order-bar { flex: none; display: flex; gap: 10px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--bg); }
 .order-bar .btn { flex: 1; } .order-bar .btn:first-child { flex: 2; }
+
+/* "Use your points on this order?" in the summary, before placing */
+.ask-points .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ask-points .btn { min-width: 0; padding-inline: 10px; }

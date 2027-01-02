@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from app import config
 from . import cards
 from . import persona
+from . import suggest
 from .clock import now_pkt
 from .llm import LLMError
 
@@ -129,9 +130,11 @@ ORDERING (real orders; the code enforces these steps too)
 - Then call review_order and show its summary in a few lines: items, total, delivery charge (free, an amount, or that the
   restaurant will confirm it), payment method, landmark / rider instructions or pickup time, and the masked phone. Ask: "Shall I place
   this order?"
-- Loyalty points: if the review has points.can_use above 0 and points.used is 0, you may say in one short sentence that they
-  can use that many points (1 point = PKR 1). Call review_order with use_points=true only when they ask for it, then show the
-  new total. For "how many points do I have?" call my_points. Never promise points yourself.
+- Points and promo codes: when the review has ask_before_placing, ALWAYS ask it together with "Shall I place this order?"
+  (1 point = PKR 1). If they want their points, call review_order again with use_points=true and show the new total; if they
+  type a code, call it again with promo_code. If they say no, or "place it", go on without. Only when their yes does not say
+  which ("haan"), ask once: with the points or without?
+  Never name a promo code yourself. For "how many points do I have?" call my_points. Never promise points yourself.
 - Call place_order ONLY after the customer clearly says yes in their next message. Never in the same reply as review_order.
 - After place_order, give the order number and the status text from the result. New orders wait for the restaurant to accept.
   If the result has transfer_details, give them exactly as written.
@@ -405,6 +408,17 @@ class ChatAgent:
         self._store(user_text, answer_text, [self.llm.user_message(user_text), self.llm.model_message(answer_text)],
                     card, summarize=False)
 
+    @staticmethod
+    def _rewards_question(tool_log: list, answer: str, said: str) -> str | None:
+        """The customer has points to use on this order: make sure they are asked before it is placed, also when the model
+        forgot. (None = nothing to ask, or the answer already speaks about points.)"""
+        last = next((e["result"] for e in reversed(tool_log) if e["tool"] == "review_order"), None)
+        review = last.get("review") if isinstance(last, dict) else None
+        points = (review or {}).get("points") or {}
+        if not points.get("can_use") or points.get("used") or re.search(r"point|پوائنٹ", answer, re.I):
+            return None
+        return suggest.rewards_question(points["can_use"], False, urdu=suggest.is_urdu(said))
+
     def chat(self, user_text: str) -> ChatReply:
         text = (user_text or "").strip()[: config.CHAT_MAX_INPUT_CHARS]
         if not text:
@@ -424,6 +438,9 @@ class ChatAgent:
             card = cards.card_for_turn(tool_log, self.cart.summary())
         except Exception:                                  # a card problem must never lose the answer
             log.exception("card selection failed")
+        question = self._rewards_question(tool_log, final_text, text)
+        if question:
+            final_text = f"{final_text}\n\n{question}".strip()
         self._store(text, final_text, turn, card, summarize=self.summarize_overflow)
         total = time.perf_counter() - t_start
         log.info("chat answered in %.1fs (model %.1fs, tools %.1fs)", total, t_model, t_tools)

@@ -4,8 +4,6 @@ import { useEffect, useState } from "react";
 import { api, store } from "../api.js";
 import { useApp } from "../state.jsx";
 import { Bubble, CategoryIcon, Copy, Flame, Go, Insta, Star, WifiOn } from "../components/Icons.jsx";
-import { Stamps } from "../components/StampCard.jsx";
-import { SpinHint } from "../components/Wheel.jsx";
 
 function Row({ icon, title, sub, onClick, href, open }) {
   const inside = <><span className="hub-ic">{icon}</span><span className="hub-text"><strong>{title}</strong>{sub && <span className="muted">{sub}</span>}</span><Go /></>;
@@ -63,19 +61,10 @@ export default function Hub() {
           <p>{branch?.name ? `Khush aamdeed, ${branch.name}` : "BBQ, biryani aur karahi"}</p>
         </div>
 
-        {bonusOn && (
-          <button type="button" className="stamp-card slim" onClick={() => app.go(app.account ? "/card" : "/login/card/new")}>
-            <span className="stamp-head"><strong>{mine ? "Mera stamp card" : "Stamp card banayein"}</strong><Go /></span>
-            <Stamps have={mine?.stamps || 0} every={rules.bonus_every} />
-            <span>{mine ? `${mine.orders_to_bonus} aur, phir Rs. ${rules.bonus_points} ke points. Counter par QR dikhayein.`
-              : `Har ${rules.bonus_every} orders par Rs. ${rules.bonus_points} ke points. App download nahi karni.`}</span>
-          </button>
-        )}
-        <SpinHint />
-
         <nav className="hub-list" aria-label="Urban Tandoor">
           <Row icon={<Bubble />} title="AI chat se order karein" sub="Likhein ya bolein, AI order bana de ga" onClick={() => start("/")} />
           <Row icon={<CategoryIcon name="Pakistani" />} title="Menu aur order" sub="Dekhein, order karein, track karein" onClick={() => start("/menu")} />
+          {(bonusOn || mine) && <Row icon={<Star />} title={mine ? "Mera account: stamps aur points" : "Stamp card aur points"} sub={mine ? "Counter par stamp card ka QR dikhayein" : `Har ${rules.bonus_every} orders par Rs. ${rules.bonus_points} ke points`} onClick={() => app.go(app.account ? "/account" : "/login/card/new")} />}
           {app.settings?.reservations_enabled && <Row icon={<CategoryIcon name="Book table" />} title="Table book karein" onClick={() => start("/book")} />}
           {hub?.wifi && <Row icon={<WifiOn />} title="Free Wi-Fi" sub={hub.wifi.name} open={wifi} onClick={() => setWifi(!wifi)} />}
           {hub?.wifi && wifi && <WifiBox wifi={hub.wifi} />}
@@ -93,7 +82,7 @@ export function FriendLink() {
   const app = useApp();
   const code = app.route.param;
   useEffect(() => {
-    if (app.account) { app.toast("Aap ka account pehle se hai. Yeh link naye dost ke liye hai."); window.location.replace("#/card"); return; }
+    if (app.account) { app.toast("Aap ka account pehle se hai. Yeh link naye dost ke liye hai."); window.location.replace("#/account"); return; }
     if (/^[A-Za-z0-9]{6}$/.test(code || "")) store.set("ut_ref", code.toUpperCase());
     window.location.replace("#/login/card/new");
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

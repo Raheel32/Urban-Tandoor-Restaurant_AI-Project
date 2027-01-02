@@ -86,8 +86,8 @@ function Form({ d, table }: { d: Row; table: string }) {
           <div className="cart-end">
           <div className="total big"><b>Total</b><strong>{pkr(sum + (fee ?? 0))}</strong></div>
           {missing && cart.length > 0 && <p className="muted small" role="status">{missing}</p>}
-          <Button kind={kind === "takeaway" && may("bills.manage") ? "plain" : "main"} wide className="big" icon="pot" busy={busy === "send"} disabled={!!missing || !!busy} onClick={() => send(false)}>Send to kitchen</Button>
-          {may("bills.manage") && !["delivery", "foodpanda"].includes(kind) && <Button kind={kind === "takeaway" ? "main" : "plain"} wide className="big" icon="cash" busy={busy === "pay"} disabled={!!missing || !!busy} onClick={() => send(true)}>Send and take payment</Button>}
+          <Button kind={kind === "takeaway" && may("payments.take") ? "plain" : "main"} wide className="big" icon="pot" busy={busy === "send"} disabled={!!missing || !!busy} onClick={() => send(false)}>Send to kitchen</Button>
+          {may("payments.take") && !["delivery", "foodpanda"].includes(kind) && <Button kind={kind === "takeaway" ? "main" : "plain"} wide className="big" icon="cash" busy={busy === "pay"} disabled={!!missing || !!busy} onClick={() => send(true)}>Send and take payment</Button>}
           </div>
         </Card>
       </div>

@@ -66,3 +66,10 @@ Set them in the API **and** the staff app, so both follow the same rules.
 `chatbot/webchat.py` `use_points`, `chatbot/whatsapp_bot.py` `points`, `web/src/screens/Checkout.jsx` and `Account.jsx`,
 `staff_app.py` `view_loyalty` and `bill_points_box`, `tests/test_loyalty.py`.
 API: `POST /chat/{sid}/checkout/points`, `POST` and `DELETE /bills/{no}/points`.
+
+## Asked before every order
+
+A customer who can use points on an order is always asked before it is placed: in the chat and on WhatsApp by the AI (the code adds the
+question if the AI forgets it, `agent.py` `_rewards_question`), with the buttons "Points: Rs 300 off" and "Aise hi place karo"; in the
+checkout by a box above "Haan, place karo". When a promo code is valid today the AI also asks "do you have a promo code?", without
+naming one.

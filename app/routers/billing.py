@@ -19,7 +19,7 @@
     GET  /days?branch_id=                    past days, newest first
     GET  /days/{day_no}
 
-Same login rule as /orders (app/routers/auth.py). Permissions: bills.manage for bills and payments; day.manage for the
+Same login rule as /orders (app/routers/auth.py). Permissions: bills.manage for bills, payments.take for payments; day.manage for the
 day; reading old bills and days is also allowed with reports.view.
 
 Approval (discount, void, cash OUT):
@@ -213,7 +213,7 @@ def remove_points(bill_no: str, db: Database = Depends(get_db), user: dict = Dep
 
 
 @bills_router.post("/{bill_no}/payments", summary="Take a payment (several payments = a split bill)")
-def pay(bill_no: str, body: PaymentIn, db: Database = Depends(get_db), user: dict = Depends(need("bills.manage"))):
+def pay(bill_no: str, body: PaymentIn, db: Database = Depends(get_db), user: dict = Depends(need("payments.take"))):
     _bill_for(db, bill_no, user)
     try:
         return bill_svc.record_payment(db, bill_no, **{**body.model_dump(), "by": actor(user, body.by)})

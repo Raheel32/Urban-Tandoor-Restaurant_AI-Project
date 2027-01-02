@@ -95,6 +95,8 @@ def start_day(db, *, branch, opening_float, by: str = "staff", now_fn=now_pkt) -
     log.info("Day %s started at %s with float %s", doc["day_no"], b["branch_name"], doc["opening_float"])
     activity.log(db, "day.started", by=doc["opened_by"], branch_id=b["_id"], ref=doc["day_no"], now=now,
                  detail=f"opening cash PKR {doc['opening_float']:,}")
+    from . import orders                                  # here, not at the top: orders uses this module
+    orders.send_waiting(db, b["_id"], now_fn)
     return public(doc)
 
 

@@ -977,7 +977,7 @@ def raast_save(c: Ctx) -> dict:
 
 
 def printing_save(c: Ctx) -> dict:
-    fields = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "auto_print_bill", "menu_qr", "name", "address",
+    fields = ("paper_mm", "kitchen_copies", "bill_copies", "auto_print_kitchen", "direct_to_kitchen", "auto_print_bill", "menu_qr", "name", "address",
               "phone", "ntn", "footer", "stations")
     pst.save(c.db, c.branch_id, {k: c.q[k] for k in fields if k in c.q}, by=c.by,
              known_categories={x.get("category_name") for x in Catalog(c.db).categories()})
@@ -1039,16 +1039,16 @@ def role_save(c: Ctx) -> dict:
 ACTIONS = {
     "order.status": (order_status, ()), "order.new": (order_new, ("orders.create",)),
     "raast.save": (raast_save, ("raast.manage",)),
-    "order.transfer": (order_transfer, ("bills.manage", "orders.handover")),
+    "order.transfer": (order_transfer, ("payments.take",)),
     "order.rider": (order_rider, ("orders.handover",)), "order.print": (order_print, ("kitchen.update",)),
     "order.autoprint": (auto_print, ("kitchen.update",)),
-    "rider.hand_in": (rider_hand_in, ("bills.manage",)), "rider.card": (rider_card, ("bills.manage",)),
+    "rider.hand_in": (rider_hand_in, ("payments.take",)), "rider.card": (rider_card, ("payments.take",)),
     "rider.add": (rider_add, ("riders.manage",)), "rider.save": (rider_save, ("riders.manage",)),
     "table.walk_in": (walk_in, ("floor.manage",)), "table.new_pin": (table_new_pin, ("floor.manage",)),
     "table.done": (table_done, ("floor.manage",)), "booking.create": (booking_create, ("reservations.manage",)),
     "booking.status": (booking_status, ()), "booking.allow": (booking_allow, ("reservations.manage",)),
     "bill.create": (bill_create, ("bills.manage",)), "bill.discount": (bill_discount, ("bills.manage",)),
-    "bill.pay": (bill_pay, ("bills.manage",)), "bill.void": (bill_void, ("bills.manage",)),
+    "bill.pay": (bill_pay, ("payments.take",)), "bill.void": (bill_void, ("bills.manage",)),
     "bill.credit": (bill_credit, ("bills.manage",)), "bill.points": (bill_points, ("bills.manage",)),
     "bill.print": (bill_print, ("bills.manage",)), "bill.charge": (bill_charge, ("bills.manage",)),
     "bill.code": (bill_code, ("bills.manage",)), "promo.save": (promo_save, ("store.manage",)),
@@ -1059,8 +1059,8 @@ ACTIONS = {
     "supplier.days": (supplier_days, ("suppliers.pay",)), "supplier.assign": (supplier_assign, ("suppliers.pay",)),
     "schedule.save": (schedule_save, ("schedule.manage",)), "schedule.shifts": (schedule_shifts, ("schedule.manage",)),
     "schedule.copy": (schedule_copy, ("schedule.manage",)),
-    "gift.sell": (gift_sell, ("giftcards.sell",)), "gift.check": (gift_check, ("giftcards.sell", "bills.manage")),
-    "gift.code": (gift_code, ("giftcards.sell",)), "gift.cancel": (gift_cancel, ("giftcards.sell",)), "bill.gift": (bill_gift, ("bills.manage",)),
+    "gift.sell": (gift_sell, ("giftcards.sell",)), "gift.check": (gift_check, ("giftcards.sell", "payments.take")),
+    "gift.code": (gift_code, ("giftcards.sell",)), "gift.cancel": (gift_cancel, ("giftcards.sell",)), "bill.gift": (bill_gift, ("payments.take",)),
     "tax.save": (tax_save, ("tax.manage",)), "tax.test": (tax_test, ("tax.manage",)),
     "bill.whatsapp": (bill_whatsapp, ("bills.manage",)), "rooms.save": (rooms_save, ("charges.manage",)),
     "dish.add": (dish_add, ("store.manage",)), "dish.edit": (dish_edit, ("store.manage",)), "dish.photo": (dish_photo, ("store.manage",)), "dish.delete": (dish_delete, ("store.manage",)),
@@ -1082,7 +1082,7 @@ ACTIONS = {
     "ratings.public": (ratings_public, ("store.manage",)), "loyalty.on": (loyalty_on, ("store.manage",)),
     "loyalty.extra": (loyalty_extra, ("store.manage",)), "stand.save": (stand_save, ("store.manage",)),
     "suggestion.done": (suggestion_done, ("complaints.manage",)),
-    "customer.pin": (customer_pin, ("customers.manage",)), "customer.delete": (customer_delete, ("customers.manage",)),
+    "customer.pin": (customer_pin, ("customers.manage",)), "customer.delete": (customer_delete, ("customers.delete",)),
     "leads.export": (leads_export, ("leads.export",)), "pairings.count": (pairings_count, ("reports.view",)),
     "csv": (make_csv, ("reports.view",)),
     "menu.soon": (menu_soon, ("store.manage",)), "dish.price": (dish_price, ("store.manage",)),

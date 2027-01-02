@@ -37,10 +37,10 @@ def a_bbq_dish(db):
 
 
 # ------------------------------------------------------------------ the settings
-def test_defaults_are_the_old_behaviour(db):
+def test_defaults(db):
     s = pst.get(db, PECHS)
     assert s["paper_mm"] == 80 and s["kitchen_copies"] == 1 and s["stations"] == [] and s["logo"] is None
-    assert not s["auto_print_kitchen"] and not s["auto_print_bill"] and s["footer"] == "Thank you! Shukriya!"
+    assert s["auto_print_kitchen"] and not s["auto_print_bill"] and s["footer"] == "Thank you! Shukriya!"
 
 
 def test_save_checks_and_logs(db):

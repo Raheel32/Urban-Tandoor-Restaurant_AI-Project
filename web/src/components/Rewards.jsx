@@ -1,11 +1,11 @@
-// MY STAMP CARD (#/card): the stamps, the QR code for the counter, the wheel and the friend link (docs/STAMP_CARD.md).
+// "MERE INAAM" in the account: the stamp card with the QR code for the counter, the wheel, the points and the friend link
+// (docs/STAMP_CARD.md). The old address #/card opens the account too.
 import qrcode from "qrcode-generator";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, rs, store } from "../api.js";
+import { api, store } from "../api.js";
 import { useApp } from "../state.jsx";
-import { OrderBar, TitleBar } from "../components/ui.jsx";
-import { Stamps } from "../components/StampCard.jsx";
-import { Wheel } from "../components/Wheel.jsx";
+import { Stamps } from "./StampCard.jsx";
+import { Wheel } from "./Wheel.jsx";
 
 const picture = (text) => {
   const q = qrcode(0, "M");
@@ -15,7 +15,8 @@ const picture = (text) => {
 };
 const RENEW_SECONDS = 60;          // fetch a new code when the old one has less than this left
 
-export default function Card() {
+/** `points` = the points box of the account; it stands between the stamp card and the friend link. */
+export default function Rewards({ points }) {
   const app = useApp();
   const [card, setCard] = useState(null);
   const [error, setError] = useState(null);
@@ -42,7 +43,7 @@ export default function Card() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!app.account) { app.swap("/login/card"); return undefined; }
+    if (!app.account) return undefined;
     load();
     // Look every 10 seconds while the card is on the screen: a new code in time, and the stamp appears after the scan.
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10_000);
@@ -52,19 +53,13 @@ export default function Card() {
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!card) {
-    return (
-      <div className="screen"><TitleBar title="Stamp card" to="/" />
-        <div className="center">{error ? <><p>{error}</p><button className="btn" style={{ maxWidth: 260 }} onClick={load}>Dobara koshish karein</button></> : <div className="spinner" aria-label="Loading" />}</div>
-      </div>
-    );
+    return error ? <div className="note">{error} <button type="button" className="pill-add" onClick={load}>Dobara</button></div> : points;
   }
   const p = card.loyalty;
   const bonusOn = p.enabled && p.orders_to_bonus != null && p.bonus_points > 0;
   const expired = card.member && until.current < Date.now();     // no internet for a while: do not show a dead code
   return (
-    <div className="screen">
-      <TitleBar title="Stamp card" to="/" />
-      <main className="scroll">
+    <>
         {!p.enabled && <div className="note">Stamp card aur points abhi band hain. Aap ka balance mehfooz hai.</div>}
         {p.enabled && (
           <section className="stamp-card" aria-label="Stamp card">
@@ -83,17 +78,12 @@ export default function Card() {
 
         {wheel && <Wheel prizes={wheel} onDone={() => { load(); app.loadMe(); }} />}
 
-        <section className="box warm line-sum" aria-label="Points">
-          <span><strong>{p.points.toLocaleString("en-PK")} points</strong><br /><span className="muted">{p.locked ? "Yeh points abhi band hain. Kholne ke liye isi number se humein WhatsApp pe ek message bhejein." : p.points >= p.min_points ? `Agle order pe ${rs(p.points)} tak ki bachat` : `${p.min_points} points se use kar sakte hain`}</span></span>
-          <button type="button" className="pill-add" style={{ flexShrink: 0 }} onClick={() => app.go("/account")}>Tafseel</button>
-        </section>
+        {points}
 
         {card.referral && <Friends r={card.referral} />}
 
         {bonusOn && <p className="muted" style={{ fontSize: 13, margin: 0 }}>Rs. {p.bonus_min_order_pkr} ya zyada ka har mukammal order = 1 stamp.{p.cards_full > 0 ? ` Ab tak ${p.cards_full} card poore.` : ""}</p>}
-      </main>
-      <OrderBar />
-    </div>
+    </>
   );
 }
 

@@ -56,6 +56,9 @@ def _optional_money(name: str) -> float | None:
 ORDERS_ENABLED = os.getenv("ORDERS_ENABLED", "true").lower() in ("1", "true", "yes")       # can the chatbot place orders?
 ORDER_TYPES = tuple(t.strip() for t in os.getenv("ORDER_TYPES", "pickup,dine_in,delivery").split(",") if t.strip())
 ORDER_AUTO_ACCEPT = os.getenv("ORDER_AUTO_ACCEPT", "false").lower() in ("1", "true", "yes")  # false = staff must accept first
+# known customers' orders go to the kitchen at once; a number without a finished order waits for staff (docs/ORDERS.md).
+# The start value: each branch can switch it on Store settings > Printing.
+ORDER_KNOWN_DIRECT = os.getenv("ORDER_KNOWN_DIRECT", "true").lower() in ("1", "true", "yes")
 DELIVERY_FEE_PKR = _optional_money("DELIVERY_FEE_PKR")              # empty = the restaurant confirms the charge by phone
 MIN_DELIVERY_ORDER_PKR = _optional_money("MIN_DELIVERY_ORDER_PKR")  # empty = no minimum
 # delivery areas (see docs/DELIVERY.md): once a branch has areas, their fee / minimum replace the two settings above

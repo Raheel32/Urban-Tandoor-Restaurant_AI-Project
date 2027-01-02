@@ -571,8 +571,10 @@ class ChatService:
         if result.get("error"):
             raise ChatError(result["error"].split(" Tell the customer")[0])
         card = cards.card_for_turn([{"tool": "review_order", "args": details, "result": result}], ctx.agent.cart.summary())
+        ask = result["review"].get("ask_before_placing")
         ctx.agent.record_exchange(said or f"Checkout: {result['review']['order_type']}",
-                                  "Please check your order below, then confirm to send it to the restaurant.", card)
+                                  "Please check your order below, then confirm to send it to the restaurant."
+                                  + (f"\n\n{ask}" if ask else ""), card)
         self.save(ctx)
         return {"review": result["review"], "token": ctx.agent.toolbox.review["token"], "card": self.public_card(card),
                 **self.view(ctx), "suggestions": self.suggestions(ctx, card=card)}

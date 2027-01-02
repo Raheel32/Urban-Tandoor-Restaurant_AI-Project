@@ -43,6 +43,7 @@ export default function Checkout() {
   const [error, setError] = useState(null);
   const [working, setWorking] = useState(false);
   const [pin, setPin] = useState({ want: false, value: "", remember: true });
+  const [keep, setKeep] = useState(false);                                       // "no, keep my points"
   const [code, setCode] = useState({ open: false, value: "", error: null });     // promo code (docs/PROMO_CODES.md)
   const [offers, setOffers] = useState(false);       // "Send me offers": never ticked for the customer (docs/MARKETING.md)
 
@@ -184,6 +185,16 @@ export default function Checkout() {
             {r.delivery_minutes ? <div className="muted">🛵 Delivery andaazan {r.delivery_minutes} minute (khana tayyar hone ke baad)</div>
               : r.estimated_minutes && <div className="muted">Andaazan {r.estimated_minutes} minute</div>}
           </section>
+          {points && (points.used > 0 || points.can_use > 0) && (       // asked before placing (docs/LOYALTY.md)
+            <section className="box stack ask-points" aria-label="Points" style={{ gap: 10 }}>
+              <div><strong>{points.used > 0 ? `${points.used} points lag gaye: ${rs(points.used)} ki bachat` : `🎁 Is order mein points use karein? ${rs(points.can_use)} ki bachat`}</strong><br />
+                <span className="muted">Aap ke paas {points.balance.toLocaleString("en-PK")} points hain.</span></div>
+              <div className="two">
+                <button type="button" className={`btn${points.used > 0 ? "" : " outline"}`} aria-pressed={points.used > 0} disabled={working || points.used > 0} onClick={() => usePoints(true)}>{points.used > 0 ? "Points lage hain" : "Haan, use karein"}</button>
+                <button type="button" className="btn ghost" aria-pressed={keep && !points.used} disabled={working} onClick={() => { setKeep(true); if (points.used) usePoints(false); }}>{points.used > 0 ? "Hata dein" : keep ? "Theek hai, baad mein" : "Nahi, baad mein"}</button>
+              </div>
+            </section>
+          )}
           {r.promo ? (
             <button type="button" className="btn ghost" disabled={working} onClick={() => useCode("")}>Code {r.promo.code} hata dein</button>
           ) : code.open ? (
@@ -196,13 +207,6 @@ export default function Checkout() {
               <button className="btn outline" disabled={working || code.value.trim().length < 3}>Code lagayein</button>
             </form>
           ) : <button type="button" className="btn ghost" onClick={() => setCode({ ...code, open: true })}>🏷️ Promo code hai?</button>}
-          {points && (points.used > 0 || points.can_use > 0) && (
-            <label className="check box">
-              <input type="checkbox" role="switch" checked={points.used > 0} disabled={working} onChange={(e) => usePoints(e.target.checked)} />
-              <span><strong>Mere points use karein: {rs(points.used || points.can_use)} ki bachat</strong><br />
-                <span className="muted">Balance {points.balance.toLocaleString("en-PK")} points</span></span>
-            </label>
-          )}
           {points?.will_earn > 0 && <p className="muted" style={{ margin: 0 }}>🎁 Is order se {points.will_earn} points milenge.</p>}
           {!me && r.phone && app.settings?.loyalty?.enabled && (
             <p className="muted" style={{ margin: 0 }}>🎁 Account wale customers ko har order pe points milte hain. Neeche PIN bana lein.</p>

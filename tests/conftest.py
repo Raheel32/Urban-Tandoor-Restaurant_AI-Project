@@ -12,7 +12,7 @@ os.environ["STAFF_PIN_ROUNDS"] = "1000"          # real PIN hashing is slow on p
 # is already set, so these win over .env.
 TEST_DEFAULTS = {
     # orders
-    "ORDERS_ENABLED": "true", "ORDER_TYPES": "pickup,dine_in,delivery", "ORDER_AUTO_ACCEPT": "false",
+    "ORDERS_ENABLED": "true", "ORDER_TYPES": "pickup,dine_in,delivery", "ORDER_AUTO_ACCEPT": "false", "ORDER_KNOWN_DIRECT": "false",
     "DELIVERY_FEE_PKR": "", "MIN_DELIVERY_ORDER_PKR": "",
     "DELIVERY_FREE_ABOVE_PKR": "2500", "DELIVERY_SAMPLE_ZONES": "true", "ORDER_LAST_CALL_MINUTES": "30",
     "LIVE_CHAT_ENABLED": "true", "LIVE_CHAT_WAIT_MINUTES": "5", "LIVE_CHAT_IDLE_MINUTES": "10",

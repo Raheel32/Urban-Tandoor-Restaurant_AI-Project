@@ -38,6 +38,6 @@ def reset_pin(phone: str, user: dict = Depends(need("customers.manage")), db: Da
 
 
 @router.delete("/{phone}", summary="Delete a customer's account")
-def delete(phone: str, user: dict = Depends(need("customers.manage")), db: Database = Depends(get_db)):
+def delete(phone: str, user: dict = Depends(need("customers.delete")), db: Database = Depends(get_db)):
     _run(svc.staff_delete, db, phone, by=actor(user))
     return {"deleted": True}
