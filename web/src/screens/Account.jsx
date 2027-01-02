@@ -1,8 +1,8 @@
 // MY ACCOUNT: saved addresses, past orders with "Dobara", offers on/off, change PIN, log out, "Forget me".
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, rs } from "../api.js";
 import { useApp } from "../state.jsx";
-import { TitleBar } from "../components/ui.jsx";
+import { OrderBar, TitleBar } from "../components/ui.jsx";
 import { Trash } from "../components/Icons.jsx";
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-PK", { day: "numeric", month: "short" }) : "");
@@ -58,11 +58,12 @@ function PointsCard({ p }) {
 export default function Account() {
   const app = useApp();
   const me = app.me;
+  const leaving = useRef(false);                   // logging out or deleting: go to the chat, not to the login page
   const [panel, setPanel] = useState(null);       // "pin" | "forget" | null
   const [pins, setPins] = useState({ old: "", next: "", forget: "" });
   const [error, setError] = useState(null);
   const [offersOn, setOffersOn] = useState(null);  // the offers box while it is being saved
-  useEffect(() => { if (!me && !app.account) app.go("/login"); }, [me, app.account]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!me && !app.account && !leaving.current) app.swap("/login"); }, [me, app.account]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { app.loadMe(); }, []);                                              // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return <div className="screen"><TitleBar title="Mera account" /><div className="center"><div className="spinner" /></div></div>;
 
@@ -83,10 +84,11 @@ export default function Account() {
     e.preventDefault();
     setError(null);
     try {
+      leaving.current = true;
       await app.forgetMe(pins.forget);
       app.toast("Account delete ho gaya.");
       app.go("/");
-    } catch (err) { setError(err.message); }
+    } catch (err) { leaving.current = false; setError(err.message); }
   };
   const offers = { ...(me.marketing || { ok: false }), ...(offersOn !== null ? { ok: offersOn } : {}) };
   const toggleOffers = async (e) => {
@@ -105,7 +107,7 @@ export default function Account() {
 
   return (
     <div className="screen">
-      <TitleBar title="Mera account" />
+      <TitleBar title="Mera account" to="/" />
       <main className="scroll" style={{ gap: 20 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <div className="avatar" style={{ width: 56, height: 56, borderRadius: 28, fontSize: 22 }}>{me.name.trim()[0].toUpperCase()}</div>
@@ -179,7 +181,7 @@ export default function Account() {
               <button className="btn">PIN save karein</button>
             </form>
           )}
-          <button className="btn outline" onClick={async () => { await app.logout(); app.go("/"); }}>Log out</button>
+          <button className="btn outline" onClick={async () => { leaving.current = true; await app.logout(); app.go("/"); }}>Log out</button>
           <button className="btn danger" onClick={() => { setPanel(panel === "forget" ? null : "forget"); setError(null); }}>
             Forget me — account aur addresses delete karein
           </button>
@@ -198,6 +200,7 @@ export default function Account() {
           <button className="btn ghost" onClick={async () => { await app.newChat(); app.go("/"); }}>Nayi chat shuru karein</button>
         </section>
       </main>
+      <OrderBar />
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { photoOf } from "../photos.js";
 import { useState } from "react";
 import { imageUrl, rs } from "../api.js";
 import { embedded, useApp } from "../state.jsx";
-import { Back, Bag, Close, Down, Flame, Person, Plate } from "./Icons.jsx";
+import { Back, Bag, Bubble, Close, Down, Flame, Person, Plate } from "./Icons.jsx";
 
 // "Regular / Standard" is the only size of most dishes: not worth showing. "Half" or "Large" is.
 export const realSize = (size) => (size && !/^(regular|standard)\b/i.test(size) ? size : "");
@@ -50,16 +50,28 @@ export function Header() {
 }
 
 // A simple header for the inner screens: back arrow + title.
-export function TitleBar({ title, back = "/", right }) {
+// `to`: the arrow always goes there (the chat), not to the page before, which may be the login or a page outside the app.
+export function TitleBar({ title, back = "/", to, right }) {
   const app = useApp();
   return (
     <header className="header title-bar">
-      <button className="icon-btn round" onClick={() => (window.history.length > 1 ? window.history.back() : app.go(back))} aria-label="Back">
+      <button className="icon-btn round" onClick={() => (to ? app.go(to) : window.history.length > 1 ? window.history.back() : app.go(back))} aria-label="Back">
         <Back />
       </button>
       <h1>{title}</h1>
       {right}
     </header>
+  );
+}
+
+// Always at the bottom of the stamp card and the account: the way to the chat and the menu.
+export function OrderBar() {
+  const app = useApp();
+  return (
+    <nav className="order-bar" aria-label="Order">
+      <button type="button" className="btn" onClick={() => app.go("/")}><Bubble /> AI chat se order</button>
+      <button type="button" className="btn outline" onClick={() => app.go("/menu")}>Menu</button>
+    </nav>
   );
 }
 

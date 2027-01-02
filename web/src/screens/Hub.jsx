@@ -74,6 +74,7 @@ export default function Hub() {
         <SpinHint />
 
         <nav className="hub-list" aria-label="Urban Tandoor">
+          <Row icon={<Bubble />} title="AI chat se order karein" sub="Likhein ya bolein, AI order bana de ga" onClick={() => start("/")} />
           <Row icon={<CategoryIcon name="Pakistani" />} title="Menu aur order" sub="Dekhein, order karein, track karein" onClick={() => start("/menu")} />
           {app.settings?.reservations_enabled && <Row icon={<CategoryIcon name="Book table" />} title="Table book karein" onClick={() => start("/book")} />}
           {hub?.wifi && <Row icon={<WifiOn />} title="Free Wi-Fi" sub={hub.wifi.name} open={wifi} onClick={() => setWifi(!wifi)} />}
@@ -82,7 +83,6 @@ export default function Hub() {
           {hub?.google_review && <Row icon={<Star />} title="Google par review likhein" href={hub.google_review} />}
           {hub?.instagram && <Row icon={<Insta />} title="Instagram" href={hub.instagram} />}
         </nav>
-        <button type="button" className="btn ghost" onClick={() => app.go("/")}>Chat se order karein</button>
       </main>
     </div>
   );
